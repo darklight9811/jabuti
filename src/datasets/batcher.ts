@@ -24,18 +24,19 @@ export const makeBatcher = async (sources: SourceConfig[], mix: Mixture, { ctx, 
     const cfg = sources.find((s) => s.id === e.source);
     if (!cfg) throw new Error(`mixture ${mix.id}: unknown source ${e.source}`);
     const tok = get(e.tokenizer), tokens = await tokenizeSource(cfg, tok);
-    if (e.weight > 0 && tokens.length < ctx + 1) throw new Error(`source ${e.source} has ${tokens.length} tokens, need > ctx (${ctx})`);
-    return { tokens, weight: e.weight, vocab: tok.vocabSize };
+    if ((e.weight > 0 || (e.weightEnd ?? 0) > 0) && tokens.length < ctx + 1) throw new Error(`source ${e.source} has ${tokens.length} tokens, need > ctx (${ctx})`);
+    return { tokens, weight: e.weight, end: e.weightEnd ?? e.weight, vocab: tok.vocabSize };
   }));
-  const total = entries.reduce((n, e) => n + e.weight, 0);
-  if (!(total > 0)) throw new Error(`mixture ${mix.id} has no weight`);
+  if (!(entries.reduce((n, e) => n + e.weight, 0) > 0 || entries.reduce((n, e) => n + e.end, 0) > 0)) throw new Error(`mixture ${mix.id} has no weight`);
   const r = rng(seed);
   // ponytail: modalities share one id space; vocab = max over tokenizers. Offset per tokenizer if ids must not collide.
   const vocab = Math.max(...entries.map((e) => e.vocab));
-  const next = (): Batch => bench.span("data.batch", () => {
+  /** progress 0..1 through training moves every entry's weight toward its weightEnd (curriculum); omitted = start weights */
+  const next = (progress = 0): Batch => bench.span("data.batch", () => {
+    const ws = entries.map((e) => e.weight + (e.end - e.weight) * progress), total = ws.reduce((a, b) => a + b, 0) || 1;
     const x = new Int32Array(B * ctx), y = new Int32Array(B * ctx);
     for (let b = 0; b < B; b++) {
-      let u = r() * total, e = entries.find((e) => e.weight > 0 && (u -= e.weight) <= 0) ?? entries.find((e) => e.weight > 0)!;
+      let u = r() * total, e = entries.find((_, i) => ws[i]! > 0 && (u -= ws[i]!) <= 0) ?? entries.find((_, i) => ws[i]! > 0)!;
       const s = Math.floor(r() * (e.tokens.length - ctx));
       x.set(e.tokens.subarray(s, s + ctx), b * ctx);
       y.set(e.tokens.subarray(s + 1, s + ctx + 1), b * ctx);

@@ -13,16 +13,23 @@ const govern = (c: SourceConfig, s: Sample): Sample | null => {
   return s;
 };
 
+const norm = (p: string) => p.toLowerCase().replace(/\s+/g, " ").trim();
+
 export const openSource = (c: SourceConfig): DataSource => ({
   id: c.id,
   modality: c.modality,
   async *samples() {
-    if (c.kind === "inline") { const g = govern(c, { id: c.id, modality: "text", raw: c.text }); if (g) yield g; return; }
+    const seen = new Set<string>(), uniq = (s: Sample | null): Sample | null => {
+      if (!s || !c.dedup || typeof s.raw !== "string") return s;
+      const kept = s.raw.split(/\n\s*\n/).filter((p) => { const k = norm(p); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; });
+      return kept.length ? { ...s, raw: kept.join("\n\n") } : null;
+    };
+    if (c.kind === "inline") { const g = uniq(govern(c, { id: c.id, modality: "text", raw: c.text })); if (g) yield g; return; }
     const dir = c.kind === "ref" ? await refDir(c.ref, c.peers) : c.path;
     const files = [...new Bun.Glob("**/*").scanSync({ cwd: dir, onlyFiles: true })].sort();
     for (const f of files) {
       const file = Bun.file(join(dir, f));
-      const g = govern(c, { id: `${c.id}:${f}`, modality: c.modality, raw: c.modality === "text" ? await file.text() : new Uint8Array(await file.arrayBuffer()) });
+      const g = uniq(govern(c, { id: `${c.id}:${f}`, modality: c.modality, raw: c.modality === "text" ? await file.text() : new Uint8Array(await file.arrayBuffer()) }));
       if (g) yield g;
     }
   },

@@ -9,6 +9,18 @@ const dv = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength)
 const encF32 = (x: Float32Array) => new Uint8Array(x.buffer.slice(x.byteOffset, x.byteOffset + x.byteLength));
 const decF32 = (b: Uint8Array) => new Float32Array(b.slice().buffer);
 
+/** bfloat16: the top 16 bits of each float32, rounded to nearest even. Half the bytes, same range, ~3 significant digits. */
+const encBf16 = (x: Float32Array) => {
+  const u = new Uint32Array(x.buffer, x.byteOffset, x.length), out = new Uint16Array(x.length);
+  for (let i = 0; i < u.length; i++) out[i] = Number.isNaN(x[i]) ? 0x7fc0 : (u[i]! + 0x7fff + ((u[i]! >>> 16) & 1)) >>> 16;
+  return new Uint8Array(out.buffer);
+};
+const decBf16 = (b: Uint8Array, n: number) => {
+  const h = new Uint16Array(b.slice().buffer), u = new Uint32Array(n);
+  for (let i = 0; i < n; i++) u[i] = h[i]! << 16;
+  return new Float32Array(u.buffer);
+};
+
 /** Per-block (256) symmetric int8: [f32 scale][int8 x block]. ~4x smaller. */
 const encInt8 = (x: Float32Array) => {
   const blocks = Math.ceil(x.length / BLOCK), out = new Uint8Array(blocks * 4 + x.length), d = dv(out), q = new Int8Array(out.buffer);
@@ -56,16 +68,16 @@ const decTopK = (b: Uint8Array, n: number, int8: boolean) => {
   return out;
 };
 
-/** Codec names: "f32", "int8", "topk:0.05" (keep 5%), "topk8:0.05" (keep 5%, int8 values). */
+/** Codec names: "f32", "bf16", "int8", "topk:0.05" (keep 5%), "topk8:0.05" (keep 5%, int8 values). */
 export const encodePayload = (codec: string, x: Float32Array): Payload => {
   const { name, frac } = spec(codec);
-  const bytes = name === "f32" ? encF32(x) : name === "int8" ? encInt8(x) : name === "topk" ? encTopK(x, frac, false) : name === "topk8" ? encTopK(x, frac, true) : (() => { throw new Error(`unknown codec ${codec}`); })();
+  const bytes = name === "f32" ? encF32(x) : name === "int8" ? encInt8(x) : name === "bf16" ? encBf16(x) : name === "topk" ? encTopK(x, frac, false) : name === "topk8" ? encTopK(x, frac, true) : (() => { throw new Error(`unknown codec ${codec}`); })();
   return { codec, n: x.length, bytes };
 };
 
 export const decodePayload = ({ codec, n, bytes }: Payload): Float32Array => {
   const { name } = spec(codec);
-  return name === "f32" ? decF32(bytes) : name === "int8" ? decInt8(bytes, n) : name === "topk" ? decTopK(bytes, n, false) : name === "topk8" ? decTopK(bytes, n, true) : (() => { throw new Error(`unknown codec ${codec}`); })();
+  return name === "f32" ? decF32(bytes) : name === "int8" ? decInt8(bytes, n) : name === "bf16" ? decBf16(bytes, n) : name === "topk" ? decTopK(bytes, n, false) : name === "topk8" ? decTopK(bytes, n, true) : (() => { throw new Error(`unknown codec ${codec}`); })();
 };
 
 /** Lossy codecs drop information; error feedback keeps the dropped part and adds it to the next send, so nothing is lost for good. */

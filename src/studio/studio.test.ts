@@ -274,3 +274,19 @@ test("studio privacy: real worker processes train with secure sum + DP noise, th
   expect(t.privacy.epsilon).toBeGreaterThan(0);
   s.stop();
 }, 40_000);
+
+test("studio cost levers: quantize a base to int8, then train a student with checkpointing + distillation from it (workers load the teacher)", async () => {
+  const { GPT } = await import("../model/index.ts"), { saveCheckpoint } = await import("../training/index.ts");
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  await saveCheckpoint(join(dir, "base", "big.ckpt"), new GPT({ vocab: 256, ctx: 16, dim: 32, heads: 2, layers: 2 }, 4), 0, { tokenizer: "text/bytes" });
+  const q = await call("POST", "quantize", { model: "base:big", name: "big-q8" });
+  expect(q.from / q.to).toBeGreaterThan(3);
+  expect((await call("GET", "state")).bases.sort()).toEqual(["big", "big-q8"]);
+  await call("PUT", "workspace", { sources: [{ id: "t", kind: "inline", modality: "text", text: "abcabcabc\n\nabcabcabc\n\nxyzxyz ".repeat(30), dedup: true }], mixtures: [{ id: "m", entries: [{ source: "t", weight: 1, weightEnd: 0.5, tokenizer: "text/bytes" }] }] });
+  await call("POST", "train", { mixture: "m", steps: 3, strategy: "sync", workers: 2, batch: 2, ctx: 8, dim: 16, heads: 2, layers: 1, lr: 0.003, checkpointing: true, teacher: "big-q8", alpha: 0.5, temp: 2, codec: "bf16" });
+  let p: any;
+  for (let i = 0; i < 150 && !(p?.runs?.length); i++) { await Bun.sleep(200); p = await call("GET", "perf"); }
+  expect(p.runs[0].steps).toBe(3);
+  s.stop();
+}, 40_000);
