@@ -1,5 +1,6 @@
 import type { GPT } from "../model/index.ts";
 import type { Tokenizer } from "../tokenizers/index.ts";
+import { langOf } from "../bilingual/index.ts";
 import { generate } from "../inference/index.ts";
 import { extractCode, runSandboxed } from "./sandbox.ts";
 import type { Breakdown } from "./store.ts";
@@ -64,6 +65,10 @@ export const runTask = (model: GPT, tok: Tokenizer<string>, task: Task, limit = 
       const p = tok.encode(it.prompt), s = it.choices.map((c) => choiceLogprob(model, p, tok.encode(c)) / Math.max(1, tok.encode(c).length));
       recs.push({ ok: s.indexOf(Math.max(...s)) === it.answer ? 1 : 0, meta: it.meta });
     }
+    return { task: task.id, metric: "acc", score: recs.reduce((a, r) => a + r.ok, 0) / Math.max(1, recs.length), n: recs.length, breakdown: rollup(recs), ...fam };
+  }
+  if (task.kind === "lang") { // language matching: the greedy answer must be in the expected language
+    const items = inSplit(task.items, held).slice(0, limit), recs = items.map((it) => ({ ok: langOf(tok.decode(generate(model, tok.encode(it.prompt), { n: 60, temperature: 0 }))) === it.expect ? 1 : 0, meta: it.meta }));
     return { task: task.id, metric: "acc", score: recs.reduce((a, r) => a + r.ok, 0) / Math.max(1, recs.length), n: recs.length, breakdown: rollup(recs), ...fam };
   }
   if (task.kind === "short") {
