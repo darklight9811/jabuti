@@ -8,6 +8,8 @@ export interface JobConfig {
   sources: SourceConfig[]; mixture: Mixture; tokenizers?: TokenizerSpec[];
   /** Training window (tokens per sequence); defaults to model.ctx. Smaller than ctx when fine-tuning a long-context base. */
   window?: number;
+  /** Checkpoint path of the frozen base (LoRA jobs). Resolved on each worker's own disk. */
+  base?: string;
 }
 
 /** Latest weights, and whether training is over. */

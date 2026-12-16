@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
@@ -7,7 +7,7 @@ import { loadDb, loadTasks, rate, record, runTask, saveDb } from "../evals/index
 import * as ann from "../annotations/index.ts";
 import { buildManifest, checkSource, defaultPolicy, drift, entryOf, loadIdentity, redact, scanText, verifyManifest, type DeletionRequest, type Manifest, type Policy } from "../governance/index.ts";
 import { generate } from "../inference/index.ts";
-import { getWeights, loadGPT2 } from "../model/index.ts";
+import { applyAdapter, getWeights, loadGPT2, mergeLora, readAdapter, saveAdapter, withLora, type GPT } from "../model/index.ts";
 import { compare, ensureTokenizers, get, list, register, saveBPE, trainBPE, unregister } from "../tokenizers/index.ts";
 import { loadCheckpoint, saveCheckpoint } from "../training/index.ts";
 
@@ -23,14 +23,25 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
   const manifestOf = (src: string) => jsonOr<Manifest | null>(join(govDir, "manifests", `${src}.json`), null);
   const annPath = join(root, "annotations", "db.json"), withAnn = async (fn: (db: ann.Db) => unknown) => { const db = await ann.loadDb(annPath), r = await fn(db); await ann.saveDb(annPath, db); return r; };
   const names = (d: string) => { try { return readdirSync(d).filter((f) => f.endsWith(".ckpt")).map((f) => f.slice(0, -5)); } catch { return []; } };
+  const adaptersDir = join(root, "adapters");
+  const adapterNames = () => { try { return readdirSync(adaptersDir).filter((f) => f.endsWith(".adapter")).map((f) => ({ name: f.slice(0, -8), bytes: statSync(join(adaptersDir, f)).size })); } catch { return []; } };
   const ckptFile = (n: string) => (n === "latest" ? ckptPath : n.startsWith("base:") ? join(baseDir, `${n.slice(5)}.ckpt`) : join(runsDir, `${n.slice(4)}.ckpt`));
+  /** "latest" | "base:x" | "run:id" | "adapter:id" -> model + its tokenizer id. */
+  const modelFor = async (name: string): Promise<{ model: GPT; tokenizer: string }> => {
+    if (name?.startsWith("adapter:")) {
+      const p = join(adaptersDir, `${name.slice(8)}.adapter`), { head } = await readAdapter(p), base = await loadCheckpoint(ckptFile(String(head.base)));
+      return { model: await applyAdapter(p, base.model), tokenizer: String(head.tokenizer ?? "text/bytes") };
+    }
+    const c = (await loadCheckpoint(ckptFile(name || "latest"))) as Awaited<ReturnType<typeof loadCheckpoint>> & Record<string, unknown>;
+    return { model: c.model, tokenizer: String(c.tokenizer ?? "text/bytes") };
+  };
   const evalCkpt = async (name: string, limit = 200) => {
     const tasks = await loadTasks(evalsDir);
     if (!tasks.length) return 0;
-    const c = await loadCheckpoint(ckptFile(name));
+    const m = await modelFor(name);
     await ensureTokenizers((await loadWorkspace(workspacePath)).tokenizers);
-    const tok = get(String((c as Record<string, unknown>).tokenizer ?? "text/bytes")), db = await loadDb(dbPath);
-    for (const t of tasks) record(db, name, runTask(c.model, tok, t, limit));
+    const tok = get(m.tokenizer), db = await loadDb(dbPath);
+    for (const t of tasks) record(db, name, runTask(m.model, tok, t, limit));
     await saveDb(dbPath, db);
     return tasks.length;
   };
@@ -47,15 +58,22 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
     w.sources = w.sources.map((x) => ({ ...x, pii: x.pii ?? policy.pii, exclude: reqs.filter((r) => r.source === x.id).map((r) => r.hash) }));
     const ctx = +b.ctx, probe = await makeBatcher(w.sources, mix, { ctx, B: 1, seed: 1 });
     const base = b.init ? await loadCheckpoint(join(baseDir, `${b.init}.ckpt`)) : null;
-    const model = base ? base.model.cfg : { vocab: probe.vocab, ctx, dim: +b.dim, heads: +b.heads, layers: +b.layers };
+    const rank = +b.rank || 0;
+    if (rank && !base) throw new Error("LoRA needs a base model to adapt");
+    const model = base ? { ...base.model.cfg, ...(rank ? { lora: { rank, alpha: +b.alpha || rank * 2, targets: ["q", "v", "w1", "w2"] as ("q" | "v" | "w1" | "w2")[] } } : {}) } : { vocab: probe.vocab, ctx, dim: +b.dim, heads: +b.heads, layers: +b.layers };
     if (base && ctx > model.ctx) throw new Error(`window ${ctx} > base model ctx ${model.ctx}`);
-    const spec = { model, window: ctx, seed: 1, lr: +b.lr, steps: +b.steps, batch: +b.batch, sources: w.sources, mixture: mix, tokenizers: w.tokenizers };
-    const c = new Coordinator(spec, b.strategy === "async" ? asynchronous() : sync(), base ? getWeights(base.model) : undefined);
+    const spec = { model, window: ctx, seed: 1, lr: +b.lr, steps: +b.steps, batch: +b.batch, sources: w.sources, mixture: mix, tokenizers: w.tokenizers, ...(rank ? { base: ckptFile(`base:${b.init}`) } : {}) };
+    const c = new Coordinator(spec, b.strategy === "async" ? asynchronous() : sync(), base && !rank ? getWeights(base.model) : undefined, rank ? base!.model : undefined);
     const tokenizer = mix.entries[0]!.tokenizer;
     c.onStep = async () => {
       if (!c.done) return;
-      await saveCheckpoint(ckptPath, c.model, c.step, { tokenizer });
       const id = `${mix.id}-${Date.now().toString(36)}`;
+      if (rank) { // adapters only: tiny file, base stays untouched
+        await saveAdapter(join(adaptersDir, `${id}.adapter`), c.model, { step: c.step, tokenizer, base: `base:${b.init}` });
+        await evalCkpt(`adapter:${id}`).catch((e) => console.error("auto-eval failed:", e));
+        return;
+      }
+      await saveCheckpoint(ckptPath, c.model, c.step, { tokenizer });
       await saveCheckpoint(join(runsDir, `${id}.ckpt`), c.model, c.step, { tokenizer });
       await evalCkpt(`run:${id}`).catch((e) => console.error("auto-eval failed:", e));
     };
@@ -69,7 +87,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       case "GET /api/state": {
         const workspace = await loadWorkspace(workspacePath);
         await ensureTokenizers(workspace.tokenizers);
-        return json({ workspace, bases: names(baseDir), runs: names(runsDir), tokenizers: list().map(({ id, modality, vocabSize }) => ({ id, modality, vocabSize })) });
+        return json({ workspace, bases: names(baseDir), runs: names(runsDir), adapters: adapterNames(), tokenizers: list().map(({ id, modality, vocabSize }) => ({ id, modality, vocabSize })) });
       }
       case "POST /api/import": {
         if (!body.licenseOk) throw new Error("confirm that the base model's licence allows your use (commercial use, derivatives)");
@@ -160,7 +178,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       case "POST /api/ann/pref": return json(await withAnn((db) => ann.addPreference(db, body)));
       case "POST /api/ann/redteam": return json(await withAnn((db) => ann.addRedTeam(db, body)));
       case "POST /api/ann/pair": {
-        const c = await loadCheckpoint(ckptFile(body.ckpt)), tok = get(String((c as Record<string, unknown>).tokenizer ?? "text/bytes")), p = tok.encode(body.prompt);
+        const c = await modelFor(body.ckpt), tok = get(c.tokenizer), p = tok.encode(body.prompt);
         const out = (seed: number) => tok.decode(generate(c.model, p, { n: 80, temperature: 0.9, topK: 40, seed }));
         return json({ a: out(1), b: out(2) });
       }
@@ -173,12 +191,30 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         await saveWorkspace(workspacePath, w);
         return json({ approved: db.instructions.filter((i) => i.status === "approved").length, preferences: db.preferences.length });
       }
+      case "POST /api/adapter/merge": {
+        if (!/^[\w.-]+$/.test(body.name)) throw new Error("name: letters, digits, . _ -");
+        const { model, tokenizer } = await modelFor(`adapter:${body.adapter}`), merged = mergeLora(model);
+        await saveCheckpoint(join(baseDir, `${body.name}.ckpt`), merged, 0, { tokenizer, mergedFrom: body.adapter });
+        return json({ base: body.name });
+      }
+      case "POST /api/adapter/import": {
+        mkdirSync(adaptersDir, { recursive: true });
+        const name = String(body.path).split(/[\\/]/).pop()!.replace(/\.adapter$/, "");
+        await readAdapter(body.path); // must parse
+        copyFileSync(body.path, join(adaptersDir, `${name}.adapter`));
+        return json({ name });
+      }
+      case "GET /api/adapter/download": {
+        const name = q.get("name")!;
+        if (!/^[\w.-]+$/.test(name)) throw new Error("bad name");
+        return new Response(Bun.file(join(adaptersDir, `${name}.adapter`)), { headers: { "content-disposition": `attachment; filename="${name}.adapter"` } });
+      }
       case "POST /api/train": await startJob(body); return json({ ok: true });
       case "POST /api/stop": killWorkers(); job = null; return json({ ok: true });
       case "GET /api/job":
         return json(job && { step: job.c.step, steps: job.c.job.steps, done: job.c.done, workers: job.c.workers.size, strategy: job.strategy, history: job.c.history.map((h) => h.loss), tokenizer: job.tokenizer, port: server.port });
       case "POST /api/generate": {
-        const model = body.base ? (await loadCheckpoint(join(baseDir, `${body.base}.ckpt`))).model : (job?.c.model ?? (await loadCheckpoint(ckptPath)).model), t = get(body.tokenizer ?? job?.tokenizer ?? "text/bytes");
+        const m = body.model || body.base ? await modelFor(body.model ?? `base:${body.base}`) : null, model = m?.model ?? job?.c.model ?? (await modelFor("latest")).model, t = get(m?.tokenizer ?? body.tokenizer ?? job?.tokenizer ?? "text/bytes");
         const out = generate(model, t.encode(body.prompt), { n: +body.n, temperature: +body.temperature, topK: 40 });
         return json({ text: t.decode(out) });
       }

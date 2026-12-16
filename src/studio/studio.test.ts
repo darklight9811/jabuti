@@ -123,3 +123,22 @@ test("studio annotation: instruction -> two reviews -> export becomes a training
   expect((await call("GET", "describe?source=instructions&tokenizer=text/bytes")).preview).toContain("### Instrução:");
   s.stop();
 });
+
+test("studio LoRA: train adapter on a base, share only the adapter, generate with it, merge", async () => {
+  const { GPT } = await import("../model/index.ts");
+  const { saveCheckpoint } = await import("../training/index.ts");
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const url = `http://localhost:${s.server.port}`, call = (m: string, p: string, b?: unknown) => fetch(`${url}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  await saveCheckpoint(join(dir, "base", "tiny.ckpt"), new GPT({ vocab: 256, ctx: 16, dim: 16, heads: 2, layers: 1 }), 0, { tokenizer: "text/bytes" });
+  await call("PUT", "workspace", { sources: [{ id: "t", kind: "inline", modality: "text", text: "abcabcabc ".repeat(40) }], mixtures: [{ id: "m", entries: [{ source: "t", weight: 1, tokenizer: "text/bytes" }] }] });
+  await call("POST", "train", { init: "tiny", rank: 4, mixture: "m", steps: 6, strategy: "sync", workers: 2, batch: 2, ctx: 8, lr: 0.01 });
+  let st: any;
+  for (let i = 0; i < 100 && !st?.adapters?.length; i++) { await Bun.sleep(200); st = await call("GET", "state"); }
+  const ad = st.adapters[0], base = Bun.file(join(dir, "base", "tiny.ckpt")).size;
+  expect(ad.bytes).toBeLessThan(base / 4); // the thing we share is small
+  expect((await fetch(`${url}/api/adapter/download?name=${ad.name}`)).status).toBe(200);
+  expect((await call("POST", "generate", { model: `adapter:${ad.name}`, prompt: "ab", n: 4, temperature: 0 })).text).toBeString();
+  expect((await call("POST", "adapter/merge", { adapter: ad.name, name: "merged" })).base).toBe("merged");
+  expect((await call("GET", "state")).bases.sort()).toEqual(["merged", "tiny"]);
+  s.stop();
+}, 40_000);
