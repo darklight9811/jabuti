@@ -86,7 +86,7 @@ export const analyze = (evs: Ev[], rules: Rules = defaultRules, now = Date.now()
 };
 
 // ================= scoring and responses =================
-export const WEIGHT: Record<string, number> = { burst: 0.4, lowConversion: 0.2, leaked: 0.4, sybilCluster: 0.8, ring: 0.6, insideTreeCredit: 0.5, throwaway: 0.2, probationEvasion: 0.5, impersonation: 0.6, queueFlood: 0.2, griefing: 0, targeted: 0 };
+export const WEIGHT: Record<string, number> = { burst: 0.4, lowConversion: 0.2, leaked: 0.6, sybilCluster: 0.8, ring: 0.6, insideTreeCredit: 0.5, throwaway: 0.2, probationEvasion: 0.5, impersonation: 0.6, queueFlood: 0.4, griefing: 0, targeted: 0 };
 /** Combined risk per subject: noisy-or of weighted, confidence-scaled evidence. Griefing/targeted flags protect the target, they add no risk. */
 export const risk = (flags: Flag[]) => { const m = new Map<string, { risk: number; rules: string[] }>(); for (const f of flags.filter((x) => !x.shadow && (WEIGHT[x.rule] ?? 0.3) > 0)) { const r = m.get(f.subject) ?? { risk: 0, rules: [] }; r.risk = 1 - (1 - r.risk) * (1 - (WEIGHT[f.rule] ?? 0.3) * f.confidence); r.rules.push(f.rule); m.set(f.subject, r); } return m; };
 
