@@ -9,7 +9,8 @@ export type Task =
 /** Every *.jsonl in `dir` is a task named after the file. Kind is inferred from the first line's fields. */
 export const loadTasks = async (dir: string): Promise<Task[]> => {
   const out: Task[] = [];
-  for (const f of [...new Bun.Glob("*.jsonl").scanSync({ cwd: dir })].sort()) {
+  const files = (() => { try { return [...new Bun.Glob("*.jsonl").scanSync({ cwd: dir })].sort(); } catch { return []; } })(); // no folder yet = no tasks
+  for (const f of files) {
     const items = (await Bun.file(join(dir, f)).text()).split("\n").filter(Boolean).map((l) => JSON.parse(l));
     const id = f.slice(0, -6), first = items[0] ?? {};
     if (first.choices) out.push({ id, kind: "choice", items });
