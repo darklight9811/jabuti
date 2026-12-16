@@ -89,8 +89,8 @@ test("two outbound-only nodes connect through a real WebSocket relay, authentica
   const pk = (x: { id: { publicKey: string } }) => x.id.publicKey;
   const enc = (s: string | Uint8Array) => (typeof s === "string" ? new TextEncoder().encode(s) : s);
   const [ca, cb] = await Promise.all([
-    Channel.establish(A.id, pk(B), circuit, { send: (x) => wa.ws.send(typeof x === "string" ? new TextEncoder().encode(x) : x), recv: wa.next }),
-    Channel.establish(B.id, pk(A), circuit, { send: (x) => wb.ws.send(typeof x === "string" ? new TextEncoder().encode(x) : x), recv: wb.next }),
+    Channel.establish(A.id, pk(B), circuit, { send: (x) => wa.ws.send((typeof x === "string" ? new TextEncoder().encode(x) : x) as BufferSource), recv: wa.next }),
+    Channel.establish(B.id, pk(A), circuit, { send: (x) => wb.ws.send((typeof x === "string" ? new TextEncoder().encode(x) : x) as BufferSource), recv: wb.next }),
   ].map((pr) => pr.catch((e) => { throw e; })));
   void enc;
   // (Channel handshake frames are JSON text over the binary socket; the relay forwards them as opaque bytes)
