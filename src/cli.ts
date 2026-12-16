@@ -15,7 +15,7 @@ import { loadCheckpoint, saveCheckpoint, train } from "./training/index.ts";
 const { positionals: [cmd], values: a } = parseArgs({
   allowPositionals: true,
   options: {
-    scenario: { type: "string" }, seeds: { type: "string", default: "1" }, lang: { type: "string", default: "en" },
+    kind: { type: "string" }, scenario: { type: "string" }, seeds: { type: "string", default: "1" }, lang: { type: "string", default: "en" },
     ckpt: { type: "string" }, out: { type: "string", default: "model.ckpt" }, tokenizer: { type: "string", default: "text/bytes" },
     prompt: { type: "string", default: "" }, n: { type: "string", default: "200" }, temperature: { type: "string", default: "0.8" }, topK: { type: "string", default: "40" },
     folder: { type: "string" }, workspace: { type: "string", default: "data/workspace.json" }, mixture: { type: "string" },
@@ -94,6 +94,9 @@ if (cmd === "generate") {
 } else if (cmd === "drill") { // bun src/cli.ts drill list|run|report [--scenario id,id] [--seeds 1,2,3] [--lang pt]; exit code 1 when any drill fails (CI)
   const { CATALOG, runSuite, report } = await import("./simulator/abuse-drills/index.ts"), sub = process.argv[3] ?? "list";
   if (sub === "list") for (const s of CATALOG) console.log(`${s.id}\t${s.kind}\t${s.title}`);
+  else if (sub === "new") console.log((await import("./simulator/abuse-drills/index.ts")).scaffold(process.argv[4] ?? "my-scenario", a.kind === "benign" ? "benign" : "attack"));
+  else if (sub === "validate" || sub === "explain") { const m = await import("./simulator/abuse-drills/index.ts"); let bad = 0; for (const s of CATALOG.filter((x) => !process.argv[4] || x.id === process.argv[4])) { if (sub === "explain") console.log(m.explain(s) + "\n"); else for (const i of m.validate(s)) { console.log(`${s.id} ${i.level} ${i.id}: ${i.msg}`); if (i.level === "error") bad++; } } if (bad) process.exit(1); }
+  else if (sub === "lint-docs") { const { readFileSync } = await import("node:fs"), r = (await import("./simulator/abuse-drills/index.ts")).lintDocs(readFileSync("docs/drills/AUTHORING.md", "utf8"), readFileSync("docs/drills/AUTHORING.pt-BR.md", "utf8")); console.log(JSON.stringify(r)); if (!r.ok) process.exit(1); }
   else { const rs = await runSuite(a.scenario?.split(","), (a.seeds ?? "1").split(",").map(Number)); console.log(sub === "report" ? report(rs, a.lang === "pt" ? "pt" : "en") : JSON.stringify(rs)); if (rs.some((r) => r.grade === "fail")) process.exit(1); }
 } else if (cmd === "root-load") { // reproducible root budget table: bun src/cli.ts root-load --rounds 100,1000,10000
   const { loadTest, budgetCheck } = await import("./root/index.ts");
