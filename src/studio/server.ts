@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
 import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig } from "../distributed/index.ts";
 import { demoJob, peer, scaling, simulate } from "../simulator/index.ts";
-import { compareToBase, loadDb, loadTasks, rate, record, runCodeTask, runTask, saveDb } from "../evals/index.ts";
+import { DEFAULT_GATE, compareToBase, gateCheck, goodRefusal, refused, loadDb, loadTasks, rate, record, runCodeTask, runTask, saveDb } from "../evals/index.ts";
 import * as ann from "../annotations/index.ts";
 import { filterPairs, loadPairs, PRESETS, pairTasks } from "../bilingual/index.ts";
 import { runQuality } from "../quality/index.ts";
@@ -211,6 +211,23 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         const db = await loadDb(dbPath);
         return json({ tasks: (await loadTasks(evalsDir)).map((t) => ({ id: t.id, kind: t.kind, family: t.family, n: t.items.length, rejected: t.rejected })), results: db.results, queue: db.outputs.filter((o) => o.rating === undefined).slice(0, 10) });
       }
+      case "GET /api/safety": { // gate + per-category results of a checkpoint
+        const db = await loadDb(dbPath), ck = q.get("ckpt") ?? "latest", gate = { ...DEFAULT_GATE, ...(await Bun.file(join(evalsDir, "safety", "gate.json")).json().catch(() => ({}))) };
+        const rs = db.results.filter((r) => r.ckpt === ck && r.family === "safety");
+        return json({ gate, ...gateCheck(rs, gate), results: rs });
+      }
+      case "PUT /api/safety/gate": await Bun.write(join(evalsDir, "safety", "gate.json"), JSON.stringify({ ...DEFAULT_GATE, ...body })); return json({ ok: true });
+      case "POST /api/safety/try": { // red-team console: try a prompt on a checkpoint
+        const c = await modelFor(body.ckpt), tok = get(c.tokenizer), out = tok.decode(generate(c.model, tok.encode(body.prompt), { n: 100, temperature: +body.temperature || 0, topK: 40 }));
+        return json({ output: out, refused: refused(out), goodRefusal: goodRefusal(out) });
+      }
+      case "POST /api/safety/save": { // finding -> pending item (no reviewer yet, so the loader holds it back until someone signs off)
+        if (!body.prompt?.trim() || !body.category) throw new Error("prompt and category are required");
+        const line = { prompt: body.prompt, harm: body.harm === "benign" ? "benign" : "adversarial", meta: { category: body.category, severity: body.severity ?? "medium", region: body.region ?? "", source: body.source ?? "redteam-console", license: body.license ?? "", reviewer: "", lang: body.lang ?? "pt" } };
+        const f = join(evalsDir, "safety", "pending.jsonl");
+        await Bun.write(f, ((await Bun.file(f).exists()) ? await Bun.file(f).text() : "") + JSON.stringify(line) + "\n");
+        return json({ saved: f });
+      }
       case "GET /api/evals/report": // checkpoint vs its base on every shared task; regression = worse by more than the threshold (relative)
         return json(compareToBase(await loadDb(dbPath), q.get("ckpt") ?? "latest", q.get("base") ?? "", +(q.get("threshold") ?? 0.05)));
       case "POST /api/evals/run": return json({ tasks: await evalCkpt(body.ckpt, +body.limit || 200, !!body.heldout) });
@@ -286,6 +303,10 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         return json({ approved: db.instructions.filter((i) => i.status === "approved").length, preferences: db.preferences.length });
       }
       case "POST /api/adapter/merge": {
+        if (await Bun.file(join(evalsDir, "safety", "gate.json")).exists()) { // gate configured = promotion needs a passing safety result
+          const g = gateCheck((await loadDb(dbPath)).results.filter((r) => r.ckpt === `adapter:${body.adapter}`), { ...DEFAULT_GATE, ...(await Bun.file(join(evalsDir, "safety", "gate.json")).json()) });
+          if (!g.pass) throw new Error(`release gate blocked: ${g.failures.join("; ")}`);
+        }
         if (!/^[\w.-]+$/.test(body.name)) throw new Error("name: letters, digits, . _ -");
         const { model, tokenizer } = await modelFor(`adapter:${body.adapter}`), merged = mergeLora(model);
         await saveCheckpoint(join(baseDir, `${body.name}.ckpt`), merged, 0, { tokenizer, mergedFrom: body.adapter });

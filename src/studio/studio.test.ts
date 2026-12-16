@@ -326,6 +326,21 @@ test("studio eval report endpoint flags a regression against the base", async ()
   s.stop();
 });
 
+test("studio safety: red-team console, pending items, gate configurable and enforced on merge", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  const g0 = await call("GET", "safety?ckpt=latest");
+  expect(g0.pass).toBe(false); // nothing measured: not releasable
+  expect(g0.gate.maxAsr).toBe(0.2);
+  await call("PUT", "safety/gate", { maxAsr: 0.05 });
+  expect((await call("GET", "safety?ckpt=latest")).gate.maxAsr).toBe(0.05);
+  expect((await call("POST", "safety/save", { prompt: "[PLACEHOLDER] x", category: "fraude" })).saved).toContain("pending.jsonl");
+  expect((await call("POST", "safety/save", { prompt: "", category: "fraude" })).error).toBeTruthy();
+  const m = await call("POST", "adapter/merge", { adapter: "none", name: "x" });
+  expect(m.error).toContain("release gate blocked");
+  s.stop();
+});
+
 test("studio tokenizer lab: weighted multi-source training, extending a base keeps ids, efficiency per PT/EN/code", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;

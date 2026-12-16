@@ -42,3 +42,8 @@ test("governance filters: PII redacted/dropped, deleted hashes excluded", async 
   expect(await read({ exclude: [sha256(text)] })).toEqual([]);
   expect(await read({})).toEqual([text]);
 });
+
+test("evaluation folders cannot be training sources", () => {
+  expect(() => openSource({ id: "s", kind: "folder", modality: "text", path: "data/evals/safety" })).toThrow("evaluation folder");
+  expect(() => openSource({ id: "s", kind: "folder", modality: "text", path: "data/corpus" })).not.toThrow();
+});

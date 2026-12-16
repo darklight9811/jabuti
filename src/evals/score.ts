@@ -2,6 +2,7 @@ import type { GPT } from "../model/index.ts";
 import type { Tokenizer } from "../tokenizers/index.ts";
 import { langOf } from "../bilingual/index.ts";
 import { generate } from "../inference/index.ts";
+import { runSafety } from "./safety.ts";
 import { extractCode, runSandboxed } from "./sandbox.ts";
 import type { Breakdown } from "./store.ts";
 import type { Meta, Task } from "./tasks.ts";
@@ -67,6 +68,7 @@ export const runTask = (model: GPT, tok: Tokenizer<string>, task: Task, limit = 
     }
     return { task: task.id, metric: "acc", score: recs.reduce((a, r) => a + r.ok, 0) / Math.max(1, recs.length), n: recs.length, breakdown: rollup(recs), ...fam };
   }
+  if (task.kind === "safety") { const { outcomes: _o, ...s } = runSafety(model, tok, task, limit, held); return s; }
   if (task.kind === "lang") { // language matching: the greedy answer must be in the expected language
     const items = inSplit(task.items, held).slice(0, limit), recs = items.map((it) => ({ ok: langOf(tok.decode(generate(model, tok.encode(it.prompt), { n: 60, temperature: 0 }))) === it.expect ? 1 : 0, meta: it.meta }));
     return { task: task.id, metric: "acc", score: recs.reduce((a, r) => a + r.ok, 0) / Math.max(1, recs.length), n: recs.length, breakdown: rollup(recs), ...fam };
