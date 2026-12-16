@@ -32,6 +32,10 @@ local workers <input id=wk value=2 size=2> batch <input id=batch value=8 size=2>
 <button onclick=train()>start</button><button onclick=stop()>stop</button></div>
 <div id=jobinfo class=muted></div><canvas id=chart width=960 height=140></canvas></section>
 
+<section><h2>Evaluation</h2><div class=muted>Tasks: <code>data/evals/*.jsonl</code> (choice / text / human). Finished runs are evaluated automatically.</div>
+<div class=row>checkpoint <select id=ecp></select><button onclick=runEval()>run all tasks</button><span id=eout class=muted></span></div>
+<div id=lb></div><div id=queue></div></section>
+
 <section><h2>Generate</h2><div class=row><textarea id=prompt rows=2>the </textarea></div>
 <div class=row>model <select id=gbase></select> tokens <input id=gn value=120 size=4> temperature <input id=gt value=0.8 size=4><button onclick=gen()>generate</button></div><pre id=gout></pre></section>
 </main>
@@ -65,9 +69,17 @@ function render(){
   return el('div',{},el('b',{textContent:m.id}),stack,...rows,el('div',{className:'row'},add,ab))}));
  opts($('tmix'),W.mixtures.map(m=>m.id));
  opts($('trsrc'),W.sources.filter(s=>s.modality==='text').map(s=>s.id));
+ opts($('ecp'),[{v:'latest',t:'latest run'},...S.runs.map(r=>({v:'run:'+r,t:'run '+r})),...S.bases.map(b=>({v:'base:'+b,t:'base '+b}))]);
  opts($('tinit'),[{v:'',t:'scratch'},...S.bases.map(b=>({v:b,t:'base: '+b}))]);opts($('gbase'),[{v:'',t:'latest run'},...S.bases.map(b=>({v:b,t:'base: '+b}))]);
 }
 async function tryTok(){const r=await api('POST','tokenize',{tokenizer:$('ttok').value,text:$('ttext').value});$('tout').replaceChildren(el('div',{className:'muted',textContent:r.count+' tokens'}),...r.ids.map(i=>el('span',{className:'chip',textContent:i})))}
+async function runEval(){$('eout').textContent='running…';const r=await api('POST','evals/run',{ckpt:$('ecp').value});$('eout').textContent=r.tasks?r.tasks+' tasks':'no tasks in data/evals';loadEvals()}
+async function loadEvals(){const E=await api('GET','evals');if(!E.tasks)return;const cks=[...new Set(E.results.map(r=>r.ckpt))];
+ const best={};E.tasks.forEach(t=>{const rs=E.results.filter(r=>r.task===t.id&&r.score!=null);if(rs.length){const low=rs[0].metric==='ppl';best[t.id]=rs.map(r=>r.score).sort((a,b)=>low?a-b:b-a)[0]}});
+ const tb=el('table',{},el('tr',{},el('th',{textContent:'checkpoint'}),...E.tasks.map(t=>el('th',{textContent:t.id+' ('+t.kind+')'}))));
+ cks.forEach(c=>tb.append(el('tr',{},el('td',{textContent:c}),...E.tasks.map(t=>{const r=E.results.find(x=>x.ckpt===c&&x.task===t.id);return el('td',{textContent:r?.score==null?'-':r.score.toFixed(3),style:r&&r.score===best[t.id]?'color:#8fd1a6;font-weight:bold':''})}))));
+ $('lb').replaceChildren(tb);
+ $('queue').replaceChildren(...E.queue.map(q=>el('div',{className:'row'},el('span',{className:'muted',textContent:q.task+' · '+q.ckpt}),el('b',{textContent:q.prompt}),el('pre',{textContent:q.output}),...[1,2,3,4,5].map(n=>el('button',{textContent:n,onclick:()=>api('POST','evals/rate',{ckpt:q.ckpt,task:q.task,prompt:q.prompt,rating:n}).then(loadEvals)})))))}
 async function cmp(){const r=await api('POST','tokenizer/compare',{text:$('ttext').value,ids:S.tokenizers.filter(t=>t.modality==='text').map(t=>t.id)});if(!r.map)return;const mx=Math.max(...r.map(x=>x.tokens));
  $('tout').replaceChildren(...r.map(x=>el('div',{className:'row'},el('span',{textContent:x.id,style:'width:160px'}),(b=>(b.style.width=(x.tokens/mx*400)+'px',b))(el('div',{className:'bar'})),el('span',{className:'muted',textContent:`${x.tokens} tokens · ${x.tokensPerWord.toFixed(2)}/word · ${x.charsPerToken.toFixed(2)} chars/token`}))))}
 async function trainTok(){$('trout').textContent='training…';const r=await api('POST','tokenizer/train',{source:$('trsrc').value,name:$('trname').value,vocab:num('trv')});$('trout').textContent=r.id?`${r.id}: vocab ${r.vocab} from ${r.chars} chars`:'failed';load()}
@@ -85,5 +97,5 @@ function chart(h){const c=$('chart'),g=c.getContext('2d');g.clearRect(0,0,c.widt
  g.fillStyle='#8a95a5';g.fillText(mx.toFixed(2),4,12);g.fillText(mn.toFixed(2),4,c.height-2)}
 setInterval(async()=>{const j=await fetch('/api/job').then(r=>r.json());if(!j){$('jobinfo').textContent='no job';return}
  $('jobinfo').textContent=`${j.done?'done':'running'} · step ${j.step}/${j.steps} · ${j.workers} workers · ${j.strategy} · loss ${j.history.at(-1)?.toFixed(3)??'-'} · external workers: bun src/cli.ts worker --url http://HOST:${j.port}`;chart(j.history)},1000);
-load();
+load().then(loadEvals);setInterval(loadEvals,5000);
 </script>

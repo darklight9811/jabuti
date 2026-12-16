@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
 import { asynchronous, Coordinator, httpHandler, sync, wsRoutes } from "../distributed/index.ts";
+import { loadDb, loadTasks, rate, record, runTask, saveDb } from "../evals/index.ts";
 import { generate } from "../inference/index.ts";
 import { getWeights, loadGPT2 } from "../model/index.ts";
 import { compare, ensureTokenizers, get, list, register, saveBPE, trainBPE, unregister } from "../tokenizers/index.ts";
@@ -14,7 +15,19 @@ const json = (x: unknown, status = 200) => Response.json(x, { status });
 /** Web UI + JSON API. Also hosts the coordinator of the running job, so external workers can join the same port. */
 export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json", ckptPath = "data/model.ckpt" } = {}) => {
   let job: { c: Coordinator; http: ReturnType<typeof httpHandler>; ws: ReturnType<typeof wsRoutes>; procs: Bun.Subprocess[]; tokenizer: string; strategy: string } | null = null;
-  const baseDir = join(dirname(ckptPath), "base");
+  const root = dirname(ckptPath), baseDir = join(root, "base"), runsDir = join(root, "runs"), evalsDir = join(root, "evals"), dbPath = join(evalsDir, "results.json");
+  const names = (d: string) => { try { return readdirSync(d).filter((f) => f.endsWith(".ckpt")).map((f) => f.slice(0, -5)); } catch { return []; } };
+  const ckptFile = (n: string) => (n === "latest" ? ckptPath : n.startsWith("base:") ? join(baseDir, `${n.slice(5)}.ckpt`) : join(runsDir, `${n.slice(4)}.ckpt`));
+  const evalCkpt = async (name: string, limit = 200) => {
+    const tasks = await loadTasks(evalsDir);
+    if (!tasks.length) return 0;
+    const c = await loadCheckpoint(ckptFile(name));
+    await ensureTokenizers((await loadWorkspace(workspacePath)).tokenizers);
+    const tok = get(String((c as Record<string, unknown>).tokenizer ?? "text/bytes")), db = await loadDb(dbPath);
+    for (const t of tasks) record(db, name, runTask(c.model, tok, t, limit));
+    await saveDb(dbPath, db);
+    return tasks.length;
+  };
   const killWorkers = () => job?.procs.forEach((p) => p.kill());
 
   const startJob = async (b: any) => {
@@ -29,7 +42,13 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
     const spec = { model, window: ctx, seed: 1, lr: +b.lr, steps: +b.steps, batch: +b.batch, sources: w.sources, mixture: mix, tokenizers: w.tokenizers };
     const c = new Coordinator(spec, b.strategy === "async" ? asynchronous() : sync(), base ? getWeights(base.model) : undefined);
     const tokenizer = mix.entries[0]!.tokenizer;
-    c.onStep = async () => { if (c.done) await saveCheckpoint(ckptPath, c.model, c.step, { tokenizer }); };
+    c.onStep = async () => {
+      if (!c.done) return;
+      await saveCheckpoint(ckptPath, c.model, c.step, { tokenizer });
+      const id = `${mix.id}-${Date.now().toString(36)}`;
+      await saveCheckpoint(join(runsDir, `${id}.ckpt`), c.model, c.step, { tokenizer });
+      await evalCkpt(`run:${id}`).catch((e) => console.error("auto-eval failed:", e));
+    };
     const procs = Array.from({ length: +b.workers }, () => Bun.spawn([process.execPath, cli, "worker", "--url", `http://localhost:${server.port}`], { stdout: "ignore", stderr: "ignore" }));
     job = { c, http: httpHandler(c), ws: wsRoutes(c), procs, tokenizer, strategy: b.strategy };
   };
@@ -40,8 +59,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       case "GET /api/state": {
         const workspace = await loadWorkspace(workspacePath);
         await ensureTokenizers(workspace.tokenizers);
-        const bases = (() => { try { return readdirSync(baseDir).filter((f) => f.endsWith(".ckpt")).map((f) => f.slice(0, -5)); } catch { return []; } })();
-        return json({ workspace, bases, tokenizers: list().map(({ id, modality, vocabSize }) => ({ id, modality, vocabSize })) });
+        return json({ workspace, bases: names(baseDir), runs: names(runsDir), tokenizers: list().map(({ id, modality, vocabSize }) => ({ id, modality, vocabSize })) });
       }
       case "POST /api/import": {
         if (!body.licenseOk) throw new Error("confirm that the base model's licence allows your use (commercial use, derivatives)");
@@ -79,6 +97,17 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       }
       case "POST /api/tokenizer/compare":
         return json(compare(body.text, (body.ids as string[]).map((i) => get(i))));
+      case "GET /api/evals": {
+        const db = await loadDb(dbPath);
+        return json({ tasks: (await loadTasks(evalsDir)).map((t) => ({ id: t.id, kind: t.kind, n: t.items.length })), results: db.results, queue: db.outputs.filter((o) => o.rating === undefined).slice(0, 10) });
+      }
+      case "POST /api/evals/run": return json({ tasks: await evalCkpt(body.ckpt, +body.limit || 200) });
+      case "POST /api/evals/rate": {
+        const db = await loadDb(dbPath);
+        rate(db, body.ckpt, body.task, body.prompt, +body.rating);
+        await saveDb(dbPath, db);
+        return json({ ok: true });
+      }
       case "POST /api/train": await startJob(body); return json({ ok: true });
       case "POST /api/stop": killWorkers(); job = null; return json({ ok: true });
       case "GET /api/job":
