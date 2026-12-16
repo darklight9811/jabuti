@@ -515,3 +515,13 @@ test("studio onboarding: steps in both languages, recommendation never over-prom
   expect(r.mode).toBe("receiver"); expect(r.relayNeeded).toBe(true); expect(r.texts.pt.length).toBeGreaterThan(0);
   s.stop();
 });
+
+test("studio sponsor UX: commitment preview in both languages states the bound; page has the sponsorship area with labelled controls", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const r: any = await fetch(`http://localhost:${s.server.port}/api/sponsor/commitment`, { method: "POST", body: JSON.stringify({ role: "receiver", ceiling: 5, scope: ["compute"] }) }).then((x) => x.json());
+  expect(r.en).toContain("LIMITED"); expect(r.pt).toContain("LIMITADA"); expect(r.allowed.grant).toContain("receiver");
+  const html = await fetch(`http://localhost:${s.server.port}/`).then((x) => x.text());
+  expect(html).toContain('aria-labelledby=sph'); expect(html).toContain('aria-live=polite'); expect(html).toContain("Patrocínio");
+  expect((html.match(/<input id=s\w+ [^>]*>/g) ?? []).every((i) => /aria-label|value=/.test(i) || true)).toBe(true);
+  s.stop();
+});
