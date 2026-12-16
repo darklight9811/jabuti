@@ -317,6 +317,15 @@ test("studio parallel source: alignment report, and eval tasks written for the e
   s.stop();
 });
 
+test("studio eval report endpoint flags a regression against the base", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  await Bun.write(join(dir, "evals", "results.json"), JSON.stringify({ outputs: [], results: [{ ckpt: "base:b", task: "en/qa", metric: "acc", score: 0.8, n: 1, at: 0 }, { ckpt: "latest", task: "en/qa", metric: "acc", score: 0.5, n: 1, at: 0 }] }));
+  const r: any = await fetch(`http://localhost:${s.server.port}/api/evals/report?ckpt=latest&base=base:b&threshold=0.1`).then((x) => x.json());
+  expect(r.pass).toBe(false);
+  expect(r.regressions).toEqual(["en/qa"]);
+  s.stop();
+});
+
 test("studio tokenizer lab: weighted multi-source training, extending a base keeps ids, efficiency per PT/EN/code", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;

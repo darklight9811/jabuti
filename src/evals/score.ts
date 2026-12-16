@@ -1,6 +1,7 @@
 import type { GPT } from "../model/index.ts";
 import type { Tokenizer } from "../tokenizers/index.ts";
 import { generate } from "../inference/index.ts";
+import { extractCode, runSandboxed } from "./sandbox.ts";
 import type { Breakdown } from "./store.ts";
 import type { Meta, Task } from "./tasks.ts";
 
@@ -45,6 +46,16 @@ export const matchesAny = (output: string, answers: string[]) => { const o = ` $
 const inSplit = <T extends { meta?: Meta }>(items: T[], heldout: boolean) => items.filter((it) => (it.meta?.split === "heldout") === heldout);
 
 /** Higher is better for acc and human; lower for ppl. */
+/** Code tasks: generate a completion per prompt and run it with the item's tests in the sandbox. pass@1 with greedy decoding. Async because execution is a subprocess. */
+export const runCodeTask = async (model: GPT, tok: Tokenizer<string>, task: Extract<Task, { kind: "code" }>, limit = 50, o: { heldout?: boolean } = {}): Promise<Score> => {
+  const items = inSplit(task.items, !!o.heldout).slice(0, limit), recs: { ok: number; meta?: Meta }[] = [];
+  for (const it of items) {
+    const out = tok.decode(generate(model, tok.encode(it.prompt), { n: 120, temperature: 0 })), r = await runSandboxed(it.prompt + extractCode(out), it.tests);
+    recs.push({ ok: r.ok ? 1 : 0, meta: it.meta });
+  }
+  return { task: task.id, metric: "acc", score: recs.reduce((a, r) => a + r.ok, 0) / Math.max(1, recs.length), n: recs.length, breakdown: rollup(recs), family: task.family };
+};
+
 export const runTask = (model: GPT, tok: Tokenizer<string>, task: Task, limit = 200, o: { heldout?: boolean } = {}): Score => {
   const fam = { family: task.family }, held = !!o.heldout;
   if (task.kind === "choice") {
@@ -71,6 +82,7 @@ export const runTask = (model: GPT, tok: Tokenizer<string>, task: Task, limit = 
     }
     return { task: task.id, metric: "ppl", score: n ? Math.exp(nll / n) : null, n, ...fam };
   }
+  if (task.kind === "code") throw new Error("code tasks run with runCodeTask (async, sandboxed)");
   const outputs = inSplit(task.items, held).slice(0, Math.min(limit, 20)).map((it) => ({ prompt: it.prompt, output: tok.decode(generate(model, tok.encode(it.prompt), { n: 60, temperature: 0 })) }));
   return { task: task.id, metric: "human", score: null, n: outputs.length, outputs, ...fam };
 };
