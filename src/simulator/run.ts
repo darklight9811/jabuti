@@ -1,4 +1,5 @@
-import { asynchronous, Coordinator, runWorker, sync, type JobConfig, type Strategy } from "../distributed/index.ts";
+import { Aggregator, asynchronous, Coordinator, Ledger, runWorker, sync, verifyLedger, type JobConfig, type Node, type Strategy } from "../distributed/index.ts";
+import { newIdentity } from "../governance/index.ts";
 import { rng } from "../tensor/index.ts";
 import { simLink, type PeerStats } from "./link.ts";
 import { peer, type PeerProfile } from "./profile.ts";
@@ -10,6 +11,8 @@ export interface SimOpts {
   /** a lost push is noticed after this long; also how long sync waits for a silent peer */
   timeoutMs?: number;
   seed?: number;
+  /** Put this many aggregator nodes between the peers and the coordinator (peers are dealt out round-robin). */
+  tree?: number;
 }
 
 export const makeStrategy = (s: SimOpts["strategy"], staleMs: number): Strategy => (typeof s === "object" ? s : s === "async" ? asynchronous() : sync({ staleMs }));
@@ -17,19 +20,28 @@ export const makeStrategy = (s: SimOpts["strategy"], staleMs: number): Strategy 
 export interface SimReport {
   steps: number; wallMs: number; finalLoss: number; damaged: boolean; strategy: string;
   history: { step: number; loss: number }[]; peers: PeerStats[]; bytesPerStep: number;
+  /** per worker id (root and aggregator levels): updates used / thrown out, last reason, reputation */
+  trust: Record<string, { accepted: number; rejected: number; last?: string; score: number }>;
+  ledger: { entries: number; valid: boolean }; aggregators: number;
 }
 
 /** Real training in-process: a real Coordinator and real workers, over links that misbehave on purpose. Compute shares one CPU, so read results as protocol behaviour (loss, bytes, stalls under latency), not as parallel speedup. */
-export const simulate = async ({ job, strategy = "sync", peers, timeoutMs = 300, seed = 1 }: SimOpts): Promise<SimReport> => {
-  const r = rng(seed), strat = makeStrategy(strategy, timeoutMs * 2), c = new Coordinator(job, strat);
+export const simulate = async ({ job, strategy = "sync", peers, timeoutMs = 300, seed = 1, tree = 0 }: SimOpts): Promise<SimReport> => {
+  const r = rng(seed), strat = makeStrategy(strategy, timeoutMs * 2), g = tree > 1 ? Math.min(tree, peers.length) : 0;
+  const c = new Coordinator(g ? { ...job, replicas: undefined } : job, strat), id = await newIdentity(), ledger = (c.book.ledger = new Ledger(id));
   const stats: PeerStats[] = peers.map((p) => ({ id: "", steps: 0, bytesOut: 0, bytesIn: 0, drops: 0, left: false, behavior: p.behavior }));
+  const aggs: Aggregator[] = [];
+  for (let i = 0; i < g; i++) aggs.push(await Aggregator.connect(simLink(c, peer(), r, timeoutMs, { id: "", steps: 0, bytesOut: 0, bytesIn: 0, drops: 0, left: false, behavior: "honest" }), { agg: job.aggregator, replicas: job.replicas, staleMs: timeoutMs * 2 }));
   const t0 = performance.now();
-  await Promise.allSettled(peers.map((p, i) => runWorker(simLink(c, p, r, timeoutMs, stats[i]!))));
+  await Promise.allSettled(peers.map((p, i) => runWorker(simLink((g ? aggs[i % g]! : c) as Node, p, r, timeoutMs, stats[i]!))));
+  await ledger.flush();
+  const trust = Object.fromEntries([c, ...aggs].flatMap((n) => Object.entries(n.book.table())));
   const wallMs = performance.now() - t0, tail = c.history.slice(-5), finalLoss = tail.reduce((a, h) => a + h.loss, 0) / Math.max(1, tail.length);
   const bytes = stats.reduce((n, s) => n + s.bytesOut, 0);
   return {
     steps: c.step, wallMs, finalLoss, damaged: !Number.isFinite(finalLoss) || c.history.length === 0, strategy: strat.id,
     history: c.history.map((h) => ({ step: h.step, loss: h.loss })), peers: stats, bytesPerStep: c.step ? bytes / c.step : 0,
+    trust, ledger: { entries: ledger.entries.length, valid: (await verifyLedger(ledger.entries, id.publicKey)).ok }, aggregators: g,
   };
 };
 
