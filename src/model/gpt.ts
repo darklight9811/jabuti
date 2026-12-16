@@ -1,9 +1,9 @@
-import { add, embedding, gelu, layerNorm, matmul, reshape, scale, softmax, tensor, Tensor, transpose, rng, randn } from "../tensor/index.ts";
+import { add, checkpoint, embedding, gelu, layerNorm, matmul, reshape, scale, softmax, tensor, Tensor, transpose, rng, randn } from "../tensor/index.ts";
 
 export type LoraTarget = "q" | "k" | "v" | "o" | "w1" | "w2";
 /** Low-rank adapters on the chosen matrices: y = xW + (x A B) * alpha/rank. The base is frozen; only A and B train. */
 export interface LoraConfig { rank: number; alpha: number; targets: LoraTarget[] }
-export interface GPTConfig { vocab: number; ctx: number; dim: number; heads: number; layers: number; lora?: LoraConfig }
+export interface GPTConfig { vocab: number; ctx: number; dim: number; heads: number; layers: number; lora?: LoraConfig; /** recompute each block in backward instead of storing its activations (less memory, ~1/3 more compute) */ checkpoint?: boolean }
 export interface Param { name: string; t: Tensor; adapter?: boolean }
 
 const maskCache = new Map<number, Tensor>();
@@ -76,7 +76,7 @@ export class GPT {
     if (T > ctx) throw new Error(`T=${T} > ctx=${ctx}`);
     const pos = new Int32Array(B * T).map((_, i) => i % T);
     let x = add(embedding(w("wte"), ids), embedding(w("wpe"), pos));
-    for (let l = 0; l < layers; l++) {
+    const block = (l: number, x: Tensor) => {
       const h = layerNorm(x, w(`${l}.ln1.g`), w(`${l}.ln1.b`));
       let att: Tensor | null = null;
       for (let i = 0; i < heads; i++) {
@@ -89,8 +89,9 @@ export class GPT {
       }
       x = add(x, add(att!, w(`${l}.bo`)));
       const h2 = layerNorm(x, w(`${l}.ln2.g`), w(`${l}.ln2.b`));
-      x = add(x, add(lin(gelu(add(lin(h2, `${l}.w1`), w(`${l}.b1`))), `${l}.w2`), w(`${l}.b2`)));
-    }
+      return add(x, add(lin(gelu(add(lin(h2, `${l}.w1`), w(`${l}.b1`))), `${l}.w2`), w(`${l}.b2`)));
+    };
+    for (let l = 0; l < layers; l++) x = this.cfg.checkpoint ? checkpoint((xi) => block(l, xi), x) : block(l, x);
     return matmul(layerNorm(x, w("lnf.g"), w("lnf.b")), transpose(w("wte")));
   }
 }

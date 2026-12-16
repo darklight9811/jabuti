@@ -168,3 +168,21 @@ export const crossEntropy = (logits: Tensor, targets: Int32Array) => {
       for (let j = 0; j < V; j++) gl[n * V + j]! += (g[0]! / N) * (p[n * V + j]! - (j === targets[n] ? 1 : 0));
   });
 };
+
+/** Cross entropy against a full target distribution (rows of `probs`), for distillation. */
+export const softCrossEntropy = (logits: Tensor, probs: Float32Array) => {
+  const V = logits.shape[1]!, N = logits.shape[0]!, p = new Float32Array(logits.size);
+  let loss = 0;
+  for (let n = 0; n < N; n++) {
+    const r = n * V;
+    let m = -Infinity;
+    for (let j = 0; j < V; j++) m = Math.max(m, logits.data[r + j]!);
+    let s = 0;
+    for (let j = 0; j < V; j++) s += (p[r + j] = Math.exp(logits.data[r + j]! - m));
+    for (let j = 0; j < V; j++) { p[r + j]! /= s; loss -= probs[r + j]! * Math.log(Math.max(p[r + j]!, 1e-30)); }
+  }
+  return op(Float32Array.of(loss / N), [1], [logits], (g) => {
+    const gl = logits.ensureGrad();
+    for (let i = 0; i < gl.length; i++) gl[i]! += (g[0]! / N) * (p[i]! - probs[i]!);
+  });
+};

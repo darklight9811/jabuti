@@ -69,7 +69,7 @@ Not the biggest model, the best one for Brazil. Strategy: adapt a strong open ba
 21. ✅ gossip averaging + peer-to-peer transport (WebRTC/libp2p), rotating signed-checkpoint publisher instead of a central coordinator
 22. ✅ differential privacy + secure aggregation, for sensitive domains (health, law)
 23. ✅ (partial) WebGPU backend so browser tabs can contribute with no install
-24. remaining cost reduction: mixed precision/quantized weights, activation checkpointing, curriculum + data deduplication, distillation from a larger model, inference-only/consumer role
+24. ✅ remaining cost reduction: mixed precision/quantized weights, activation checkpointing, curriculum + data deduplication, distillation from a larger model, inference-only/consumer role
 
 **Release governance:** who curates, who approves a checkpoint for release, how bad contributions are rolled back. Decentralized compute still needs a release process.
 

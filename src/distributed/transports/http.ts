@@ -14,6 +14,7 @@ export const httpHandler = (c: Node) => async (req: Request): Promise<Response |
     const { worker, shard, job, update } = c.join(url.searchParams.get("key") ?? undefined);
     return Response.json({ worker, shard, job, step: update.step });
   }
+  if (req.method === "GET" && url.pathname === "/job") return Response.json((c as { job?: unknown }).job ?? {}); // read-only peek for inference nodes: does not register a worker
   if (req.method === "GET" && url.pathname === "/weights") return bytes(c.update());
   if (req.method === "POST" && url.pathname === "/push") {
     const q = url.searchParams, payload = { codec: q.get("codec") ?? "f32", n: +q.get("n")!, bytes: new Uint8Array(await req.arrayBuffer()) };

@@ -119,3 +119,20 @@ test("a job can pick the compute backend; same learning, and the host process ba
   expect(backend().id).toBe("cpu");
   k.history.forEach((h, i) => expect(Math.abs(h.loss - c.history[i]!.loss)).toBeLessThan(1e-2));
 }, 60_000);
+
+test("cost levers through a real job: checkpointing learns identically, bf16 halves traffic, distillation and curriculum run", async () => {
+  const run = (o: object) => simulate({ job: demoJob({ steps: 6, ...o }), peers: honest(2) });
+  const [base, ck, bf] = [await run({}), await run({ model: { vocab: 256, ctx: 16, dim: 16, heads: 2, layers: 1, checkpoint: true } }), await run({ codec: "bf16" })];
+  ck.history.forEach((h, i) => expect(Math.abs(h.loss - base.history[i]!.loss)).toBeLessThan(1e-4));
+  expect(bf.bytesPerStep).toBeLessThan(base.bytesPerStep * 0.7);
+  expect(bf.history.at(-1)!.loss).toBeLessThan(bf.history[0]!.loss);
+  const mixture = { id: "m", entries: [{ source: "t", weight: 1, weightEnd: 0.2, tokenizer: "text/bytes" }] };
+  expect((await run({ mixture })).history.at(-1)!.loss).toBeLessThan(base.history[0]!.loss);
+  const { mkdtempSync } = await import("node:fs"), { tmpdir } = await import("node:os"), { join } = await import("node:path");
+  const { GPT } = await import("../model/index.ts"), { saveCheckpoint } = await import("../training/index.ts");
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-kd-")), teacher = join(dir, "t.ckpt");
+  await saveCheckpoint(teacher, new GPT({ vocab: 256, ctx: 16, dim: 32, heads: 2, layers: 2 }, 7), 0);
+  const kd = await run({ distill: { teacher, alpha: 0.3, temp: 2 } });
+  expect(kd.steps).toBe(6);
+  expect(Number.isFinite(kd.history.at(-1)!.loss)).toBe(true);
+}, 90_000);

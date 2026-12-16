@@ -14,8 +14,8 @@ export class Tensor {
   zeroGrad() { this.grad = null; }
 
   /** Reverse-mode autograd from a scalar. */
-  backward() {
-    if (this.size !== 1) throw new Error("backward() needs a scalar");
+  backward(seed?: Float32Array) {
+    if (!seed && this.size !== 1) throw new Error("backward() needs a scalar (or a seed gradient)");
     const order: Tensor[] = [], seen = new Set<Tensor>();
     const visit = (t: Tensor) => {
       if (seen.has(t)) return;
@@ -24,7 +24,7 @@ export class Tensor {
       order.push(t);
     };
     visit(this);
-    this.ensureGrad()[0] = 1;
+    if (seed) this.ensureGrad().set(seed); else this.ensureGrad()[0] = 1;
     for (let i = order.length - 1; i >= 0; i--) order[i]!.backFn?.();
   }
 }

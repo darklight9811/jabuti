@@ -5,6 +5,7 @@ import { asynchronous, connect, Coordinator, runWorker, serve, sync } from "./di
 import { GossipNode, GossipPeer } from "./gossip/index.ts";
 import { newIdentity } from "./governance/index.ts";
 import { generate } from "./inference/index.ts";
+import { startInferenceNode } from "./inference/node.ts";
 import { GPT } from "./model/index.ts";
 import { ensureTokenizers, get } from "./tokenizers/index.ts";
 import { loadCheckpoint, saveCheckpoint, train } from "./training/index.ts";
@@ -69,6 +70,9 @@ if (cmd === "generate") {
   await node.run(+a.rounds!, (n, l) => n % 10 === 0 && console.log(`round ${n} loss ${l.toFixed(3)} peers ${node.known.size}`));
   await saveCheckpoint(a.out!, model, node.round, { tokenizer: a.tokenizer });
   console.log(`saved ${a.out}`); node.stop();
+} else if (cmd === "infer") { // inference-only node: follows --url's weights, serves POST /generate
+  const n = await startInferenceNode({ url: a.url!, port: +(a.port ?? 0) });
+  console.log(`inference node on :${n.server.port} following ${a.url} (step ${n.step}); POST /generate {"prompt":"..","n":100}`);
 } else if (cmd === "studio") {
   const { startStudio } = await import("./studio/index.ts");
   console.log(`studio on http://localhost:${startStudio({ port: +(a.port ?? 3000), workspacePath: a.workspace }).server.port}`);

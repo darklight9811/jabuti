@@ -7,6 +7,7 @@ import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig 
 import { demoJob, peer, scaling, simulate } from "../simulator/index.ts";
 import { loadDb, loadTasks, rate, record, runTask, saveDb } from "../evals/index.ts";
 import * as ann from "../annotations/index.ts";
+import { quantizeCheckpoint } from "../training/index.ts";
 import { Swarm } from "../gossip/index.ts";
 import { Ledger, verifyLedger, type LedgerEntry } from "../distributed/index.ts";
 import { buildManifest, checkSource, defaultPolicy, drift, entryOf, loadIdentity, redact, scanText, verifyManifest, type DeletionRequest, type Manifest, type Policy } from "../governance/index.ts";
@@ -106,9 +107,16 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
     const rank = +b.rank || 0;
     if (rank && !base) throw new Error("LoRA needs a base model to adapt");
     const model = base ? { ...base.model.cfg, ...(rank ? { lora: { rank, alpha: +b.alpha || rank * 2, targets: ["q", "v", "w1", "w2"] as ("q" | "v" | "w1" | "w2")[] } } : {}) } : { vocab: probe.vocab, ctx, dim: +b.dim, heads: +b.heads, layers: +b.layers };
+    if (b.checkpointing) (model as { checkpoint?: boolean }).checkpoint = true;
     if (base && ctx > model.ctx) throw new Error(`window ${ctx} > base model ctx ${model.ctx}`);
     const spec: JobConfig = { model, window: ctx, seed: 1, lr: +b.lr, steps: +b.steps, batch: +b.batch, sources: w.sources, mixture: mix, tokenizers: w.tokenizers, ...(rank ? { base: ckptFile(`base:${b.init}`) } : {}), ...syncOpts(b) };
-    if (b.viaChunks) { // workers get the base and the datasets by hash from this node instead of from a shared disk
+    if (b.teacher) {
+      const tp = ckptFile(`base:${b.teacher}`);
+      if ((await loadCheckpoint(tp)).model.cfg.vocab !== model.vocab) throw new Error("teacher and student must share the vocabulary");
+      spec.distill = { teacher: tp, alpha: Math.min(1, Math.max(0, b.alpha === undefined ? 0.5 : +b.alpha)), temp: +b.temp || 2 };
+    }
+    if (b.viaChunks) {
+      if (spec.distill) { const { ref } = await addPath(store, spec.distill.teacher, `${b.teacher}.ckpt`, "base"); spec.distill.teacher = `ref:${ref}`; } // workers get the base and the datasets by hash from this node instead of from a shared disk
       spec.peers = [self()];
       if (rank) { const { ref } = await addPath(store, ckptFile(`base:${b.init}`), `${b.init}.ckpt`, "base"); spec.base = `ref:${ref}`; }
       const used = new Set(mix.entries.filter((e) => e.weight > 0).map((e) => e.source));
@@ -272,6 +280,13 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       }
       case "GET /api/perf": return json({ live: perfLive(), runs: await jsonOr<unknown[]>(perfPath, []) });
       case "POST /api/perf/micro": return json({ matmul: matmulBench(), ops: opBench(), backends: backends().map((be) => ({ id: be.id, matmul: matmulBench(be, [128, 256]) })) });
+      case "POST /api/quantize": {
+        if (!/^[\w.-]+$/.test(body.name)) throw new Error("name: letters, digits, . _ -");
+        mkdirSync(baseDir, { recursive: true });
+        const src = ckptFile(String(body.model)), dst = join(baseDir, `${body.name}.ckpt`);
+        await quantizeCheckpoint(src, dst);
+        return json({ from: Bun.file(src).size, to: Bun.file(dst).size });
+      }
       case "GET /api/backends": return json(backends().map((be) => be.id));
       case "GET /api/perf/trace": return new Response(JSON.stringify(chromeTrace(bench.spans)), { headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="jabuti-trace.json"' } });
       case "POST /api/sim": {
