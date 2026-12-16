@@ -290,3 +290,10 @@ test("studio cost levers: quantize a base to int8, then train a student with che
   expect(p.runs[0].steps).toBe(3);
   s.stop();
 }, 40_000);
+
+test("studio quality endpoint reports passing checks", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const c = await fetch(`http://localhost:${s.server.port}/api/quality`).then((r) => r.json()) as { ok: boolean }[];
+  expect(c.length).toBe(8); expect(c.every((x) => x.ok)).toBe(true);
+  s.stop();
+});

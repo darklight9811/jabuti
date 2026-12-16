@@ -160,7 +160,7 @@ export const crossEntropy = (logits: Tensor, targets: Int32Array) => {
     let s = 0;
     for (let j = 0; j < V; j++) s += (p[r + j] = Math.exp(logits.data[r + j]! - m));
     for (let j = 0; j < V; j++) p[r + j]! /= s;
-    loss -= Math.log(p[r + targets[n]!]!);
+    loss -= logits.data[r + targets[n]!]! - m - Math.log(s); // log-sum-exp form: log(p) would be -inf when p underflows
   }
   return op(Float32Array.of(loss / N), [1], [logits], (g) => {
     const gl = logits.ensureGrad();
