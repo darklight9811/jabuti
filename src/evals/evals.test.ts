@@ -27,3 +27,32 @@ test("choice accuracy, perplexity and human queue on a model that learned a patt
   rate(db, "c1", "h", "abc", 4);
   expect(db.results[0]!.score).toBe(4);
 });
+
+import { cpSync } from "node:fs";
+import { matchesAny, rollup } from "./index.ts";
+
+test("culture family: loader rejects items without provenance, results break down by topic and region, held-out split is separate", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-culture-"));
+  cpSync(join(import.meta.dir, "fixtures"), dir, { recursive: true });
+  const tasks = await loadTasks(dir), geo = tasks.find((t) => t.id === "culture/geografia")!, svc = tasks.find((t) => t.id === "culture/servicos")!;
+  expect(geo.family).toBe("culture");
+  expect(geo.items.length).toBe(3);
+  expect(geo.rejected).toEqual([{ file: "culture/geografia.jsonl", line: 4, reason: "missing meta.source, missing meta.license, missing meta.reviewer" }]);
+  const tok = get("text/bytes"), m = new GPT({ vocab: 256, ctx: 32, dim: 16, heads: 2, layers: 1 });
+  const s = runTask(m, tok, geo);
+  expect(s.n).toBe(3);
+  expect(Object.keys(s.breakdown!.region!).sort()).toEqual(["Centro-Oeste", "Nordeste", "Norte"]);
+  expect(s.breakdown!.topic!.geografia!.n).toBe(3);
+  expect(runTask(m, tok, svc).n).toBe(1); // heldout item excluded from normal runs
+  expect(runTask(m, tok, svc, 10, { heldout: true }).n).toBe(1);
+  const db: Db = { results: [], outputs: [] };
+  record(db, "c1", s, "abc123");
+  expect(db.results[0]).toMatchObject({ family: "culture", hash: "abc123" });
+});
+
+test("short answers match after accent/case/punctuation normalisation; rollup averages per field", () => {
+  expect(matchesAny("É o  Sao Paulo.", ["São Paulo"])).toBe(true);
+  expect(matchesAny("Rio", ["São Paulo"])).toBe(false);
+  expect(matchesAny("acpf", ["CPF"])).toBe(false); // whole words only
+  expect(rollup([{ ok: 1, meta: { region: "Sul" } }, { ok: 0, meta: { region: "Sul" } }]).region!.Sul).toEqual({ n: 2, score: 0.5 });
+});

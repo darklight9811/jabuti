@@ -71,7 +71,7 @@ local steps <input id=lsteps value=1 size=2 title=">1: workers train locally and
 <div class=row><input id=adpath placeholder="import adapter file path" size=40><button onclick=impAd()>import</button></div></section>
 
 <section><h2>Evaluation</h2><div class=muted>Tasks: <code>data/evals/*.jsonl</code> (choice / text / human). Finished runs are evaluated automatically.</div>
-<div class=row>checkpoint <select id=ecp></select><button onclick=runEval()>run all tasks</button><span id=eout class=muted></span></div>
+<div class=row>checkpoint <select id=ecp></select><button onclick=runEval()>run all tasks</button><label class=muted><input type=checkbox id=eheld> held-out split</label><span id=eout class=muted></span></div>
 <div id=lb></div><div id=queue></div></section>
 
 <section><h2>Annotation (instructions, preferences, red-team)</h2>
@@ -131,12 +131,14 @@ function render(){
  opts($('tinit'),[{v:'',t:'scratch'},...S.bases.map(b=>({v:b,t:'base: '+b}))]);opts($('gbase'),[{v:'latest',t:'latest run'},...adn.map(a=>({v:'adapter:'+a,t:'adapter '+a})),...S.runs.map(r=>({v:'run:'+r,t:'run '+r})),...S.bases.map(b=>({v:'base:'+b,t:'base '+b}))]);
 }
 async function tryTok(){const r=await api('POST','tokenize',{tokenizer:$('ttok').value,text:$('ttext').value});$('tout').replaceChildren(el('div',{className:'muted',textContent:r.count+' tokens'}),...r.ids.map(i=>el('span',{className:'chip',textContent:i})))}
-async function runEval(){$('eout').textContent='running…';const r=await api('POST','evals/run',{ckpt:$('ecp').value});$('eout').textContent=r.tasks?r.tasks+' tasks':'no tasks in data/evals';loadEvals()}
+async function runEval(){$('eout').textContent='running…';const r=await api('POST','evals/run',{ckpt:$('ecp').value,heldout:$('eheld').checked});$('eout').textContent=r.tasks?r.tasks+' tasks':'no tasks in data/evals';loadEvals()}
 async function loadEvals(){const E=await api('GET','evals');if(!E.tasks)return;const cks=[...new Set(E.results.map(r=>r.ckpt))];
  const best={};E.tasks.forEach(t=>{const rs=E.results.filter(r=>r.task===t.id&&r.score!=null);if(rs.length){const low=rs[0].metric==='ppl';best[t.id]=rs.map(r=>r.score).sort((a,b)=>low?a-b:b-a)[0]}});
  const tb=el('table',{},el('tr',{},el('th',{textContent:'checkpoint'}),...E.tasks.map(t=>el('th',{textContent:t.id+' ('+t.kind+')'}))));
  cks.forEach(c=>tb.append(el('tr',{},el('td',{textContent:c}),...E.tasks.map(t=>{const r=E.results.find(x=>x.ckpt===c&&x.task===t.id);return el('td',{textContent:r?.score==null?'-':r.score.toFixed(3),style:r&&r.score===best[t.id]?'color:#8fd1a6;font-weight:bold':''})}))));
- $('lb').replaceChildren(tb);
+ const bd=el('div',{});E.results.filter(r=>r.breakdown).forEach(r=>bd.append(el('div',{className:'muted',textContent:r.ckpt+' · '+r.task+(r.hash?' · '+r.hash:'')}),...Object.entries(r.breakdown).map(([f,g])=>el('div',{className:'row'},el('b',{textContent:f,style:'width:80px'}),...Object.entries(g).map(([k,v])=>el('span',{textContent:k+' '+(v.score*100).toFixed(0)+'% (n='+v.n+')',style:'margin-right:10px'}))))));
+ const rej=E.tasks.filter(t=>t.rejected?.length);
+ $('lb').replaceChildren(tb,bd,...rej.map(t=>el('details',{},el('summary',{className:'muted',textContent:t.id+': '+t.rejected.length+' items rejected by the loader'}),el('pre',{textContent:t.rejected.map(x=>x.file+':'+x.line+' '+x.reason).join('\n')}))));
  $('queue').replaceChildren(...E.queue.map(q=>el('div',{className:'row'},el('span',{className:'muted',textContent:q.task+' · '+q.ckpt}),el('b',{textContent:q.prompt}),el('pre',{textContent:q.output}),...[1,2,3,4,5].map(n=>el('button',{textContent:n,onclick:()=>api('POST','evals/rate',{ckpt:q.ckpt,task:q.task,prompt:q.prompt,rating:n}).then(loadEvals)})))))}
 $('who').value=localStorage.who||'';const me=()=>{if(!$('who').value.trim()){alert('Enter your name first');return null}return $('who').value.trim()};
 async function loadAnn(){const a=await api('GET','ann');if(!a.summary)return;opts($('rc'),a.categories);
