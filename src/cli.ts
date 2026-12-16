@@ -90,6 +90,9 @@ if (cmd === "generate") {
   if (!reg.nodes.size) reg.bootstrap(key.publicKey);
   const r = startRootLite({ port: +(a.port ?? 8080), reg, pipeline: new Pipeline(key), hostname: a.host ?? "0.0.0.0" });
   console.log(`root-lite on :${r.server.port}: ${r.routes.join(", ")}`);
+} else if (cmd === "root-load") { // reproducible root budget table: bun src/cli.ts root-load --rounds 100,1000,10000
+  const { loadTest, budgetCheck } = await import("./root/index.ts");
+  for (const n of (a.rounds ?? "100,1000").split(",")) { const r = await loadTest(+n), c = budgetCheck(r); console.log(JSON.stringify({ nodes: r.nodes, requests: r.requests, cpuMsPerReq: +r.cpuMsPerReq.toFixed(3), ramMbPerNode: +r.ramMbPerNode.toFixed(4), rssMb: Math.round(r.rssMb), p99Ms: +r.p99Ms.toFixed(2), steadyKB: Math.round(r.steady.bytes / 1024), releaseKB: Math.round(r.release.bytes / 1024), pass: c.pass, failures: c.failures })); if (!c.pass) process.exitCode = 1; }
 } else if (cmd === "login") { // prints a studio session token: challenge-response with --key, no passwords
   const base = a.url ?? "http://localhost:3000", post = (p: string, b: object) => fetch(`${base}/api/auth/${p}`, { method: "POST", body: JSON.stringify(b) }).then((r) => r.json() as Promise<any>);
   const kp = a.key ?? "data/identity/key.json", id = await loadKey(kp), node = (await Bun.file(`${kp}.node`).exists()) ? (await Bun.file(`${kp}.node`).text()).trim() : nodeIdOf(id.publicKey);
