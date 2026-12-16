@@ -16,7 +16,9 @@ const govern = (c: SourceConfig, s: Sample): Sample | null => {
 
 const norm = (p: string) => p.toLowerCase().replace(/\s+/g, " ").trim();
 
-export const openSource = (c: SourceConfig): DataSource => ({
+/** Benchmark folders (evals/…) are held out: they must never feed a training mixture (contamination, and the safety items are sensitive). */
+const guard = (c: SourceConfig) => { if ("path" in c && /(^|[\\/])evals([\\/]|$)/i.test(c.path)) throw new Error(`source ${c.id}: ${c.path} is an evaluation folder and cannot be used for training`); };
+export const openSource = (c: SourceConfig): DataSource => (guard(c), {
   id: c.id,
   modality: c.modality,
   async *samples() {
