@@ -1,8 +1,9 @@
+import { addPath, chunkRoutes, ChunkStore, fetchRef, materialize, readManifest, type Kind } from "../chunks/index.ts";
 import { copyFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
-import { asynchronous, Coordinator, httpHandler, sync, wsRoutes } from "../distributed/index.ts";
+import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig } from "../distributed/index.ts";
 import { demoJob, peer, scaling, simulate } from "../simulator/index.ts";
 import { loadDb, loadTasks, rate, record, runTask, saveDb } from "../evals/index.ts";
 import * as ann from "../annotations/index.ts";
@@ -26,6 +27,14 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
   const annPath = join(root, "annotations", "db.json"), withAnn = async (fn: (db: ann.Db) => unknown) => { const db = await ann.loadDb(annPath), r = await fn(db); await ann.saveDb(annPath, db); return r; };
   /** Communication knobs shared by training jobs and simulations. localSteps > 1 turns on DiLoCo-style rounds. */
   const syncOpts = (b: any) => ({ ...(b.codec && b.codec !== "f32" ? { codec: String(b.codec) } : {}), ...(+b.localSteps > 1 ? { diloco: { localSteps: +b.localSteps, outerLr: +b.outerLr || 0.7, outerMomentum: b.outerMomentum === undefined ? 0.9 : +b.outerMomentum } } : {}) });
+  const store = new ChunkStore(join(root, "chunks")), seed = chunkRoutes(store), refsPath = join(root, "chunks-refs.json"), peersPath = join(root, "peers.json");
+  const downloads = new Map<string, { ref: string; status: string; done: number; total: number; bytes: number; fromPeer: Record<string, number>; error?: string }>();
+  const registry = async (ref?: string, meta?: { name: string; kind: Kind }) => {
+    const r = await jsonOr<Record<string, { name: string; kind: Kind }>>(refsPath, {});
+    if (ref && meta) { r[ref] = meta; await Bun.write(refsPath, JSON.stringify(r)); }
+    return r;
+  };
+  const self = () => `http://localhost:${server.port}`;
   const perfPath = join(root, "perf", "runs.json");
   /** Where time went, from what workers reported (their own phase totals) plus this process's coordinator-side spans. */
   const perfLive = () => {
@@ -88,7 +97,17 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
     if (rank && !base) throw new Error("LoRA needs a base model to adapt");
     const model = base ? { ...base.model.cfg, ...(rank ? { lora: { rank, alpha: +b.alpha || rank * 2, targets: ["q", "v", "w1", "w2"] as ("q" | "v" | "w1" | "w2")[] } } : {}) } : { vocab: probe.vocab, ctx, dim: +b.dim, heads: +b.heads, layers: +b.layers };
     if (base && ctx > model.ctx) throw new Error(`window ${ctx} > base model ctx ${model.ctx}`);
-    const spec = { model, window: ctx, seed: 1, lr: +b.lr, steps: +b.steps, batch: +b.batch, sources: w.sources, mixture: mix, tokenizers: w.tokenizers, ...(rank ? { base: ckptFile(`base:${b.init}`) } : {}), ...syncOpts(b) };
+    const spec: JobConfig = { model, window: ctx, seed: 1, lr: +b.lr, steps: +b.steps, batch: +b.batch, sources: w.sources, mixture: mix, tokenizers: w.tokenizers, ...(rank ? { base: ckptFile(`base:${b.init}`) } : {}), ...syncOpts(b) };
+    if (b.viaChunks) { // workers get the base and the datasets by hash from this node instead of from a shared disk
+      spec.peers = [self()];
+      if (rank) { const { ref } = await addPath(store, ckptFile(`base:${b.init}`), `${b.init}.ckpt`, "base"); spec.base = `ref:${ref}`; }
+      const used = new Set(mix.entries.filter((e) => e.weight > 0).map((e) => e.source));
+      spec.sources = await Promise.all(spec.sources.map(async (x) => {
+        if (x.kind !== "folder" || !used.has(x.id)) return x;
+        const { path: _p, kind: _k, ...rest } = x, { ref } = await addPath(store, x.path, x.id, "dataset");
+        return { ...rest, kind: "ref" as const, ref, peers: [self()] };
+      }));
+    }
     const c = new Coordinator(spec, b.strategy === "async" ? asynchronous() : sync(), base && !rank ? getWeights(base.model) : undefined, rank ? base!.model : undefined);
     const tokenizer = mix.entries[0]!.tokenizer;
     c.onStep = async () => {
@@ -104,7 +123,8 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       await saveCheckpoint(join(runsDir, `${id}.ckpt`), c.model, c.step, { tokenizer });
       await evalCkpt(`run:${id}`).catch((e) => console.error("auto-eval failed:", e));
     };
-    const procs = Array.from({ length: +b.workers }, () => Bun.spawn([process.execPath, cli, "worker", "--url", `http://localhost:${server.port}`], { stdout: "ignore", stderr: "ignore" }));
+    const env = { ...process.env, JABUTI_CHUNKS: join(root, "worker-chunks"), JABUTI_CACHE: join(root, "worker-cache") }; // workers keep their own store: assets reach them over the network
+    const procs = Array.from({ length: +b.workers }, () => Bun.spawn([process.execPath, cli, "worker", "--url", self()], { stdout: "ignore", stderr: "ignore", env }));
     job = { c, http: httpHandler(c), ws: wsRoutes(c), procs, tokenizer, strategy: b.strategy };
   };
 
@@ -253,6 +273,42 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         const counts = (body.counts as number[]).map((x) => Math.min(64, +x)).filter(Boolean);
         return json(await scaling({ job: demoJob({ steps: Math.min(100, +body.steps || 8), ...syncOpts(body) }), strategy: body.strategy, counts, profile: { latencyMs: +body.latency || 0 } }));
       }
+      case "GET /api/chunks": {
+        const peers = await jsonOr<string[]>(peersPath, []), refs = await registry(), out = [];
+        for (const [ref, m] of Object.entries(refs)) {
+          const man = await readManifest(store, ref);
+          if (!man) continue;
+          const seeders = (await Promise.all(peers.map(async (p) => { try { const s = await (await fetch(`${p}/refs/${ref}/status`, { signal: AbortSignal.timeout(1500) })).json() as { complete: boolean }; return s.complete ? p : null; } catch { return null; } }))).filter(Boolean);
+          out.push({ ref, ...m, size: man.files.reduce((n, f) => n + f.size, 0), chunks: new Set(man.files.flatMap((f) => f.chunks)).size, seeders });
+        }
+        return json({ peers, refs: out, downloads: [...downloads.values()], self: self() });
+      }
+      case "PUT /api/chunks/peers": await Bun.write(peersPath, JSON.stringify((body.peers as string[]).map((p) => p.trim().replace(/\/$/, "")).filter(Boolean))); return json({ ok: true });
+      case "POST /api/chunks/publish": {
+        const w = await loadWorkspace(workspacePath), kind = body.kind as Kind, name = String(body.name);
+        if (!/^[\w.-]+$/.test(name)) throw new Error("name: letters, digits, . _ -");
+        const src = kind === "base" ? ckptFile(`base:${name}`) : kind === "adapter" ? join(adaptersDir, `${name}.adapter`) : (() => { const x = w.sources.find((s) => s.id === name); if (!x || x.kind !== "folder") throw new Error("pick a folder source"); return x.path; })();
+        const file = kind === "base" ? `${name}.ckpt` : kind === "adapter" ? `${name}.adapter` : name, { ref } = await addPath(store, src, file, kind);
+        await registry(ref, { name, kind });
+        return json({ ref });
+      }
+      case "POST /api/chunks/fetch": {
+        const ref = String(body.ref), peers = body.peers?.length ? body.peers : await jsonOr<string[]>(peersPath, []), d = { ref, status: "running", done: 0, total: 0, bytes: 0, fromPeer: {} as Record<string, number>, error: undefined as string | undefined };
+        downloads.set(ref, d);
+        (async () => {
+          const { manifest } = await fetchRef(store, ref, peers, { onProgress: (p) => Object.assign(d, p) });
+          const dest = manifest.kind === "base" ? baseDir : manifest.kind === "adapter" ? adaptersDir : join(root, "datasets", manifest.name);
+          await materialize(store, manifest, dest);
+          if (manifest.kind === "dataset") {
+            const w = await loadWorkspace(workspacePath);
+            w.sources = [...w.sources.filter((x) => x.id !== manifest.name), { id: manifest.name, kind: "folder", modality: "text", path: dest }];
+            await saveWorkspace(workspacePath, w);
+          }
+          await registry(ref, { name: manifest.kind === "dataset" ? manifest.name : manifest.files[0]!.path.replace(/\.(ckpt|adapter)$/, ""), kind: manifest.kind });
+          d.status = "done";
+        })().catch((e) => { d.status = "error"; d.error = String(e.message ?? e); });
+        return json({ ok: true });
+      }
       case "POST /api/train": await startJob(body); return json({ ok: true });
       case "POST /api/stop": killWorkers(); job = null; return json({ ok: true });
       case "GET /api/job":
@@ -274,6 +330,8 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       if (job?.ws.upgrade(req, s)) return undefined;
       const r = await job?.http(req);
       if (r) return r;
+      const sr = await seed(req);
+      if (sr) return sr;
       if (path.startsWith("/api/")) return api(req, path).catch((e) => json({ error: String(e.message ?? e) }, 400));
       return new Response(Bun.file(new URL("./index.html", import.meta.url)));
     },

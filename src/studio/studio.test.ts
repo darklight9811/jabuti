@@ -187,3 +187,40 @@ test("studio: local steps + compression reach the coordinator (job runs, traffic
   expect(p.live.workers[0]["bytes.out"]).toBeGreaterThan(0);
   s.stop();
 }, 30_000);
+
+test("studio chunk store: node B fetches a base from node A by hash and sees A as seeder", async () => {
+  const { GPT } = await import("../model/index.ts");
+  const { saveCheckpoint } = await import("../training/index.ts");
+  const mk = () => { const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")); const s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") }); return { dir, s, url: `http://localhost:${s.server.port}`, call: (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any> }; };
+  const A = mk(), B = mk();
+  await saveCheckpoint(join(A.dir, "base", "tiny.ckpt"), new GPT({ vocab: 256, ctx: 16, dim: 16, heads: 2, layers: 1 }), 0, { tokenizer: "text/bytes" });
+  const { ref } = await A.call("POST", "chunks/publish", { kind: "base", name: "tiny" });
+  expect(ref).toMatch(/^[0-9a-f]{64}$/);
+  await B.call("PUT", "chunks/peers", { peers: [A.url] });
+  await B.call("POST", "chunks/fetch", { ref });
+  let c: any;
+  for (let i = 0; i < 50 && c?.downloads?.[0]?.status !== "done"; i++) { await Bun.sleep(100); c = await B.call("GET", "chunks"); }
+  expect(c.downloads[0]).toMatchObject({ status: "done" });
+  expect(c.downloads[0].fromPeer[A.url]).toBeGreaterThan(0);
+  expect(Bun.file(join(B.dir, "base", "tiny.ckpt")).size).toBe(Bun.file(join(A.dir, "base", "tiny.ckpt")).size);
+  expect((await B.call("GET", "state")).bases).toEqual(["tiny"]);
+  expect(c.refs[0].seeders).toEqual([A.url]);
+  A.s.stop(); B.s.stop();
+}, 30_000);
+
+test("studio: LoRA job whose workers get the base and the dataset by hash, not from a shared disk", async () => {
+  const { GPT } = await import("../model/index.ts");
+  const { saveCheckpoint } = await import("../training/index.ts");
+  const { readdirSync, existsSync } = await import("node:fs");
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  await saveCheckpoint(join(dir, "base", "tiny.ckpt"), new GPT({ vocab: 256, ctx: 16, dim: 16, heads: 2, layers: 1 }), 0, { tokenizer: "text/bytes" });
+  await Bun.write(join(dir, "corpus", "a.txt"), "abcabcabc ".repeat(40));
+  await call("PUT", "workspace", { sources: [{ id: "c", kind: "folder", modality: "text", path: join(dir, "corpus") }], mixtures: [{ id: "m", entries: [{ source: "c", weight: 1, tokenizer: "text/bytes" }] }] });
+  await call("POST", "train", { init: "tiny", rank: 4, viaChunks: true, mixture: "m", steps: 3, strategy: "sync", workers: 2, batch: 2, ctx: 8, lr: 0.01 });
+  let st: any;
+  for (let i = 0; i < 150 && !st?.adapters?.length; i++) { await Bun.sleep(200); st = await call("GET", "state"); }
+  expect(st.adapters.length).toBe(1);
+  expect(existsSync(join(dir, "worker-chunks")) && readdirSync(join(dir, "worker-chunks")).length > 0).toBe(true); // workers pulled chunks over HTTP
+  s.stop();
+}, 40_000);

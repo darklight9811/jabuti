@@ -14,6 +14,8 @@ export interface DataSource {
 export type SourceConfig = (
   | { kind: "folder"; modality: Modality; path: string }
   | { kind: "inline"; modality: "text"; text: string }
+  /** A folder addressed by content hash; fetched from `peers` on whichever machine reads it. */
+  | { kind: "ref"; modality: Modality; ref: string; peers: string[] }
 ) & {
   id: string; license?: string; origin?: string;
   /** Applied while reading (so remote workers apply it too): PII handling for text, and hashes of samples that must not be used. */

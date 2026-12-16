@@ -35,7 +35,7 @@ pre{white-space:pre-wrap;background:#0e1115;padding:8px;border-radius:4px}.muted
 <div class=row>start from <select id=tinit></select> mixture <select id=tmix></select> steps <input id=steps value=200 size=5> strategy <select id=strat><option>sync<option>async</select>
 local workers <input id=wk value=2 size=2> batch <input id=batch value=8 size=2> ctx <input id=ctx value=64 size=3></div>
 <div class=row>dim <input id=dim value=64 size=3> heads <input id=heads value=4 size=2> layers <input id=layers value=2 size=2> lr <input id=lr value=0.003 size=6>
-local steps <input id=lsteps value=1 size=2 title=">1: workers train locally and send weight deltas (DiLoCo); 'steps' then counts rounds"> codec <select id=codec><option>f32<option>int8<option>topk8:0.1<option>topk8:0.02</select> LoRA rank <input id=rank value=0 size=2 title="0 = full training; needs a base model"> alpha <input id=alpha value=0 size=3 title="0 = 2x rank"><button onclick=train()>start</button><button onclick=stop()>stop</button></div>
+local steps <input id=lsteps value=1 size=2 title=">1: workers train locally and send weight deltas (DiLoCo); 'steps' then counts rounds"> codec <select id=codec><option>f32<option>int8<option>topk8:0.1<option>topk8:0.02</select> <label title="workers fetch the base and datasets by hash from this node instead of a shared disk"><input type=checkbox id=viach> via chunk store</label> LoRA rank <input id=rank value=0 size=2 title="0 = full training; needs a base model"> alpha <input id=alpha value=0 size=3 title="0 = 2x rank"><button onclick=train()>start</button><button onclick=stop()>stop</button></div>
 <div id=jobinfo class=muted></div><canvas id=chart width=960 height=140></canvas></section>
 
 <section><h2>Performance</h2><div class=muted>Where the time goes. Workers report their own phases; wait = idle at the sync barrier, rtt = transfer.</div>
@@ -47,6 +47,12 @@ local steps <input id=lsteps value=1 size=2 title=">1: workers train locally and
 <div class=row>local steps <input id=sls value=1 size=2> codec <select id=sco><option>f32<option>int8<option>topk8:0.1<option>topk8:0.02</select></div>
 <div class=row>bad actors <input id=sb value=0 size=4 title="fraction 0-1"> behaviour <select id=sbh><option>flip<option>noise<option>zero<option>nan</select><button onclick=sim()>run</button><button onclick=simScale()>scaling curve</button><span id=simout class=muted></span></div>
 <canvas id=simchart width=960 height=140></canvas><div id=simtab></div></section>
+
+<section><h2>Chunk store &amp; peers</h2><div class=muted>Checkpoints, adapters and datasets are split into 1 MiB chunks addressed by sha256; any node holding chunks seeds them, fetches are verified. Your address: <b id=selfurl></b></div>
+<div class=row><textarea id=peers rows=2 placeholder="peer URLs, one per line (http://host:3000)"></textarea><button onclick=savePeers()>save peers</button></div>
+<div class=row>publish <select id=pkind onchange=fillPub()><option>base<option>adapter<option>dataset</select> <select id=pname></select><button onclick=publish()>publish</button><span id=pout class=muted></span></div>
+<div class=row>fetch ref <input id=fref size=50 placeholder="sha256 ref"><button onclick=fetchRef()>fetch from peers</button></div>
+<div id=chunks></div></section>
 
 <section><h2>Adapters (LoRA)</h2><div class=muted>Train with a base model and LoRA rank &gt; 0: only the adapter is saved (and shared with workers), the base stays frozen.</div><div id=adl></div>
 <div class=row><input id=adpath placeholder="import adapter file path" size=40><button onclick=impAd()>import</button></div></section>
@@ -99,7 +105,7 @@ function render(){
  opts($('tmix'),W.mixtures.map(m=>m.id));
  opts($('gsrc'),W.sources.map(s=>s.id));
  opts($('trsrc'),W.sources.filter(s=>s.modality==='text').map(s=>s.id));
- const adn=S.adapters.map(a=>a.name);
+ const adn=S.adapters.map(a=>a.name);fillPub();
  $('adl').replaceChildren(...S.adapters.map(a=>{const nm=el('input',{placeholder:'new base name',size:14});return el('div',{className:'row'},el('b',{textContent:a.name}),el('span',{className:'muted',textContent:(a.bytes/1024).toFixed(1)+' KB'}),el('a',{href:'/api/adapter/download?name='+a.name,textContent:'download',style:'color:#8fd1a6'}),nm,el('button',{textContent:'merge into new base',onclick:async()=>{if(nm.value){await api('POST','adapter/merge',{adapter:a.name,name:nm.value});load()}}}))}));
  opts($('ecp'),[{v:'latest',t:'latest run'},...adn.map(a=>({v:'adapter:'+a,t:'adapter '+a})),...S.runs.map(r=>({v:'run:'+r,t:'run '+r})),...S.bases.map(b=>({v:'base:'+b,t:'base '+b}))]);
  opts($('tinit'),[{v:'',t:'scratch'},...S.bases.map(b=>({v:b,t:'base: '+b}))]);opts($('gbase'),[{v:'latest',t:'latest run'},...adn.map(a=>({v:'adapter:'+a,t:'adapter '+a})),...S.runs.map(r=>({v:'run:'+r,t:'run '+r})),...S.bases.map(b=>({v:'base:'+b,t:'base '+b}))]);
@@ -140,6 +146,14 @@ async function sim(){$('simout').textContent='running…';const r=await api('POS
  $('simtab').replaceChildren(el('table',{},el('tr',{},...['run','steps','wall','final loss','traffic','faults'].map(h=>el('th',{textContent:h}))),row('this run',R),...(C?[row('ideal control',C)]:[]))) }
 async function simScale(){$('simout').textContent='running…';const rows=await api('POST','sim/scaling',{counts:[1,2,4,8,16],steps:num2('ss'),strategy:$('sst').value,latency:num2('sl'),localSteps:num2('sls'),codec:$('sco').value});$('simout').textContent='';if(!rows.map)return;
  $('simtab').replaceChildren(el('table',{},el('tr',{},...['peers','steps/s','final loss','KB/step'].map(h=>el('th',{textContent:h}))),...rows.map(r=>el('tr',{},el('td',{textContent:r.peers}),el('td',{textContent:r.stepsPerSec.toFixed(2)}),el('td',{textContent:r.finalLoss.toFixed(3)}),el('td',{textContent:(r.bytesPerStep/1e3).toFixed(0)})))))}
+async function loadChunks(){const C=await api('GET','chunks');if(!C.refs)return;$('selfurl').textContent=C.self;if(document.activeElement!==$('peers'))$('peers').value=C.peers.join('\n');
+ const kb=n=>n>1e6?(n/1e6).toFixed(1)+' MB':(n/1e3).toFixed(0)+' KB';
+ $('chunks').replaceChildren(...C.downloads.map(d=>el('div',{className:'row'},el('span',{className:'chip',textContent:d.status}),el('span',{className:'muted',textContent:d.ref.slice(0,12)+' '+d.done+'/'+d.total+' chunks · '+kb(d.bytes)+(d.error?' · '+d.error:'')+' · '+Object.entries(d.fromPeer).map(([p,b])=>p.replace('http://','')+' '+kb(b)).join(', ')}),(b=>(b.style.width=(d.total?d.done/d.total:0)*300+'px',b))(el('div',{className:'bar'})))),
+  el('table',{},el('tr',{},...['kind','name','size','chunks','seeders','ref'].map(h=>el('th',{textContent:h}))),...C.refs.map(r=>el('tr',{},el('td',{textContent:r.kind}),el('td',{textContent:r.name}),el('td',{textContent:kb(r.size)}),el('td',{textContent:r.chunks}),el('td',{textContent:r.seeders.length?r.seeders.join(', '):'only here'}),el('td',{},el('code',{textContent:r.ref.slice(0,16)+'…',title:r.ref,onclick:()=>{navigator.clipboard?.writeText(r.ref);$('fref').value=r.ref},style:'cursor:pointer'}))))))}
+const savePeers=()=>api('PUT','chunks/peers',{peers:$('peers').value.split('\n')}).then(loadChunks);
+async function publish(){const r=await api('POST','chunks/publish',{kind:$('pkind').value,name:$('pname').value});$('pout').textContent=r.ref?'ref '+r.ref.slice(0,16)+'…':'';loadChunks()}
+const fetchRef=()=>api('POST','chunks/fetch',{ref:$('fref').value.trim()}).then(()=>{setTimeout(loadChunks,300);setTimeout(load,2500)});
+function fillPub(){const k=$('pkind').value;opts($('pname'),k==='base'?S.bases:k==='adapter'?S.adapters.map(a=>a.name):S.workspace.sources.filter(x=>x.kind==='folder').map(x=>x.id))}
 async function cmp(){const r=await api('POST','tokenizer/compare',{text:$('ttext').value,ids:S.tokenizers.filter(t=>t.modality==='text').map(t=>t.id)});if(!r.map)return;const mx=Math.max(...r.map(x=>x.tokens));
  $('tout').replaceChildren(...r.map(x=>el('div',{className:'row'},el('span',{textContent:x.id,style:'width:160px'}),(b=>(b.style.width=(x.tokens/mx*400)+'px',b))(el('div',{className:'bar'})),el('span',{className:'muted',textContent:`${x.tokens} tokens · ${x.tokensPerWord.toFixed(2)}/word · ${x.charsPerToken.toFixed(2)} chars/token`}))))}
 async function trainTok(){$('trout').textContent='training…';const r=await api('POST','tokenizer/train',{source:$('trsrc').value,name:$('trname').value,vocab:num('trv')});$('trout').textContent=r.id?`${r.id}: vocab ${r.vocab} from ${r.chars} chars`:'failed';load()}
@@ -160,7 +174,7 @@ const num=id=>+$(id).value;
 async function impAd(){const r=await api('POST','adapter/import',{path:$('adpath').value});if(r.name)load()}
 async function importBase(){$('bout').textContent='importing…';const r=await api('POST','import',{dir:$('bdir').value,name:$('bname').value,maxCtx:num('bctx'),licenseOk:$('blic').checked});
  $('bout').textContent=r.cfg?`${r.arch}: ${(r.params/1e6).toFixed(1)}M params, ctx ${r.cfg.ctx}, tokenizer ${r.tokenizer??'none (add one)'}`:'failed';load()}
-const train=()=>api('POST','train',{localSteps:num('lsteps'),codec:$('codec').value,rank:num('rank'),alpha:num('alpha'),init:$('tinit').value,mixture:$('tmix').value,steps:num('steps'),strategy:$('strat').value,workers:num('wk'),batch:num('batch'),ctx:num('ctx'),dim:num('dim'),heads:num('heads'),layers:num('layers'),lr:num('lr')});
+const train=()=>api('POST','train',{viaChunks:$('viach').checked,localSteps:num('lsteps'),codec:$('codec').value,rank:num('rank'),alpha:num('alpha'),init:$('tinit').value,mixture:$('tmix').value,steps:num('steps'),strategy:$('strat').value,workers:num('wk'),batch:num('batch'),ctx:num('ctx'),dim:num('dim'),heads:num('heads'),layers:num('layers'),lr:num('lr')});
 const stop=()=>api('POST','stop',{});
 const gen=async()=>{$('gout').textContent='…';const r=await api('POST','generate',{model:$('gbase').value,prompt:$('prompt').value,n:num('gn'),temperature:num('gt')});$('gout').textContent=r.text?$('prompt').value+r.text:''};
 function chart(h){const c=$('chart'),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);if(h.length<2)return;
@@ -168,5 +182,5 @@ function chart(h){const c=$('chart'),g=c.getContext('2d');g.clearRect(0,0,c.widt
  g.fillStyle='#8a95a5';g.fillText(mx.toFixed(2),4,12);g.fillText(mn.toFixed(2),4,c.height-2)}
 setInterval(async()=>{const j=await fetch('/api/job').then(r=>r.json());if(!j){$('jobinfo').textContent='no job';return}
  $('jobinfo').textContent=`${j.done?'done':'running'} · step ${j.step}/${j.steps} · ${j.workers} workers · ${j.strategy} · loss ${j.history.at(-1)?.toFixed(3)??'-'} · external workers: bun src/cli.ts worker --url http://HOST:${j.port}`;chart(j.history)},1000);
-load().then(loadEvals).then(loadGov).then(loadAnn);setInterval(loadPerf,1500);setInterval(loadEvals,5000);
+load().then(loadEvals).then(loadGov).then(loadAnn);setInterval(loadPerf,1500);loadChunks();setInterval(loadChunks,2500);setInterval(loadEvals,5000);
 </script>

@@ -11,6 +11,8 @@ export interface JobConfig {
   window?: number;
   /** Checkpoint path of the frozen base (LoRA jobs). Resolved on each worker's own disk. */
   base?: string;
+  /** Where to fetch `ref:` assets (base checkpoints, datasets) from: peers' base URLs. */
+  peers?: string[];
   /** Wire codec for what workers send: "f32" (default), "int8", "topk:0.05", "topk8:0.05". Lossy codecs use error feedback. */
   codec?: string;
   /** DiLoCo-style: each worker runs `localSteps` AdamW steps on its own, then sends the weight delta; the coordinator applies it with Nesterov SGD. `steps` then counts rounds. */

@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { refDir } from "../chunks/index.ts";
 import { redact, scanText, sha256 } from "../governance/index.ts";
 import type { DataSource, Sample, SourceConfig } from "./source.ts";
 
@@ -17,9 +18,10 @@ export const openSource = (c: SourceConfig): DataSource => ({
   modality: c.modality,
   async *samples() {
     if (c.kind === "inline") { const g = govern(c, { id: c.id, modality: "text", raw: c.text }); if (g) yield g; return; }
-    const files = [...new Bun.Glob("**/*").scanSync({ cwd: c.path, onlyFiles: true })].sort();
+    const dir = c.kind === "ref" ? await refDir(c.ref, c.peers) : c.path;
+    const files = [...new Bun.Glob("**/*").scanSync({ cwd: dir, onlyFiles: true })].sort();
     for (const f of files) {
-      const file = Bun.file(join(c.path, f));
+      const file = Bun.file(join(dir, f));
       const g = govern(c, { id: `${c.id}:${f}`, modality: c.modality, raw: c.modality === "text" ? await file.text() : new Uint8Array(await file.arrayBuffer()) });
       if (g) yield g;
     }
