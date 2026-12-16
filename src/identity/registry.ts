@@ -6,7 +6,7 @@ export const nodeIdOf = (publicKey: string) => sha256(publicKey).slice(0, 32);
 const rand = (n = 16) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 /** parent = where its updates go (a root or contributor); frozen = its parent was revoked and nobody re-attached it yet. */
-export interface NodeRec { id: string; publicKey: string; role: string; sponsor?: string; parent?: string; frozen?: boolean; at: number; revoked?: number;
+export interface NodeRec { id: string; publicKey: string; role: string; sponsor?: string; parent?: string; frozen?: boolean; caps?: string[]; at: number; revoked?: number;
   /** key history: the node id stays the hash of the FIRST key; `publicKey` is the current one. Old keys verify only what they signed while valid. */
   keys?: { publicKey: string; from: number; until?: number }[];
   /** offline recovery key (public), registered ahead of time; can only revoke */ recovery?: string; lastRotation?: number }
@@ -83,6 +83,7 @@ export class Registry {
     const s = this.active(sponsor);
     if (!s) this.reject("sponsor is not an active node", sponsor);
     if (!can(s, `invite.${role}` as "invite.root", this.policy, { grantRole: role })) this.reject(`${s.role} may not grant role ${role}`, sponsor);
+    if (role === "contributor" && s.role === "contributor" && !can(s, "orchestrate", this.policy)) this.reject("a contributor needs the orchestrate capability to accept sub-contributors", sponsor);
     if (this.children(sponsor).length + this.openInvites(sponsor) >= (this.policy.quotas[s.role]?.maxChildren ?? 0)) this.reject("child limit reached", sponsor);
     if (role !== "receiver" && this.depth(sponsor) + 1 > this.policy.maxDepth) this.reject("tree depth limit reached", sponsor);
     const token = rand(16), inv: Invite = { hash: sha256(token), sponsor, role, expires: this.o.now() + (o.ttlMs ?? 86_400_000), uses: 0, max: o.uses ?? 1 };
@@ -141,6 +142,17 @@ export class Registry {
     if (!(await verify(n.recovery, emergencyMsg(node, effectiveAt), sig).catch(() => false))) this.reject("bad recovery signature", node);
     return this.revoke(node, node, this.o.now() - effectiveAt, `emergency since ${effectiveAt}`);
   }
+  /** Capabilities beyond the role (granted by a root or by quorum policy). Taking "orchestrate" away freezes or re-parents the contributors below it. */
+  grant(id: string, cap: string, by: string) { const n = this.active(id); if (!n) throw new Error("unknown node"); n.caps = [...new Set([...(n.caps ?? []), cap])]; this.audit.append("grant", { cap }, id); this.audit.append("granted", { by, cap }, id); this.save(); }
+  ungrant(id: string, cap: string, by: string) {
+    const n = this.active(id); if (!n) throw new Error("unknown node");
+    n.caps = (n.caps ?? []).filter((c) => c !== cap);
+    if (cap === "orchestrate") for (const c of this.children(id).filter((x) => x.role === "contributor")) this.orphan(c, n);
+    this.audit.append("ungrant", { cap, by }, id); this.save();
+  }
+  private orphan(c: NodeRec, from: NodeRec) {
+    if (this.policy.onRevoke === "reparent" && from.parent && this.active(from.parent)) { c.parent = from.parent; this.audit.append("reparent", { to: from.parent, reason: "parent lost orchestrate" }, c.id); } else { c.frozen = true; this.audit.append("frozen", { reason: "parent lost orchestrate" }, c.id); }
+  }
   roots() { return [...this.nodes.values()].filter((n) => n.role === "root" && !n.revoked); }
 
   // --- topology ---
@@ -154,6 +166,7 @@ export class Registry {
     if (!n || n.role === "root") throw new Error("cannot re-parent that node");
     if (!p || p.role === "receiver") throw new Error("new parent must be an active root or contributor");
     if (this.inBranch(id, to)) throw new Error("would create a cycle");
+    if (n.role === "contributor" && p.role === "contributor" && !can(p, "orchestrate", this.policy)) throw new Error("new parent lacks the orchestrate capability");
     if (this.depth(to) + 1 > this.policy.maxDepth) throw new Error("tree depth limit reached");
     if (this.children(to).length >= (this.policy.quotas[p.role]?.maxChildren ?? 0)) throw new Error("child limit reached");
     n.parent = to; n.frozen = false;

@@ -20,7 +20,7 @@ const { positionals: [cmd], values: a } = parseArgs({
     folder: { type: "string" }, workspace: { type: "string", default: "data/workspace.json" }, mixture: { type: "string" },
     steps: { type: "string", default: "500" }, lr: { type: "string", default: "3e-3" }, batch: { type: "string", default: "8" },
     ctx: { type: "string", default: "64" }, dim: { type: "string", default: "64" }, heads: { type: "string", default: "4" }, layers: { type: "string", default: "2" },
-    url: { type: "string" }, bootstrap: { type: "string" }, rounds: { type: "string", default: "200" }, port: { type: "string" }, strategy: { type: "string", default: "sync" }, base: { type: "string" }, threshold: { type: "string" }, key: { type: "string" }, invite: { type: "string" }, reject: { type: "boolean" },
+    url: { type: "string" }, bootstrap: { type: "string" }, rounds: { type: "string", default: "200" }, port: { type: "string" }, strategy: { type: "string", default: "sync" }, base: { type: "string" }, threshold: { type: "string" }, key: { type: "string" }, invite: { type: "string" }, reject: { type: "boolean" }, host: { type: "string" },
   },
 });
 
@@ -83,6 +83,13 @@ if (cmd === "generate") {
     if (!p) console.log("no such proposal (pass --invite <proposal id>)");
     else console.log(JSON.stringify((await post("auth/vote", { id: p.id, approve: !a.reject, sig: await signVote(old, p, !a.reject) }, tok)).proposal?.status ?? "failed"));
   }
+} else if (cmd === "root") { // distribution-only root: directory, auth, policy, signed manifests; no training or gradient endpoints
+  const { Registry } = await import("./identity/index.ts"), { Pipeline, startRootLite } = await import("./root/index.ts"), { readFileSync, writeFileSync } = await import("node:fs");
+  const dir = a.folder ?? "data/identity", key = await loadKey(`${dir}/key.json`);
+  const state = (() => { try { return JSON.parse(readFileSync(`${dir}/state.json`, "utf8")); } catch { return undefined; } })(), reg = new Registry(state, {}, (s) => writeFileSync(`${dir}/state.json`, JSON.stringify(s)));
+  if (!reg.nodes.size) reg.bootstrap(key.publicKey);
+  const r = startRootLite({ port: +(a.port ?? 8080), reg, pipeline: new Pipeline(key), hostname: a.host ?? "0.0.0.0" });
+  console.log(`root-lite on :${r.server.port}: ${r.routes.join(", ")}`);
 } else if (cmd === "login") { // prints a studio session token: challenge-response with --key, no passwords
   const base = a.url ?? "http://localhost:3000", post = (p: string, b: object) => fetch(`${base}/api/auth/${p}`, { method: "POST", body: JSON.stringify(b) }).then((r) => r.json() as Promise<any>);
   const kp = a.key ?? "data/identity/key.json", id = await loadKey(kp), node = (await Bun.file(`${kp}.node`).exists()) ? (await Bun.file(`${kp}.node`).text()).trim() : nodeIdOf(id.publicKey);

@@ -12,4 +12,5 @@ export { httpHandler, serveHttp, httpLink } from "./transports/http.ts";
 export { wsRoutes, serveWs, wsLink } from "./transports/ws.ts";
 export { connect } from "./link.ts";
 export { runWorker } from "./worker.ts";
+export { failoverLink } from "./failover.ts";
 export { serve } from "./serve.ts";

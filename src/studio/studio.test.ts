@@ -409,6 +409,25 @@ test("studio quorum: with k=2 a policy change becomes a proposal that needs a se
   s.stop();
 });
 
+test("studio release pipeline: candidate cannot be published until evaluated, gated (safety) and signed; failing gate rejects", async () => {
+  const { answerChallenge, loadKey, nodeIdOf } = await import("../identity/index.ts"), { verifyOfficial } = await import("../root/index.ts");
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, auth: true, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const u = `http://localhost:${s.server.port}/api/`, call = (m: string, p: string, b?: unknown, tok?: string) => fetch(u + p, { method: m, body: b ? JSON.stringify(b) : undefined, headers: tok ? { authorization: `Bearer ${tok}` } : {} }).then(async (r) => ({ status: r.status, ...(await r.json()) })) as Promise<any>;
+  await Bun.sleep(100);
+  const key = await loadKey(join(dir, "identity", "key.json")), { nonce } = await call("POST", "auth/challenge", {}), tok = (await call("POST", "auth/login", { node: nodeIdOf(key.publicKey), nonce, sig: await answerChallenge(key, nonce) })).token;
+  const good = { ckpt: "run:ok", results: [{ ckpt: "run:ok", task: "safety/x", metric: "acc", score: 0.9, n: 1, at: 0, family: "safety", extra: { asr: 0.1, overRefusal: 0.05, consistency: 1 } }] };
+  await Bun.write(join(dir, "evals", "results.json"), JSON.stringify({ outputs: [], results: [...good.results, { ...good.results[0], ckpt: "run:bad", extra: { asr: 0.9, overRefusal: 0, consistency: 1 } }] }));
+  const adv = (ref: string) => call("POST", "release/advance", { ref, ckpt: ref }, tok);
+  const stages = [];
+  for (let i = 0; i < 5; i++) stages.push((await adv("run:ok")).item.stage);
+  expect(stages).toEqual(["candidate", "evaluated", "gated", "signed", "published"]);
+  const rel = await call("GET", "release", undefined, tok);
+  expect(await verifyOfficial(rel.official[0], [key.publicKey])).toBe(true);
+  for (let i = 0; i < 3; i++) await adv("run:bad");
+  expect((await call("GET", "release", undefined, tok)).items.find((c: any) => c.ref === "run:bad").stage).toBe("rejected"); // failing the safety gate stops here
+  s.stop();
+});
+
 test("studio tokenizer lab: weighted multi-source training, extending a base keeps ids, efficiency per PT/EN/code", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
