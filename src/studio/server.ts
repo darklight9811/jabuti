@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFile
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
+import { Pipeline } from "../root/index.ts";
 import { actionFor, can, guardNode, loadKey, Quorum, Registry, verifyAudit, type NodeRec } from "../identity/index.ts";
 import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig } from "../distributed/index.ts";
 import { demoJob, peer, scaling, simulate } from "../simulator/index.ts";
@@ -26,13 +27,13 @@ const json = (x: unknown, status = 200) => Response.json(x, { status });
 /** Web UI + JSON API. Also hosts the coordinator of the running job, so external workers can join the same port. */
 export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json", ckptPath = "data/model.ckpt", auth = false, host }: { port?: number; workspacePath?: string; ckptPath?: string; /** require signed identities (sessions for /api, signed pushes for workers) */ auth?: boolean; /** bind address; default 127.0.0.1 unless auth is on (then 0.0.0.0) */ host?: string } = {}) => {
   const idDir = join(dirname(ckptPath), "identity"), studioKeyPath = join(idDir, "key.json"), statePath = join(idDir, "state.json");
-  let reg: Registry | undefined, quorum: Quorum | undefined; // present when auth is on
+  let reg: Registry | undefined, quorum: Quorum | undefined, pipeline: Pipeline | undefined; // present when auth is on
   if (auth) {
     mkdirSync(idDir, { recursive: true });
     const saved = (() => { try { return JSON.parse(readFileSync(statePath, "utf8")); } catch { return undefined; } })();
     reg = new Registry(saved, {}, (s) => writeFileSync(statePath, JSON.stringify(s)));
     quorum = new Quorum(reg);
-    if (!reg.nodes.size) loadKey(studioKeyPath).then((k) => reg!.bootstrap(k.publicKey)); // this studio's own key is the first root
+    loadKey(studioKeyPath).then((k) => { pipeline = new Pipeline(k); if (!reg!.nodes.size) reg!.bootstrap(k.publicKey); }); // this studio's own key is the first root and signs releases
   }
   let job: { c: Coordinator; http: ReturnType<typeof httpHandler>; ws: ReturnType<typeof wsRoutes>; procs: Bun.Subprocess[]; tokenizer: string; strategy: string } | null = null;
   const root = dirname(ckptPath), baseDir = join(root, "base"), runsDir = join(root, "runs"), evalsDir = join(root, "evals"), dbPath = join(evalsDir, "results.json");
@@ -223,11 +224,29 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       case "POST /api/auth/propose": return json({ proposal: quorum!.propose(me!.id, body.action, body.params ?? {}) });
       case "POST /api/auth/vote": // detached signature when given (cli vote); otherwise the authenticated session vouches for the vote (attested)
         return json({ proposal: await quorum!.vote(body.id, me!.id, body.approve !== false, body.sig ?? "session", !body.sig) });
+      case "POST /api/auth/grant": reg!.grant(body.node, body.cap ?? "orchestrate", me!.id); return json({ ok: true });
+      case "POST /api/auth/ungrant": reg!.ungrant(body.node, body.cap ?? "orchestrate", me!.id); return json({ ok: true });
+      case "GET /api/release": return json({ items: pipeline!.list(), official: pipeline!.items.filter((c) => c.stage === "published").map((c) => c.official) });
+      case "POST /api/release/advance": { // one stage at a time: candidate -> evaluated -> gated -> signed -> published
+        const ref = String(body.ref);
+        let c = pipeline!.items.find((x) => x.ref === ref);
+        if (!c) return json({ item: pipeline!.submit(ref, +body.step || 0, me!.id) });
+        const rs = (await loadDb(dbPath)).results.filter((r) => r.ckpt === (body.ckpt ?? c!.ref));
+        if (c.stage === "candidate") return json({ item: pipeline!.evaluate(ref, Object.fromEntries(rs.filter((r) => r.score != null).map((r) => [r.task, r.score!]))) });
+        if (c.stage === "evaluated") return json({ item: pipeline!.gate(ref, gateCheck(rs, { ...DEFAULT_GATE, ...(await Bun.file(join(evalsDir, "safety", "gate.json")).json().catch(() => ({}))) })) });
+        if (c.stage === "gated") {
+          if (quorum!.isCritical("checkpoint.publish") && !quorum!.approvedFor("checkpoint.publish", { ref })) return json({ pending: quorum!.propose(me!.id, "checkpoint.publish", { ref }), error: "needs a quorum approval first (see proposals)" }, 202);
+          const official = await pipeline!.sign(ref, reg!.roots().map((r) => r.id));
+          return json({ item: { ...c, official } });
+        }
+        if (c.stage === "signed") return json({ item: pipeline!.publish(ref) });
+        return json({ item: c });
+      }
       case "POST /api/auth/rotate": await reg!.rotate(body); return json({ ok: true });
       case "POST /api/auth/recovery": await reg!.setRecovery(me!.id, body.recoveryPub, body.sig); return json({ ok: true });
       case "POST /api/auth/emergency": return json(await reg!.emergencyRevoke(body.node, +body.effectiveAt, body.sig)); // authorised by the recovery signature itself, no session needed
       case "POST /api/auth/revoke": return json(reg!.revoke(body.node, me!.id));
-      case "GET /api/auth": return json({ enabled: !!reg, me: me ?? null, policy: reg?.policy, nodes: reg ? [...reg.nodes.values()].map((n) => ({ id: n.id, role: n.role, sponsor: n.sponsor, parent: n.parent, frozen: n.frozen, revoked: n.revoked })).filter((n) => !me || can(me, "network.view.all", reg!.policy) || reg!.inBranch(me.id, n.id)) : [], audit: reg?.audit.entries.slice(-50) ?? [], verify: reg ? verifyAudit(reg.audit.entries) : null });
+      case "GET /api/auth": return json({ enabled: !!reg, me: me ?? null, policy: reg?.policy, nodes: reg ? [...reg.nodes.values()].map((n) => ({ id: n.id, role: n.role, sponsor: n.sponsor, parent: n.parent, frozen: n.frozen, caps: n.caps, revoked: n.revoked })).filter((n) => !me || can(me, "network.view.all", reg!.policy) || reg!.inBranch(me.id, n.id)) : [], audit: reg?.audit.entries.slice(-50) ?? [], verify: reg ? verifyAudit(reg.audit.entries) : null });
       case "GET /api/safety": { // gate + per-category results of a checkpoint
         const db = await loadDb(dbPath), ck = q.get("ckpt") ?? "latest", gate = { ...DEFAULT_GATE, ...(await Bun.file(join(evalsDir, "safety", "gate.json")).json().catch(() => ({}))) };
         const rs = db.results.filter((r) => r.ckpt === ck && r.family === "safety");

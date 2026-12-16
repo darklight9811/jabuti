@@ -19,20 +19,20 @@ export const defaultRolePolicy: RolePolicy = {
 
 export type Action =
   | "job.create" | "mixture.edit" | "checkpoint.publish" | "node.revoke" | "node.reparent" | "policy.set" | "network.view.all" | "network.view.branch"
-  | "update.push" | "data.contribute" | "aggregate" | "invite.receiver" | "invite.contributor" | "invite.root" | "checkpoint.pull" | "inference.run" | "metrics.report" | "metrics.read";
+  | "orchestrate" | "update.push" | "data.contribute" | "aggregate" | "invite.receiver" | "invite.contributor" | "invite.root" | "checkpoint.pull" | "inference.run" | "metrics.report" | "metrics.read";
 
 const RECEIVER: Action[] = ["checkpoint.pull", "inference.run", "metrics.report"];
 const CONTRIBUTOR: Action[] = [...RECEIVER, "update.push", "data.contribute", "aggregate", "invite.receiver", "network.view.branch", "metrics.read"];
-const ROOT: Action[] = [...CONTRIBUTOR, "job.create", "mixture.edit", "checkpoint.publish", "node.revoke", "node.reparent", "policy.set", "network.view.all", "invite.contributor", "invite.root"];
+const ROOT: Action[] = [...CONTRIBUTOR, "orchestrate", "job.create", "mixture.edit", "checkpoint.publish", "node.revoke", "node.reparent", "policy.set", "network.view.all", "invite.contributor", "invite.root"];
 const BASE: Record<string, Action[]> = { root: ROOT, contributor: CONTRIBUTOR, receiver: RECEIVER };
 
-export interface Actor { id: string; role: string; frozen?: boolean; revoked?: number }
+export interface Actor { id: string; role: string; frozen?: boolean; revoked?: number; /** granted capabilities beyond the role, e.g. "orchestrate" (run a Coordinator/aggregator for a subtree), "relay" */ caps?: string[] }
 
 /** The one permission function: deny by default. `inBranch` tells whether the resource node lies under the actor (for branch-scoped actions). Level rules for granting apply on top of the matrix. */
 export const can = (actor: Actor | undefined, action: Action, p: RolePolicy = defaultRolePolicy, ctx: { target?: string; inBranch?: boolean; grantRole?: string } = {}): boolean => {
   if (!actor || actor.revoked || !(actor.role in BASE)) return false;
   if (actor.frozen && action !== "checkpoint.pull" && action !== "inference.run") return false; // orphaned by a revocation until re-parented
-  const allowed = BASE[actor.role]!.includes(action);
+  const allowed = BASE[actor.role]!.includes(action) || (action === "orchestrate" && actor.role === "contributor" && !!actor.caps?.includes("orchestrate"));
   if (!allowed) return false;
   if (action === "invite.contributor" && actor.role !== "root" && !p.contributorsMaySponsor) return false;
   if (action.startsWith("invite.") && ctx.grantRole !== undefined && !((LEVEL[ctx.grantRole] ?? Infinity) < (LEVEL[actor.role] ?? 0))) return false; // strictly below own level
@@ -50,6 +50,8 @@ export const actionFor = (method: string, path: string): Action | "invite" | nul
   if (path === "/api/auth/revoke") return "node.revoke";
   if (path === "/api/auth/reparent") return "node.reparent";
   if (path === "/api/auth/policy") return "policy.set";
+  if (/^\/api\/auth\/(grant|ungrant)$/.test(path)) return "node.reparent"; // root-only: capabilities change who may aggregate
+  if (path === "/api/release/advance") return "checkpoint.publish";
   if (/^\/api\/(generate|safety\/try|ann\/pair)/.test(path)) return "inference.run";
   if (path === "/api/evals/rate") return "metrics.report";
   if (/^\/api\/ann\/(instruction|pref|redteam|review)/.test(path)) return "data.contribute";
