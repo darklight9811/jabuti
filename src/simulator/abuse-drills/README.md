@@ -19,3 +19,6 @@ Not built (live responder mode in the studio, hidden labels, facilitator view). 
 
 ## Known gaps between simulation and reality
 Real attackers adapt to published rules; labels here are perfect; devices and networks are caricatures (few devices, one NAT); human responders are not in the loop; load on root-lite is not measured here (see `src/root`).
+
+## Authoring (issue 64)
+Guide: `docs/drills/AUTHORING.md` / `AUTHORING.pt-BR.md` (parity checked). CLI: `drill new <id> [--kind benign]`, `drill validate [id]` (A1..H1 mechanical checks, exit 1 on errors), `drill explain [id]`, `drill lint-docs`. Not built: studio editor, the usability check with three authors, a `convert from post-incident review` command (the guide shows the manual path), schema-version CI check beyond the validator's A1.
