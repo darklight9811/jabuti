@@ -15,7 +15,7 @@ const { positionals: [cmd], values: a } = parseArgs({
     folder: { type: "string" }, workspace: { type: "string", default: "data/workspace.json" }, mixture: { type: "string" },
     steps: { type: "string", default: "500" }, lr: { type: "string", default: "3e-3" }, batch: { type: "string", default: "8" },
     ctx: { type: "string", default: "64" }, dim: { type: "string", default: "64" }, heads: { type: "string", default: "4" }, layers: { type: "string", default: "2" },
-    url: { type: "string" }, port: { type: "string", default: "8787" }, strategy: { type: "string", default: "sync" },
+    url: { type: "string" }, port: { type: "string" }, strategy: { type: "string", default: "sync" },
   },
 });
 
@@ -47,7 +47,7 @@ if (cmd === "generate") {
   const { sources, mix } = await dataArgs(), ctx = +a.ctx!;
   const probe = await makeBatcher(sources, mix, { ctx, B: 1, seed: 1 });
   const job = { model: { vocab: probe.vocab, ctx, dim: +a.dim!, heads: +a.heads!, layers: +a.layers! }, seed: 1, lr: +a.lr!, steps: +a.steps!, batch: +a.batch!, sources, mixture: mix };
-  const c = new Coordinator(job, a.strategy === "async" ? asynchronous() : sync()), server = serve(c, +a.port!);
+  const c = new Coordinator(job, a.strategy === "async" ? asynchronous() : sync()), server = serve(c, +(a.port ?? 8787));
   console.log(`coordinator on :${server.port} (http + ws /ws), ${a.strategy}. Workers: bun src/cli.ts worker --url http://localhost:${server.port}`);
   const print = log(job.steps);
   c.onStep = async (s, l) => {
@@ -57,4 +57,7 @@ if (cmd === "generate") {
 } else if (cmd === "worker") {
   const r = await runWorker(connect(a.url!), log(1e9));
   console.log(`worker ${r.worker} did ${r.steps} steps`);
-} else console.log("usage: bun src/cli.ts train|coordinate --folder <dir> | worker --url <http://host:8787 | ws://host:8787/ws> | generate --ckpt <file> --prompt ..");
+} else if (cmd === "studio") {
+  const { startStudio } = await import("./studio/index.ts");
+  console.log(`studio on http://localhost:${startStudio({ port: +(a.port ?? 3000), workspacePath: a.workspace }).server.port}`);
+} else console.log("usage: bun src/cli.ts studio [--port 3000] | train|coordinate --folder <dir> | worker --url <http://host:8787 | ws://host:8787/ws> | generate --ckpt <file> --prompt ..");

@@ -1,0 +1,76 @@
+<!doctype html><meta charset=utf-8><title>jabuti studio</title>
+<style>
+body{font:14px system-ui;margin:0;background:#12151a;color:#dde3ea}main{max-width:1000px;margin:auto;padding:16px}
+section{background:#1b2028;border-radius:8px;padding:14px;margin:14px 0}h2{margin:0 0 10px;font-size:15px;color:#8fd1a6}
+input,select,textarea,button{background:#252b35;color:inherit;border:1px solid #3a4352;border-radius:4px;padding:5px 8px;font:inherit}
+button{cursor:pointer}button:hover{background:#2f3745}textarea{width:100%;box-sizing:border-box}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}.chip{display:inline-block;background:#252b35;border-radius:3px;padding:1px 5px;margin:1px;font-family:monospace}
+.bar{height:14px;background:#4aa3df;border-radius:2px}.stack{display:flex;height:22px;border-radius:4px;overflow:hidden;margin:6px 0}.stack div{font-size:11px;padding:3px 6px;overflow:hidden;white-space:nowrap;color:#000}
+pre{white-space:pre-wrap;background:#0e1115;padding:8px;border-radius:4px}.muted{color:#8a95a5}canvas{width:100%;height:140px;background:#0e1115;border-radius:4px}
+</style><main>
+<h1>🐢 jabuti studio</h1>
+
+<section><h2>Tokenizers</h2><div id=toks></div>
+<div class=row><select id=ttok></select><input id=ttext value="hello jabuti" size=40><button onclick=tryTok()>tokenize</button></div><div id=tout></div></section>
+
+<section><h2>Data sources</h2><div id=sources></div>
+<div class=row><input id=sid placeholder=id size=10><select id=skind><option>folder<option>inline</select><select id=smod><option>text</select>
+<input id=sval placeholder="folder path, or text" size=40><button onclick=addSource()>add</button></div></section>
+
+<section><h2>Mixtures</h2><div id=mixes></div><div class=row><input id=mid placeholder="new mixture id" size=16><button onclick=addMix()>create</button></div></section>
+
+<section><h2>Training</h2>
+<div class=row>mixture <select id=tmix></select> steps <input id=steps value=200 size=5> strategy <select id=strat><option>sync<option>async</select>
+local workers <input id=wk value=2 size=2> batch <input id=batch value=8 size=2> ctx <input id=ctx value=64 size=3></div>
+<div class=row>dim <input id=dim value=64 size=3> heads <input id=heads value=4 size=2> layers <input id=layers value=2 size=2> lr <input id=lr value=0.003 size=6>
+<button onclick=train()>start</button><button onclick=stop()>stop</button></div>
+<div id=jobinfo class=muted></div><canvas id=chart width=960 height=140></canvas></section>
+
+<section><h2>Generate</h2><div class=row><textarea id=prompt rows=2>the </textarea></div>
+<div class=row>tokens <input id=gn value=120 size=4> temperature <input id=gt value=0.8 size=4><button onclick=gen()>generate</button></div><pre id=gout></pre></section>
+</main>
+<script>
+const $=id=>document.getElementById(id),api=async(m,p,b)=>{const r=await fetch('/api/'+p,{method:m,body:b&&JSON.stringify(b)});const j=await r.json();if(j.error)alert(j.error);return j};
+const el=(t,props={},...kids)=>{const e=Object.assign(document.createElement(t),props);e.append(...kids);return e};
+let S,colors=['#4aa3df','#8fd1a6','#e6b35a','#d98aa0','#a99be0'];
+const save=()=>api('PUT','workspace',S.workspace);
+const opts=(sel,vals,cur)=>{sel.replaceChildren(...vals.map(v=>el('option',{value:v.v??v,textContent:v.t??v,selected:(v.v??v)===cur})))};
+async function load(){S=await api('GET','state');render()}
+function render(){
+ const {tokenizers:T,workspace:W}=S;
+ $('toks').textContent=T.map(t=>`${t.id} (${t.modality}, vocab ${t.vocabSize})`).join(' · ');
+ opts($('ttok'),T.map(t=>t.id));
+ $('sources').replaceChildren(...W.sources.map(s=>{
+  const out=el('div'),tk=el('select');opts(tk,T.filter(t=>t.modality===s.modality).map(t=>t.id));
+  const d=el('button',{textContent:'inspect',onclick:async()=>{const r=await api('GET',`describe?source=${s.id}&tokenizer=${tk.value}`);if(r.error)return;
+   const mx=r.top[0]?.n||1;out.replaceChildren(el('div',{className:'muted',textContent:`${r.samples} samples · ${r.tokens} tokens · ${r.distinct}/${r.vocab} distinct`}),
+   el('pre',{textContent:r.preview}),...r.top.slice(0,12).map(t=>el('div',{className:'row'},el('span',{className:'chip',textContent:t.id}),(b=>(b.style.width=(t.n/mx*400)+'px',b))(el('div',{className:'bar'})),el('span',{className:'muted',textContent:t.n}))))}});
+  const rm=el('button',{textContent:'✕',onclick:()=>{W.sources=W.sources.filter(x=>x!==s);W.mixtures.forEach(m=>m.entries=m.entries.filter(e=>e.source!==s.id));save().then(render)}});
+  return el('div',{},el('div',{className:'row'},el('b',{textContent:s.id}),el('span',{className:'muted',textContent:`${s.modality} ${s.kind}: ${s.path??s.text.slice(0,40)}`}),tk,d,rm),out)}));
+ $('mixes').replaceChildren(...W.mixtures.map(m=>{
+  const tot=m.entries.reduce((a,e)=>a+e.weight,0)||1;
+  const stack=el('div',{className:'stack'},...m.entries.map((e,i)=>(d=>(d.style.cssText=`width:${e.weight/tot*100}%;background:${colors[i%5]}`,d))(el('div',{textContent:`${e.source} ${(e.weight/tot*100).toFixed(0)}%`}))));
+  const rows=m.entries.map(e=>{const mod=W.sources.find(s=>s.id===e.source)?.modality,tk=el('select',{onchange:()=>{e.tokenizer=tk.value;save()}});
+   opts(tk,T.filter(t=>t.modality===mod).map(t=>t.id),e.tokenizer);
+   const w=el('input',{type:'range',min:0,max:10,step:.5,value:e.weight,oninput:()=>{e.weight=+w.value;save().then(render)}});
+   return el('div',{className:'row'},el('span',{textContent:e.source}),w,el('span',{textContent:e.weight}),tk,el('button',{textContent:'✕',onclick:()=>{m.entries=m.entries.filter(x=>x!==e);save().then(render)}}))});
+  const add=el('select'),ab=el('button',{textContent:'+ source',onclick:()=>{const s=W.sources.find(x=>x.id===add.value);if(!s)return;m.entries.push({source:s.id,weight:1,tokenizer:T.find(t=>t.modality===s.modality)?.id});save().then(render)}});
+  opts(add,W.sources.map(s=>s.id));
+  return el('div',{},el('b',{textContent:m.id}),stack,...rows,el('div',{className:'row'},add,ab))}));
+ opts($('tmix'),W.mixtures.map(m=>m.id));
+}
+async function tryTok(){const r=await api('POST','tokenize',{tokenizer:$('ttok').value,text:$('ttext').value});$('tout').replaceChildren(el('div',{className:'muted',textContent:r.count+' tokens'}),...r.ids.map(i=>el('span',{className:'chip',textContent:i})))}
+function addSource(){const id=$('sid').value.trim(),k=$('skind').value,v=$('sval').value;if(!id||!v)return;
+ S.workspace.sources.push(k==='folder'?{id,kind:k,modality:$('smod').value,path:v}:{id,kind:k,modality:'text',text:v});save().then(render)}
+function addMix(){const id=$('mid').value.trim();if(id){S.workspace.mixtures.push({id,entries:[]});save().then(render)}}
+const num=id=>+$(id).value;
+const train=()=>api('POST','train',{mixture:$('tmix').value,steps:num('steps'),strategy:$('strat').value,workers:num('wk'),batch:num('batch'),ctx:num('ctx'),dim:num('dim'),heads:num('heads'),layers:num('layers'),lr:num('lr')});
+const stop=()=>api('POST','stop',{});
+const gen=async()=>{$('gout').textContent='…';const r=await api('POST','generate',{prompt:$('prompt').value,n:num('gn'),temperature:num('gt')});$('gout').textContent=r.text?$('prompt').value+r.text:''};
+function chart(h){const c=$('chart'),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);if(h.length<2)return;
+ const mx=Math.max(...h),mn=Math.min(...h);g.strokeStyle='#4aa3df';g.beginPath();h.forEach((v,i)=>{const x=i/(h.length-1)*c.width,y=c.height-8-(v-mn)/(mx-mn||1)*(c.height-16);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();
+ g.fillStyle='#8a95a5';g.fillText(mx.toFixed(2),4,12);g.fillText(mn.toFixed(2),4,c.height-2)}
+setInterval(async()=>{const j=await fetch('/api/job').then(r=>r.json());if(!j){$('jobinfo').textContent='no job';return}
+ $('jobinfo').textContent=`${j.done?'done':'running'} · step ${j.step}/${j.steps} · ${j.workers} workers · ${j.strategy} · loss ${j.history.at(-1)?.toFixed(3)??'-'} · external workers: bun src/cli.ts worker --url http://HOST:${j.port}`;chart(j.history)},1000);
+load();
+</script>
