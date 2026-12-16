@@ -7,6 +7,7 @@ import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig 
 import { demoJob, peer, scaling, simulate } from "../simulator/index.ts";
 import { loadDb, loadTasks, rate, record, runTask, saveDb } from "../evals/index.ts";
 import * as ann from "../annotations/index.ts";
+import { runQuality } from "../quality/index.ts";
 import { quantizeCheckpoint } from "../training/index.ts";
 import { Swarm } from "../gossip/index.ts";
 import { Ledger, verifyLedger, type LedgerEntry } from "../distributed/index.ts";
@@ -287,6 +288,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         await quantizeCheckpoint(src, dst);
         return json({ from: Bun.file(src).size, to: Bun.file(dst).size });
       }
+      case "GET /api/quality": return json(runQuality());
       case "GET /api/backends": return json(backends().map((be) => be.id));
       case "GET /api/perf/trace": return new Response(JSON.stringify(chromeTrace(bench.spans)), { headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="jabuti-trace.json"' } });
       case "POST /api/sim": {
