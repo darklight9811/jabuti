@@ -15,6 +15,7 @@ import { demoJob, peer, scaling, simulate } from "../simulator/index.ts";
 import { DEFAULT_GATE, compareToBase, gateCheck, goodRefusal, refused, loadDb, loadTasks, rate, record, runCodeTask, runTask, saveDb } from "../evals/index.ts";
 import * as ann from "../annotations/index.ts";
 import { filterPairs, loadPairs, PRESETS, pairTasks } from "../bilingual/index.ts";
+import { runQuality } from "../quality/index.ts";
 import { quantizeCheckpoint } from "../training/index.ts";
 import { Swarm } from "../gossip/index.ts";
 import { Ledger, verifyLedger, type LedgerEntry } from "../distributed/index.ts";
@@ -23,7 +24,7 @@ import { generate } from "../inference/index.ts";
 import { backends } from "../tensor/index.ts";
 import { bench, bottleneck, chromeTrace, matmulBench, opBench } from "../bench/index.ts";
 import { applyAdapter, getWeights, loadGPT2, mergeLora, readAdapter, saveAdapter, withLora, type GPT } from "../model/index.ts";
-import { compare, ensureTokenizers, get, list, register, saveBPE, trainBPE, unregister } from "../tokenizers/index.ts";
+import { BPE, compare, efficiency, ensureTokenizers, get, list, register, saveBPE, trainBPEWeighted, unregister } from "../tokenizers/index.ts";
 import { loadCheckpoint, saveCheckpoint } from "../training/index.ts";
 
 const cli = fileURLToPath(new URL("../cli.ts", import.meta.url));
@@ -200,18 +201,28 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       }
       case "POST /api/tokenizer/train": {
         if (!/^[\w.-]+$/.test(body.name)) throw new Error("name: letters, digits, . _ -");
-        const w = await loadWorkspace(workspacePath), cfg = w.sources.find((x) => x.id === body.source);
-        if (!cfg || cfg.modality !== "text") throw new Error("pick a text source");
-        const texts: string[] = [];
+        const w = await loadWorkspace(workspacePath), picks: { source: string; weight: number }[] = body.sources?.length ? body.sources : [{ source: body.source, weight: 1 }];
+        const corpora: { texts: string[]; weight: number }[] = [], sample: Record<string, string> = {};
         let n = 0;
-        for await (const smp of openSource(cfg).samples()) { texts.push(smp.raw as string); if ((n += (smp.raw as string).length) > 5e6) break; } // ponytail: 5M chars cap; stream if you need more
-        const id = `bpe/${body.name}`, dir = join(dirname(ckptPath), "tokenizers", body.name), t = trainBPE(id, texts, +body.vocab || 1000);
+        for (const p of picks) {
+          const cfg = w.sources.find((x) => x.id === p.source);
+          if (!cfg || cfg.modality !== "text") throw new Error(`pick a text source (${p.source})`);
+          const texts: string[] = [];
+          let c = 0;
+          for await (const smp of openSource(cfg).samples()) { texts.push(smp.raw as string); if ((c += (smp.raw as string).length) > 5e6) break; } // ponytail: 5M chars cap per source; stream if you need more
+          corpora.push({ texts, weight: +p.weight || 1 }); sample[p.source] = texts.join("\n").slice(0, 20000); n += c;
+        }
+        const baseTok = body.extend ? get(String(body.extend)) : undefined;
+        if (baseTok && !(baseTok instanceof BPE)) throw new Error("extend needs a BPE tokenizer");
+        const id = `bpe/${body.name}`, dir = join(dirname(ckptPath), "tokenizers", body.name), t = trainBPEWeighted(id, corpora, +body.vocab || 1000, baseTok as BPE | undefined);
         await saveBPE(dir, t);
         unregister(id); register(t);
         w.tokenizers = [...(w.tokenizers ?? []).filter((x) => x.id !== id), { id, kind: "bpe", dir }];
         await saveWorkspace(workspacePath, w);
-        return json({ id, vocab: t.vocabSize, merges: t.merges.length, chars: n });
+        return json({ id, vocab: t.vocabSize, merges: t.merges.length, chars: n, tokensPerChar: { new: efficiency(t, sample), ...(baseTok ? { base: efficiency(baseTok, sample) } : {}) } });
       }
+      case "POST /api/tokenizer/efficiency": // tokens per character of each tokenizer on named snippets (PT, EN, code...)
+        return json((body.ids as string[]).map((i) => ({ id: i, tokensPerChar: efficiency(get(i), body.texts as Record<string, string>) })));
       case "POST /api/tokenizer/compare":
         return json(compare(body.text, (body.ids as string[]).map((i) => get(i))));
       case "GET /api/evals": {
@@ -413,6 +424,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         for (let i = 0; i < Math.min(2000, +(q.get("batches") ?? 300)); i++) d.next();
         return json({ targets: mix.targets ?? null, realized: d.realized() });
       }
+      case "GET /api/quality": return json(runQuality());
       case "GET /api/backends": return json(backends().map((be) => be.id));
       case "GET /api/perf/trace": return new Response(JSON.stringify(chromeTrace(bench.spans)), { headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="jabuti-trace.json"' } });
       case "POST /api/sim": {
