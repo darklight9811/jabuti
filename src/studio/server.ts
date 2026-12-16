@@ -7,6 +7,7 @@ import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig 
 import { demoJob, peer, scaling, simulate } from "../simulator/index.ts";
 import { loadDb, loadTasks, rate, record, runTask, saveDb } from "../evals/index.ts";
 import * as ann from "../annotations/index.ts";
+import { Swarm } from "../gossip/index.ts";
 import { Ledger, verifyLedger, type LedgerEntry } from "../distributed/index.ts";
 import { buildManifest, checkSource, defaultPolicy, drift, entryOf, loadIdentity, redact, scanText, verifyManifest, type DeletionRequest, type Manifest, type Policy } from "../governance/index.ts";
 import { generate } from "../inference/index.ts";
@@ -36,6 +37,13 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
     return r;
   };
   const self = () => `http://localhost:${server.port}`;
+  let swarm: Swarm | null = null, seenPub = 0;
+  const GROUP_TEXT: Record<string, string> = { abc: "abcabcabc ", xyz: "xyzxyzxyz ", hello: "hello hello " };
+  const swarmState = () => swarm && ({
+    round: swarm.round, groups: swarm.o.groups.map((g) => g.name), history: swarm.history.slice(-300),
+    peers: [...swarm.peers.values()].map((p) => ({ id: p.id, group: p.group, loss: Number.isFinite(p.loss) ? p.loss : null, alive: p.alive, partner: p.partner, key: p.identity.publicKey.slice(0, 12) })),
+    edges: swarm.edges, published: swarm.published.map((x) => ({ ...x, publisher: x.publisher.slice(0, 12) })),
+  });
   const perfPath = join(root, "perf", "runs.json");
   /** Where time went, from what workers reported (their own phase totals) plus this process's coordinator-side spans. */
   const perfLive = () => {
@@ -291,6 +299,26 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         return new Response(JSON.stringify({ publicKey: L.id.publicKey, entries: L.entries }), { headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="jabuti-ledger.json"' } });
       }
       case "POST /api/ledger/verify": return json(await verifyLedger(body.entries as LedgerEntry[], String(body.publicKey)));
+      case "POST /api/gossip/start": {
+        const names = (body.groups as string[] | undefined)?.length ? body.groups as string[] : ["abc", "xyz"];
+        swarm = await Swarm.create({ groups: names.map((name) => ({ name, text: (GROUP_TEXT[name] ?? `${name} `).repeat(80) })), peers: Math.min(32, Math.max(2, +body.peers || 6)), model: { ctx: 16, dim: +body.dim || 16, heads: 2, layers: 1 }, lr: +body.lr || 1e-2, local: +body.local || 1, topology: body.topology === "ring" ? "ring" : "random", dropRate: +body.drop || 0, publishEvery: +body.publishEvery || 0, store });
+        seenPub = 0;
+        return json(swarmState());
+      }
+      case "POST /api/gossip/run": {
+        if (!swarm) throw new Error("start a swarm first");
+        for (let i = 0; i < Math.min(100, +body.rounds || 1); i++) await swarm.step();
+        for (const p of swarm.published.slice(seenPub)) await registry(p.ref, { name: `swarm-${p.step}`, kind: "base" });
+        seenPub = swarm.published.length;
+        return json(swarmState());
+      }
+      case "POST /api/gossip/peer": {
+        if (!swarm) throw new Error("start a swarm first");
+        if (body.action === "add") await swarm.addPeer(String(body.group || swarm.o.groups[0]!.name));
+        else swarm.remove(String(body.id));
+        return json(swarmState());
+      }
+      case "GET /api/gossip": return json(swarmState() ?? { peers: [] });
       case "GET /api/chunks": {
         const peers = await jsonOr<string[]>(peersPath, []), refs = await registry(), out = [];
         for (const [ref, m] of Object.entries(refs)) {

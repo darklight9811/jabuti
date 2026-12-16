@@ -241,3 +241,22 @@ test("studio trust: a real run writes a signed ledger that verifies, and tamperi
   expect(await call("POST", "ledger/verify", dl)).toMatchObject({ ok: false, badAt: 1 });
   s.stop();
 }, 30_000);
+
+test("studio gossip: swarm trains with no coordinator, peers leave and join, a rotating peer's signed checkpoint appears in the chunk store", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const url = `http://localhost:${s.server.port}`, call = (m: string, p: string, b?: unknown) => fetch(`${url}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  await call("POST", "gossip/start", { peers: 4, groups: ["abc", "xyz"], publishEvery: 3 });
+  let g = await call("POST", "gossip/run", { rounds: 6 });
+  expect(g.history.length).toBe(6);
+  expect(g.history.at(-1).global).toBeLessThan(g.history[0].global);
+  expect(g.published.map((p: any) => p.step)).toEqual([3, 6]);
+  expect(g.published.every((p: any) => p.valid)).toBe(true);
+  g = await call("POST", "gossip/peer", { action: "remove", id: "p1" });
+  g = await call("POST", "gossip/peer", { action: "add", group: "xyz" });
+  expect(g.peers.filter((p: any) => p.alive).length).toBe(4);
+  g = await call("POST", "gossip/run", { rounds: 2 });
+  expect(Number.isFinite(g.history.at(-1).spread)).toBe(true);
+  const c = await call("GET", "chunks");
+  expect(c.refs.map((r: any) => r.name)).toContain("swarm-3");
+  s.stop();
+}, 40_000);
