@@ -341,6 +341,26 @@ test("studio safety: red-team console, pending items, gate configurable and enfo
   s.stop();
 });
 
+test("studio with auth: API needs a session, workers must sign, invites bring new nodes, revocation cuts them off", async () => {
+  const { sign } = await import("../governance/index.ts"), { answerChallenge, loadKey, newIdentity, nodeIdOf } = await import("../identity/index.ts");
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, auth: true, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const u = `http://localhost:${s.server.port}/api/`, call = (m: string, p: string, b?: unknown, tok?: string) => fetch(u + p, { method: m, body: b ? JSON.stringify(b) : undefined, headers: tok ? { authorization: `Bearer ${tok}` } : {} }).then(async (r) => ({ status: r.status, ...(await r.json()) })) as Promise<any>;
+  expect((await call("GET", "state")).status).toBe(401);
+  await Bun.sleep(100); // studio key bootstrap
+  const key = await loadKey(join(dir, "identity", "key.json")), login = async (id: typeof key) => { const { nonce } = await call("POST", "auth/challenge", {}); return (await call("POST", "auth/login", { node: nodeIdOf(id.publicKey), nonce, sig: await answerChallenge(id, nonce) })).token as string; };
+  const tok = await login(key);
+  expect((await call("GET", "state", undefined, tok)).status).toBe(200);
+  const { token: inv } = await call("POST", "auth/invite", { role: "contributor" }, tok), bob = await newIdentity();
+  const j = await call("POST", "auth/join", { token: inv, publicKey: bob.publicKey, sig: await sign(bob, `jabuti-join|${inv}`) });
+  expect(j.role).toBe("contributor");
+  const bt = await login(bob);
+  expect((await call("GET", "auth", undefined, bt)).nodes.length).toBe(2);
+  await call("POST", "auth/revoke", { node: j.id }, tok);
+  expect((await call("GET", "state", undefined, bt)).status).toBe(401);
+  expect((await call("GET", "auth", undefined, tok)).verify.ok).toBe(true);
+  s.stop();
+});
+
 test("studio tokenizer lab: weighted multi-source training, extending a base keeps ids, efficiency per PT/EN/code", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;

@@ -14,8 +14,10 @@ export const wsRoutes = (c: Node) => ({
         const { worker, shard, job, update } = c.join(head.key);
         ws.sendBinary(encode({ id, worker, shard, job, step: update.step, done: update.done, roster: update.roster }, update.weights));
       } else if (head.type === "push") {
-        const u = await c.push(head.worker, head.step, head.loss, { codec: head.codec, n: head.n, bytes }, head.stats);
-        ws.sendBinary(encode({ id, step: u.step, done: u.done, wait: u.waitMs, roster: u.roster }, u.weights));
+        try {
+          const u = await c.push(head.worker, head.step, head.loss, { codec: head.codec, n: head.n, bytes }, head.stats);
+          ws.sendBinary(encode({ id, step: u.step, done: u.done, wait: u.waitMs, roster: u.roster }, u.weights));
+        } catch (e) { ws.sendBinary(encode({ id, error: (e as Error).message })); }
       }
     },
   },
@@ -39,7 +41,9 @@ export const wsLink = (url: string): Link => {
       return { worker: r.head.worker, shard: r.head.shard, job: r.head.job, update: upd(r) } satisfies Joined;
     },
     push: async (worker, step, loss, p, stats) => {
-      const u = upd(await call({ type: "push", worker, step, loss, stats, codec: p.codec, n: p.n }, p.bytes));
+      const r = await call({ type: "push", worker, step, loss, stats, codec: p.codec, n: p.n }, p.bytes);
+      if (r.head.error) throw new Error(r.head.error);
+      const u = upd(r);
       bench.count("net.bytes.out", p.bytes.length); bench.count("net.bytes.in", u.weights.byteLength);
       return u;
     },

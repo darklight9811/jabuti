@@ -4,6 +4,8 @@ import { loadWorkspace, makeBatcher, type Mixture, type SourceConfig } from "./d
 import { asynchronous, connect, Coordinator, runWorker, serve, sync } from "./distributed/index.ts";
 import { GossipNode, GossipPeer } from "./gossip/index.ts";
 import { newIdentity } from "./governance/index.ts";
+import { sign } from "./governance/index.ts";
+import { answerChallenge, loadKey, nodeIdOf, signedLink } from "./identity/index.ts";
 import { generate } from "./inference/index.ts";
 import { startInferenceNode } from "./inference/node.ts";
 import { GPT } from "./model/index.ts";
@@ -18,7 +20,7 @@ const { positionals: [cmd], values: a } = parseArgs({
     folder: { type: "string" }, workspace: { type: "string", default: "data/workspace.json" }, mixture: { type: "string" },
     steps: { type: "string", default: "500" }, lr: { type: "string", default: "3e-3" }, batch: { type: "string", default: "8" },
     ctx: { type: "string", default: "64" }, dim: { type: "string", default: "64" }, heads: { type: "string", default: "4" }, layers: { type: "string", default: "2" },
-    url: { type: "string" }, bootstrap: { type: "string" }, rounds: { type: "string", default: "200" }, port: { type: "string" }, strategy: { type: "string", default: "sync" }, base: { type: "string" }, threshold: { type: "string" },
+    url: { type: "string" }, bootstrap: { type: "string" }, rounds: { type: "string", default: "200" }, port: { type: "string" }, strategy: { type: "string", default: "sync" }, base: { type: "string" }, threshold: { type: "string" }, key: { type: "string" }, invite: { type: "string" },
   },
 });
 
@@ -59,8 +61,16 @@ if (cmd === "generate") {
     if (c.done) { await saveCheckpoint(a.out!, c.model, s, { tokenizer: a.tokenizer }); console.log(`saved ${a.out}`); setTimeout(() => process.exit(0), 500); }
   };
 } else if (cmd === "worker") {
-  const r = await runWorker(connect(a.url!), log(1e9));
+  const link = connect(a.url!), key = a.key ?? process.env.JABUTI_KEY; // --key: sign every push with this node's identity (needed by auth-enabled studios and coordinators)
+  const r = await runWorker(key ? signedLink(link, await loadKey(key)) : link, log(1e9));
   console.log(`worker ${r.worker} did ${r.steps} steps`);
+} else if (cmd === "login") { // prints a studio session token: challenge-response with --key, no passwords
+  const base = a.url ?? "http://localhost:3000", post = (p: string, b: object) => fetch(`${base}/api/auth/${p}`, { method: "POST", body: JSON.stringify(b) }).then((r) => r.json() as Promise<any>);
+  const id = await loadKey(a.key ?? "data/identity/key.json"), { nonce } = await post("challenge", {}), r = await post("login", { node: nodeIdOf(id.publicKey), nonce, sig: await answerChallenge(id, nonce) });
+  console.log(r.token ?? `login failed: ${r.error}`);
+} else if (cmd === "join") { // redeem an invite: registers --key (created if missing) under the invite's role and sponsor
+  const id = await loadKey(a.key ?? "data/identity/key.json"), r: any = await (await fetch(`${a.url ?? "http://localhost:3000"}/api/auth/join`, { method: "POST", body: JSON.stringify({ token: a.invite, publicKey: id.publicKey, sig: await sign(id, `jabuti-join|${a.invite}`) }) })).json();
+  console.log(r.id ? `joined as ${r.id} (${r.role})` : `join failed: ${r.error}`);
 } else if (cmd === "gossip") { // serverless peer: trains on --folder, averages with whoever it knows (--bootstrap url,url), learns more peers from replies
   const { sources, mix } = await dataArgs(), ctx = +a.ctx!, data = await makeBatcher(sources, mix, { ctx, B: +a.batch!, seed: 1 + Math.floor(Math.random() * 1e6) });
   const model = new GPT({ vocab: data.vocab, ctx, dim: +a.dim!, heads: +a.heads!, layers: +a.layers! }, 1); // same seed everywhere = same starting weights

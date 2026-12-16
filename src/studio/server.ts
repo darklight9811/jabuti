@@ -1,8 +1,9 @@
 import { addPath, chunkRoutes, ChunkStore, fetchRef, materialize, readManifest, type Kind } from "../chunks/index.ts";
-import { copyFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
+import { guardNode, loadKey, Registry, verifyAudit, type NodeRec } from "../identity/index.ts";
 import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig } from "../distributed/index.ts";
 import { demoJob, peer, scaling, simulate } from "../simulator/index.ts";
 import { DEFAULT_GATE, compareToBase, gateCheck, goodRefusal, refused, loadDb, loadTasks, rate, record, runCodeTask, runTask, saveDb } from "../evals/index.ts";
@@ -24,7 +25,15 @@ const cli = fileURLToPath(new URL("../cli.ts", import.meta.url));
 const json = (x: unknown, status = 200) => Response.json(x, { status });
 
 /** Web UI + JSON API. Also hosts the coordinator of the running job, so external workers can join the same port. */
-export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json", ckptPath = "data/model.ckpt" } = {}) => {
+export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json", ckptPath = "data/model.ckpt", auth = false, host }: { port?: number; workspacePath?: string; ckptPath?: string; /** require signed identities (sessions for /api, signed pushes for workers) */ auth?: boolean; /** bind address; default 127.0.0.1 unless auth is on (then 0.0.0.0) */ host?: string } = {}) => {
+  const idDir = join(dirname(ckptPath), "identity"), studioKeyPath = join(idDir, "key.json"), statePath = join(idDir, "state.json");
+  let reg: Registry | undefined; // present when auth is on
+  if (auth) {
+    mkdirSync(idDir, { recursive: true });
+    const saved = (() => { try { return JSON.parse(readFileSync(statePath, "utf8")); } catch { return undefined; } })();
+    reg = new Registry(saved, {}, (s) => writeFileSync(statePath, JSON.stringify(s)));
+    if (!reg.nodes.size) loadKey(studioKeyPath).then((k) => reg!.bootstrap(k.publicKey)); // this studio's own key is the first root
+  }
   let job: { c: Coordinator; http: ReturnType<typeof httpHandler>; ws: ReturnType<typeof wsRoutes>; procs: Bun.Subprocess[]; tokenizer: string; strategy: string } | null = null;
   const root = dirname(ckptPath), baseDir = join(root, "base"), runsDir = join(root, "runs"), evalsDir = join(root, "evals"), dbPath = join(evalsDir, "results.json");
   const govDir = join(root, "governance"), jsonOr = async <T,>(p: string, d: T): Promise<T> => ((await Bun.file(p).exists()) ? await Bun.file(p).json() : d);
@@ -148,12 +157,13 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       await saveCheckpoint(join(runsDir, `${id}.ckpt`), c.model, c.step, { tokenizer });
       await evalCkpt(`run:${id}`).catch((e) => console.error("auto-eval failed:", e));
     };
-    const env = { ...process.env, JABUTI_CHUNKS: join(root, "worker-chunks"), JABUTI_CACHE: join(root, "worker-cache") }; // workers keep their own store: assets reach them over the network
+    const env = { ...process.env, ...(reg ? { JABUTI_KEY: studioKeyPath } : {}), JABUTI_CHUNKS: join(root, "worker-chunks"), JABUTI_CACHE: join(root, "worker-cache") }; // workers keep their own store: assets reach them over the network
     const procs = Array.from({ length: +b.workers }, () => Bun.spawn([process.execPath, cli, "worker", "--url", self()], { stdout: "ignore", stderr: "ignore", env }));
-    job = { c, http: httpHandler(c), ws: wsRoutes(c), procs, tokenizer, strategy: b.strategy };
+    const node = reg ? guardNode(c, reg) : c;
+    job = { c, http: httpHandler(node), ws: wsRoutes(node), procs, tokenizer, strategy: b.strategy };
   };
 
-  const api = async (req: Request, path: string): Promise<Response> => {
+  const api = async (req: Request, path: string, me?: NodeRec): Promise<Response> => {
     const q = new URL(req.url).searchParams, body = req.method === "GET" ? null : await req.json().catch(() => ({}));
     switch (`${req.method} ${path}`) {
       case "GET /api/state": {
@@ -211,6 +221,12 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         const db = await loadDb(dbPath);
         return json({ tasks: (await loadTasks(evalsDir)).map((t) => ({ id: t.id, kind: t.kind, family: t.family, n: t.items.length, rejected: t.rejected })), results: db.results, queue: db.outputs.filter((o) => o.rating === undefined).slice(0, 10) });
       }
+      case "POST /api/auth/challenge": return json({ nonce: reg!.challenge() });
+      case "POST /api/auth/login": return json({ token: await reg!.login(body.node, body.nonce, body.sig) });
+      case "POST /api/auth/join": { const n = await reg!.join(body.token, body.publicKey, body.sig); return json({ id: n.id, role: n.role }); }
+      case "POST /api/auth/invite": return json({ token: reg!.invite(me!.id, body.role ?? "contributor", { ttlMs: body.ttlMs, uses: body.uses }) });
+      case "POST /api/auth/revoke": return json(reg!.revoke(body.node, me!.id));
+      case "GET /api/auth": return json({ enabled: !!reg, me: me ?? null, nodes: reg ? [...reg.nodes.values()].map((n) => ({ id: n.id, role: n.role, sponsor: n.sponsor, revoked: n.revoked })) : [], audit: reg?.audit.entries.slice(-50) ?? [], verify: reg ? verifyAudit(reg.audit.entries) : null });
       case "GET /api/safety": { // gate + per-category results of a checkpoint
         const db = await loadDb(dbPath), ck = q.get("ckpt") ?? "latest", gate = { ...DEFAULT_GATE, ...(await Bun.file(join(evalsDir, "safety", "gate.json")).json().catch(() => ({}))) };
         const rs = db.results.filter((r) => r.ckpt === ck && r.family === "safety");
@@ -459,7 +475,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
   };
 
   const server: Bun.Server<undefined> = Bun.serve({
-    port,
+    port, hostname: host ?? (auth ? "0.0.0.0" : "127.0.0.1"), // nothing is exposed to the network until authentication is on or you ask for it
     websocket: { message: (ws, d) => job?.ws.websocket.message(ws, d) },
     async fetch(req, s) {
       const path = new URL(req.url).pathname;
@@ -468,7 +484,8 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       if (r) return r;
       const sr = await seed(req);
       if (sr) return sr;
-      if (path.startsWith("/api/")) return api(req, path).catch((e) => json({ error: String(e.message ?? e) }, 400));
+      if (reg && path.startsWith("/api/") && !["/api/auth/challenge", "/api/auth/login", "/api/auth/join"].includes(path) && !reg.session(req.headers.get("authorization")?.replace(/^Bearer /, ""))) return json({ error: "authentication required: bun src/cli.ts login --key <key file>" }, 401);
+      if (path.startsWith("/api/")) return api(req, path, reg?.session(req.headers.get("authorization")?.replace(/^Bearer /, ""))).catch((e) => json({ error: String(e.message ?? e) }, 400));
       return new Response(Bun.file(new URL("./index.html", import.meta.url)));
     },
   });
