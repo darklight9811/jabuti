@@ -13,6 +13,11 @@ pre{white-space:pre-wrap;background:#0e1115;padding:8px;border-radius:4px}.muted
 <section><h2>Tokenizers</h2><div id=toks></div>
 <div class=row><select id=ttok></select><input id=ttext value="hello jabuti" size=40><button onclick=tryTok()>tokenize</button></div><div id=tout></div></section>
 
+<section><h2>Base model (open checkpoint)</h2>
+<div class=muted>HF GPT-2 family folder: config.json + model.safetensors (+ vocab.json, merges.txt for its tokenizer).</div>
+<div class=row><input id=bdir placeholder="folder path" size=40><input id=bname placeholder=name size=12><input id=bctx value=256 size=4 title="max context to keep">
+<label><input type=checkbox id=blic> licence allows my use (commercial, derivatives)</label><button onclick=importBase()>import</button></div><div id=bout class=muted></div></section>
+
 <section><h2>Data sources</h2><div id=sources></div>
 <div class=row><input id=sid placeholder=id size=10><select id=skind><option>folder<option>inline</select><select id=smod><option>text</select>
 <input id=sval placeholder="folder path, or text" size=40><button onclick=addSource()>add</button></div></section>
@@ -20,14 +25,14 @@ pre{white-space:pre-wrap;background:#0e1115;padding:8px;border-radius:4px}.muted
 <section><h2>Mixtures</h2><div id=mixes></div><div class=row><input id=mid placeholder="new mixture id" size=16><button onclick=addMix()>create</button></div></section>
 
 <section><h2>Training</h2>
-<div class=row>mixture <select id=tmix></select> steps <input id=steps value=200 size=5> strategy <select id=strat><option>sync<option>async</select>
+<div class=row>start from <select id=tinit></select> mixture <select id=tmix></select> steps <input id=steps value=200 size=5> strategy <select id=strat><option>sync<option>async</select>
 local workers <input id=wk value=2 size=2> batch <input id=batch value=8 size=2> ctx <input id=ctx value=64 size=3></div>
 <div class=row>dim <input id=dim value=64 size=3> heads <input id=heads value=4 size=2> layers <input id=layers value=2 size=2> lr <input id=lr value=0.003 size=6>
 <button onclick=train()>start</button><button onclick=stop()>stop</button></div>
 <div id=jobinfo class=muted></div><canvas id=chart width=960 height=140></canvas></section>
 
 <section><h2>Generate</h2><div class=row><textarea id=prompt rows=2>the </textarea></div>
-<div class=row>tokens <input id=gn value=120 size=4> temperature <input id=gt value=0.8 size=4><button onclick=gen()>generate</button></div><pre id=gout></pre></section>
+<div class=row>model <select id=gbase></select> tokens <input id=gn value=120 size=4> temperature <input id=gt value=0.8 size=4><button onclick=gen()>generate</button></div><pre id=gout></pre></section>
 </main>
 <script>
 const $=id=>document.getElementById(id),api=async(m,p,b)=>{const r=await fetch('/api/'+p,{method:m,body:b&&JSON.stringify(b)});const j=await r.json();if(j.error)alert(j.error);return j};
@@ -58,15 +63,18 @@ function render(){
   opts(add,W.sources.map(s=>s.id));
   return el('div',{},el('b',{textContent:m.id}),stack,...rows,el('div',{className:'row'},add,ab))}));
  opts($('tmix'),W.mixtures.map(m=>m.id));
+ opts($('tinit'),[{v:'',t:'scratch'},...S.bases.map(b=>({v:b,t:'base: '+b}))]);opts($('gbase'),[{v:'',t:'latest run'},...S.bases.map(b=>({v:b,t:'base: '+b}))]);
 }
 async function tryTok(){const r=await api('POST','tokenize',{tokenizer:$('ttok').value,text:$('ttext').value});$('tout').replaceChildren(el('div',{className:'muted',textContent:r.count+' tokens'}),...r.ids.map(i=>el('span',{className:'chip',textContent:i})))}
 function addSource(){const id=$('sid').value.trim(),k=$('skind').value,v=$('sval').value;if(!id||!v)return;
  S.workspace.sources.push(k==='folder'?{id,kind:k,modality:$('smod').value,path:v}:{id,kind:k,modality:'text',text:v});save().then(render)}
 function addMix(){const id=$('mid').value.trim();if(id){S.workspace.mixtures.push({id,entries:[]});save().then(render)}}
 const num=id=>+$(id).value;
-const train=()=>api('POST','train',{mixture:$('tmix').value,steps:num('steps'),strategy:$('strat').value,workers:num('wk'),batch:num('batch'),ctx:num('ctx'),dim:num('dim'),heads:num('heads'),layers:num('layers'),lr:num('lr')});
+async function importBase(){$('bout').textContent='importing…';const r=await api('POST','import',{dir:$('bdir').value,name:$('bname').value,maxCtx:num('bctx'),licenseOk:$('blic').checked});
+ $('bout').textContent=r.cfg?`${r.arch}: ${(r.params/1e6).toFixed(1)}M params, ctx ${r.cfg.ctx}, tokenizer ${r.tokenizer??'none (add one)'}`:'failed';load()}
+const train=()=>api('POST','train',{init:$('tinit').value,mixture:$('tmix').value,steps:num('steps'),strategy:$('strat').value,workers:num('wk'),batch:num('batch'),ctx:num('ctx'),dim:num('dim'),heads:num('heads'),layers:num('layers'),lr:num('lr')});
 const stop=()=>api('POST','stop',{});
-const gen=async()=>{$('gout').textContent='…';const r=await api('POST','generate',{prompt:$('prompt').value,n:num('gn'),temperature:num('gt')});$('gout').textContent=r.text?$('prompt').value+r.text:''};
+const gen=async()=>{$('gout').textContent='…';const r=await api('POST','generate',{base:$('gbase').value,prompt:$('prompt').value,n:num('gn'),temperature:num('gt')});$('gout').textContent=r.text?$('prompt').value+r.text:''};
 function chart(h){const c=$('chart'),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);if(h.length<2)return;
  const mx=Math.max(...h),mn=Math.min(...h);g.strokeStyle='#4aa3df';g.beginPath();h.forEach((v,i)=>{const x=i/(h.length-1)*c.width,y=c.height-8-(v-mn)/(mx-mn||1)*(c.height-16);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();
  g.fillStyle='#8a95a5';g.fillText(mx.toFixed(2),4,12);g.fillText(mn.toFixed(2),4,c.height-2)}

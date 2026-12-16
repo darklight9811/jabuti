@@ -4,7 +4,7 @@ import { loadWorkspace, makeBatcher, type Mixture, type SourceConfig } from "./d
 import { asynchronous, connect, Coordinator, runWorker, serve, sync } from "./distributed/index.ts";
 import { generate } from "./inference/index.ts";
 import { GPT } from "./model/index.ts";
-import { get } from "./tokenizers/index.ts";
+import { ensureTokenizers, get } from "./tokenizers/index.ts";
 import { loadCheckpoint, saveCheckpoint, train } from "./training/index.ts";
 
 const { positionals: [cmd], values: a } = parseArgs({
@@ -26,6 +26,7 @@ const dataArgs = async (): Promise<{ sources: SourceConfig[]; mix: Mixture }> =>
     mix: { id: "adhoc", entries: [{ source: "folder", weight: 1, tokenizer: a.tokenizer! }] },
   };
   const w = await loadWorkspace(a.workspace!), mix = w.mixtures.find((m) => m.id === a.mixture);
+  await ensureTokenizers(w.tokenizers);
   if (!mix) throw new Error("pass --folder, or --mixture from the workspace");
   return { sources: w.sources, mix };
 };

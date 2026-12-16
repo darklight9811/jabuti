@@ -23,3 +23,32 @@ test("studio: edit workspace, train with 2 local worker processes, generate", as
   expect((await call("POST", "generate", { prompt: "ab", n: 5, temperature: 0.5 })).text.length).toBeGreaterThan(0);
   s.stop();
 }, 30_000);
+
+test("studio: import a GPT-2 style checkpoint, then fine-tune from it", async () => {
+  const { GPT, toGPT2, writeSafetensors } = await import("../model/index.ts");
+  const { b2u } = await import("../tokenizers/text/bpe.ts");
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), src = join(dir, "gpt2"), cfg = { vocab: 258, ctx: 16, dim: 16, heads: 2, layers: 1 };
+  await Bun.write(join(src, "model.safetensors"), writeSafetensors(toGPT2(new GPT(cfg))));
+  await Bun.write(join(src, "config.json"), JSON.stringify({ vocab_size: 258, n_positions: 16, n_embd: 16, n_head: 2, n_layer: 1 }));
+  const vocab: Record<string, number> = {};
+  [...b2u.values()].forEach((c, i) => (vocab[c] = i)); vocab["ab"] = 256; vocab["abc"] = 257;
+  await Bun.write(join(src, "vocab.json"), JSON.stringify(vocab));
+  await Bun.write(join(src, "merges.txt"), "#version: 0.2\na b\nab c\n");
+
+  const s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const url = `http://localhost:${s.server.port}`, call = (m: string, p: string, b?: unknown) => fetch(`${url}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  expect((await call("POST", "import", { dir: src, name: "tiny", maxCtx: 16 })).error).toContain("licence");
+  const r = await call("POST", "import", { dir: src, name: "tiny", maxCtx: 16, licenseOk: true });
+  expect(r).toMatchObject({ tokenizer: "bpe/tiny", params: expect.any(Number) });
+  const st = await call("GET", "state");
+  expect(st.bases).toEqual(["tiny"]);
+  expect(st.tokenizers.map((t: any) => t.id)).toContain("bpe/tiny");
+  expect((await call("POST", "tokenize", { tokenizer: "bpe/tiny", text: "abc" })).ids).toEqual([257]);
+  await call("PUT", "workspace", { ...st.workspace, sources: [{ id: "t", kind: "inline", modality: "text", text: "abcabc ".repeat(40) }], mixtures: [{ id: "m", entries: [{ source: "t", weight: 1, tokenizer: "bpe/tiny" }] }] });
+  await call("POST", "train", { init: "tiny", mixture: "m", steps: 4, strategy: "sync", workers: 1, batch: 2, ctx: 8, lr: 0.001 });
+  let j: any;
+  for (let i = 0; i < 100 && !j?.done; i++) { await Bun.sleep(200); j = await call("GET", "job"); }
+  expect(j.done).toBe(true);
+  expect((await call("POST", "generate", { base: "tiny", prompt: "ab", n: 3, temperature: 0 })).text).toBeString();
+  s.stop();
+}, 30_000);

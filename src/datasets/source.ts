@@ -1,4 +1,4 @@
-import type { Modality } from "../tokenizers/index.ts";
+import type { Modality, TokenizerSpec } from "../tokenizers/index.ts";
 
 /** One piece of training data, before tokenization. */
 export interface Sample { id: string; modality: Modality; raw: unknown }
@@ -18,4 +18,4 @@ export type SourceConfig =
 /** A recipe: which sources, relative weight of each, which tokenizer reads it. */
 export interface Mixture { id: string; entries: { source: string; weight: number; tokenizer: string }[] }
 
-export interface Workspace { sources: SourceConfig[]; mixtures: Mixture[] }
+export interface Workspace { sources: SourceConfig[]; mixtures: Mixture[]; tokenizers?: TokenizerSpec[] }

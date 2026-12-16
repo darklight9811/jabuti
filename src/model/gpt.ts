@@ -36,6 +36,7 @@ export class GPT {
       for (let h = 0; h < heads; h++) {
         make(`${l}.${h}.q`, [dim, hs], 0.02); make(`${l}.${h}.k`, [dim, hs], 0.02);
         make(`${l}.${h}.v`, [dim, hs], 0.02); make(`${l}.${h}.o`, [hs, dim], proj);
+        for (const b of ["qb", "kb", "vb"]) make(`${l}.${h}.${b}`, [hs], 0, 0); // zero-init; GPT-2 checkpoints carry them
       }
       make(`${l}.bo`, [dim], 0, 0);
       make(`${l}.ln2.g`, [dim], 0, 1); make(`${l}.ln2.b`, [dim], 0, 0);
@@ -57,9 +58,9 @@ export class GPT {
       const h = layerNorm(x, w(`${l}.ln1.g`), w(`${l}.ln1.b`));
       let att: Tensor | null = null;
       for (let i = 0; i < heads; i++) {
-        const q = reshape(matmul(h, w(`${l}.${i}.q`)), [B, T, hs]);
-        const k = reshape(matmul(h, w(`${l}.${i}.k`)), [B, T, hs]);
-        const v = reshape(matmul(h, w(`${l}.${i}.v`)), [B, T, hs]);
+        const q = reshape(add(matmul(h, w(`${l}.${i}.q`)), w(`${l}.${i}.qb`)), [B, T, hs]);
+        const k = reshape(add(matmul(h, w(`${l}.${i}.k`)), w(`${l}.${i}.kb`)), [B, T, hs]);
+        const v = reshape(add(matmul(h, w(`${l}.${i}.v`)), w(`${l}.${i}.vb`)), [B, T, hs]);
         const a = matmul(softmax(add(scale(matmul(q, transpose(k)), 1 / Math.sqrt(hs)), causal(T))), v);
         const o = matmul(reshape(a, [B * T, hs]), w(`${l}.${i}.o`));
         att = att ? add(att, o) : o;

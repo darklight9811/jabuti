@@ -1,10 +1,13 @@
 import type { Mixture, SourceConfig } from "../datasets/index.ts";
 import type { GPTConfig } from "../model/index.ts";
+import type { TokenizerSpec } from "../tokenizers/index.ts";
 
 /** Everything a worker needs to join. Source paths are resolved on the worker's own machine. */
 export interface JobConfig {
   model: GPTConfig; seed: number; lr: number; steps: number; batch: number;
-  sources: SourceConfig[]; mixture: Mixture;
+  sources: SourceConfig[]; mixture: Mixture; tokenizers?: TokenizerSpec[];
+  /** Training window (tokens per sequence); defaults to model.ctx. Smaller than ctx when fine-tuning a long-context base. */
+  window?: number;
 }
 
 /** Latest weights, and whether training is over. */
