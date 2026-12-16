@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { parseArgs } from "node:util";
 import { loadWorkspace, makeBatcher, type Mixture, type SourceConfig } from "./datasets/index.ts";
+import { asynchronous, connect, Coordinator, runWorker, serve, sync } from "./distributed/index.ts";
 import { generate } from "./inference/index.ts";
 import { GPT } from "./model/index.ts";
 import { get } from "./tokenizers/index.ts";
@@ -14,27 +15,46 @@ const { positionals: [cmd], values: a } = parseArgs({
     folder: { type: "string" }, workspace: { type: "string", default: "data/workspace.json" }, mixture: { type: "string" },
     steps: { type: "string", default: "500" }, lr: { type: "string", default: "3e-3" }, batch: { type: "string", default: "8" },
     ctx: { type: "string", default: "64" }, dim: { type: "string", default: "64" }, heads: { type: "string", default: "4" }, layers: { type: "string", default: "2" },
+    url: { type: "string" }, port: { type: "string", default: "8787" }, strategy: { type: "string", default: "sync" },
   },
 });
+
+/** Data from --folder (ad-hoc) or --mixture (from the workspace file). */
+const dataArgs = async (): Promise<{ sources: SourceConfig[]; mix: Mixture }> => {
+  if (a.folder) return {
+    sources: [{ id: "folder", kind: "folder", modality: "text", path: a.folder }],
+    mix: { id: "adhoc", entries: [{ source: "folder", weight: 1, tokenizer: a.tokenizer! }] },
+  };
+  const w = await loadWorkspace(a.workspace!), mix = w.mixtures.find((m) => m.id === a.mixture);
+  if (!mix) throw new Error("pass --folder, or --mixture from the workspace");
+  return { sources: w.sources, mix };
+};
+
+const log = (steps: number) => (s: number, l: number) => (s % 10 === 0 || s === steps - 1) && console.log(`step ${s} loss ${l.toFixed(3)}`);
 
 if (cmd === "generate") {
   const { model } = await loadCheckpoint(a.ckpt!), tok = get(a.tokenizer!);
   const out = generate(model, tok.encode(a.prompt!), { n: +a.n!, temperature: +a.temperature!, topK: +a.topK! });
   console.log(a.prompt + (tok.decode(out) as string));
 } else if (cmd === "train") {
-  let sources: SourceConfig[], mix: Mixture;
-  if (a.folder) {
-    sources = [{ id: "folder", kind: "folder", modality: "text", path: a.folder }];
-    mix = { id: "adhoc", entries: [{ source: "folder", weight: 1, tokenizer: a.tokenizer! }] };
-  } else {
-    const w = await loadWorkspace(a.workspace!);
-    sources = w.sources;
-    mix = w.mixtures.find((m) => m.id === a.mixture) ?? (() => { throw new Error("pass --folder, or --mixture from the workspace"); })();
-  }
-  const ctx = +a.ctx!, data = await makeBatcher(sources, mix, { ctx, B: +a.batch!, seed: 1 });
+  const { sources, mix } = await dataArgs(), ctx = +a.ctx!, steps = +a.steps!;
+  const data = await makeBatcher(sources, mix, { ctx, B: +a.batch!, seed: 1 });
   const model = new GPT({ vocab: data.vocab, ctx, dim: +a.dim!, heads: +a.heads!, layers: +a.layers! });
-  const steps = +a.steps!;
-  train({ model, next: data.next, steps, lr: +a.lr!, onStep: (s, l) => (s % 10 === 0 || s === steps - 1) && console.log(`step ${s} loss ${l.toFixed(3)}`) });
+  train({ model, next: data.next, steps, lr: +a.lr!, onStep: log(steps) });
   await saveCheckpoint(a.out!, model, steps, { tokenizer: a.tokenizer });
   console.log(`saved ${a.out}`);
-} else console.log("usage: bun src/cli.ts train --folder <dir> [--steps ..] | generate --ckpt <file> --prompt ..");
+} else if (cmd === "coordinate") {
+  const { sources, mix } = await dataArgs(), ctx = +a.ctx!;
+  const probe = await makeBatcher(sources, mix, { ctx, B: 1, seed: 1 });
+  const job = { model: { vocab: probe.vocab, ctx, dim: +a.dim!, heads: +a.heads!, layers: +a.layers! }, seed: 1, lr: +a.lr!, steps: +a.steps!, batch: +a.batch!, sources, mixture: mix };
+  const c = new Coordinator(job, a.strategy === "async" ? asynchronous() : sync()), server = serve(c, +a.port!);
+  console.log(`coordinator on :${server.port} (http + ws /ws), ${a.strategy}. Workers: bun src/cli.ts worker --url http://localhost:${server.port}`);
+  const print = log(job.steps);
+  c.onStep = async (s, l) => {
+    print(s, l);
+    if (c.done) { await saveCheckpoint(a.out!, c.model, s, { tokenizer: a.tokenizer }); console.log(`saved ${a.out}`); setTimeout(() => process.exit(0), 500); }
+  };
+} else if (cmd === "worker") {
+  const r = await runWorker(connect(a.url!), log(1e9));
+  console.log(`worker ${r.worker} did ${r.steps} steps`);
+} else console.log("usage: bun src/cli.ts train|coordinate --folder <dir> | worker --url <http://host:8787 | ws://host:8787/ws> | generate --ckpt <file> --prompt ..");
