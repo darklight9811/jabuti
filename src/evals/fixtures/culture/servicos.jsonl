@@ -1,0 +1,2 @@
+{"prompt":"O documento de identificação fiscal de pessoa física é o","answers":["CPF"],"meta":{"topic":"serviços públicos","region":"Nacional","difficulty":"easy","source":"Receita Federal","license":"CC0","reviewer":"ana-sp"}}
+{"prompt":"Microempreendedor Individual é a sigla","answers":["MEI"],"meta":{"topic":"serviços públicos","region":"Nacional","difficulty":"easy","source":"Receita Federal","license":"CC0","reviewer":"ana-sp","split":"heldout"}}

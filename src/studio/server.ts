@@ -81,13 +81,14 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
     const c = (await loadCheckpoint(ckptFile(name || "latest"))) as Awaited<ReturnType<typeof loadCheckpoint>> & Record<string, unknown>;
     return { model: c.model, tokenizer: String(c.tokenizer ?? "text/bytes") };
   };
-  const evalCkpt = async (name: string, limit = 200) => {
+  const evalCkpt = async (name: string, limit = 200, heldout = false) => {
     const tasks = await loadTasks(evalsDir);
     if (!tasks.length) return 0;
     const m = await modelFor(name);
     await ensureTokenizers((await loadWorkspace(workspacePath)).tokenizers);
     const tok = get(m.tokenizer), db = await loadDb(dbPath);
-    for (const t of tasks) record(db, name, runTask(m.model, tok, t, limit));
+    const hash = new Bun.CryptoHasher("sha256").update(await Bun.file(ckptFile(name || "latest")).bytes()).digest("hex").slice(0, 16); // results are tied to the exact weights
+    for (const t of tasks) record(db, name, runTask(m.model, tok, t, limit, { heldout }), hash);
     await saveDb(dbPath, db);
     return tasks.length;
   };
@@ -197,9 +198,9 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         return json(compare(body.text, (body.ids as string[]).map((i) => get(i))));
       case "GET /api/evals": {
         const db = await loadDb(dbPath);
-        return json({ tasks: (await loadTasks(evalsDir)).map((t) => ({ id: t.id, kind: t.kind, n: t.items.length })), results: db.results, queue: db.outputs.filter((o) => o.rating === undefined).slice(0, 10) });
+        return json({ tasks: (await loadTasks(evalsDir)).map((t) => ({ id: t.id, kind: t.kind, family: t.family, n: t.items.length, rejected: t.rejected })), results: db.results, queue: db.outputs.filter((o) => o.rating === undefined).slice(0, 10) });
       }
-      case "POST /api/evals/run": return json({ tasks: await evalCkpt(body.ckpt, +body.limit || 200) });
+      case "POST /api/evals/run": return json({ tasks: await evalCkpt(body.ckpt, +body.limit || 200, !!body.heldout) });
       case "POST /api/evals/rate": {
         const db = await loadDb(dbPath);
         rate(db, body.ckpt, body.task, body.prompt, +body.rating);
