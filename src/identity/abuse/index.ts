@@ -108,3 +108,4 @@ export const respond = async (flags: Flag[], now: number, root?: Identity, log?:
 };
 /** An action in force at time t (expired ones fall away without anyone doing anything). */
 export const inForce = (acts: Action[], now: number) => acts.filter((a) => a.expires > now);
+export * from "./cases.ts";
