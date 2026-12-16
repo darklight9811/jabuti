@@ -1,6 +1,7 @@
+import { bench } from "../bench/index.ts";
 import { copyBase, GPT, getWeights, setWeights } from "../model/index.ts";
 import { AdamW, applyGrads, lrAt } from "../training/index.ts";
-import type { Joined, JobConfig, Update } from "./protocol.ts";
+import type { Joined, JobConfig, Update, WorkerStats } from "./protocol.ts";
 import type { Hub, Strategy } from "./strategy.ts";
 
 /** Owns the authoritative weights + optimizer. Transport-agnostic: transports just call join/push. */
@@ -10,6 +11,9 @@ export class Coordinator implements Hub {
   readonly model: GPT;
   readonly history: { step: number; loss: number; at: number }[] = [];
   onStep?: (step: number, loss: number) => void;
+  /** latest cumulative stats per worker, as reported with their pushes */
+  readonly workerStats = new Map<string, WorkerStats>();
+  startedAt = Date.now();
   private opt: AdamW;
   private losses: number[] = [];
   private snap: { step: number; w: Float32Array } | null = null;
@@ -25,7 +29,7 @@ export class Coordinator implements Hub {
   get done() { return this.step >= this.job.steps; }
 
   update(): Update {
-    if (this.snap?.step !== this.step) this.snap = { step: this.step, w: getWeights(this.model, true) };
+    if (this.snap?.step !== this.step) this.snap = { step: this.step, w: bench.span("serialize", () => getWeights(this.model, true)) };
     return { step: this.step, done: this.done, weights: this.snap.w };
   }
 
@@ -35,14 +39,23 @@ export class Coordinator implements Hub {
     return { worker, shard, job: this.job, update: this.update() };
   }
 
-  async push(worker: string, step: number, loss: number, grads: Float32Array): Promise<Update> {
+  async push(worker: string, step: number, loss: number, grads: Float32Array, stats?: WorkerStats): Promise<Update> {
     this.workers.set(worker, Date.now());
+    if (stats) this.workerStats.set(worker, stats);
+    let waitMs = 0;
     if (!this.done) {
       this.losses.push(loss);
+      bench.observe("staleness", this.step - step);
+      bench.count("net.pushes");
+      bench.count("net.bytes.in", grads.byteLength);
+      const t = performance.now();
       await this.strategy.push(this, worker, step, grads);
+      waitMs = performance.now() - t;
       this.workers.set(worker, Date.now());
     }
-    return this.update();
+    const u = this.update();
+    bench.count("net.bytes.out", u.weights.byteLength);
+    return { ...u, waitMs };
   }
 
   apply(grads: Float32Array) {

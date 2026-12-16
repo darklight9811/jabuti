@@ -38,6 +38,10 @@ local workers <input id=wk value=2 size=2> batch <input id=batch value=8 size=2>
 LoRA rank <input id=rank value=0 size=2 title="0 = full training; needs a base model"> alpha <input id=alpha value=0 size=3 title="0 = 2x rank"><button onclick=train()>start</button><button onclick=stop()>stop</button></div>
 <div id=jobinfo class=muted></div><canvas id=chart width=960 height=140></canvas></section>
 
+<section><h2>Performance</h2><div class=muted>Where the time goes. Workers report their own phases; wait = idle at the sync barrier, rtt = transfer.</div>
+<div id=pverdict></div><div id=pworkers></div><div id=pcoord class=muted></div>
+<div class=row><button onclick=micro()>kernel benchmark</button><a href=/api/perf/trace style="color:#8fd1a6">download trace (Perfetto / chrome://tracing)</a></div><div id=pmicro class=muted></div><div id=pruns></div></section>
+
 <section><h2>Adapters (LoRA)</h2><div class=muted>Train with a base model and LoRA rank &gt; 0: only the adapter is saved (and shared with workers), the base stays frozen.</div><div id=adl></div>
 <div class=row><input id=adpath placeholder="import adapter file path" size=40><button onclick=impAd()>import</button></div></section>
 
@@ -112,6 +116,15 @@ async function pair(){const r=await api('POST','ann/pair',{ckpt:$('ecp').value,p
 async function askModel(){const r=await api('POST','generate',{model:$('ecp').value,prompt:$('rp').value,n:80,temperature:.8});if(r.text)$('ro').value=r.text}
 async function addRed(){const w=me();if(!w)return;const r=await api('POST','ann/redteam',{prompt:$('rp').value,output:$('ro').value,category:$('rc').value,verdict:$('rv').value,notes:$('rn').value,author:w});if(r.id){$('rp').value=$('ro').value=$('rn').value='';loadAnn()}}
 async function exportAnn(){const r=await api('POST','ann/export',{});$('aout').textContent=r.approved+' approved instructions, '+r.preferences+' preferences exported';load()}
+const PC={forward:'#4aa3df',backward:'#2f6f9f','data.batch':'#e6b35a','net.rtt':'#a99be0','net.wait':'#555e6b'};
+async function loadPerf(){const P=await api('GET','perf');if(!P.runs)return;const l=P.live;
+ if(l){$('pverdict').replaceChildren(el('div',{textContent:`${l.report.verdict} · ${l.tokensPerSec.toFixed(0)} tokens/s · ${l.stepMs.toFixed(0)} ms/step · ${(l.bytes.in/1e6).toFixed(1)} MB in / ${(l.bytes.out/1e6).toFixed(1)} MB out${l.staleness?` · staleness avg ${(l.staleness.sum/l.staleness.n).toFixed(1)} max ${l.staleness.max}`:''}${l.dropRate?` · ${(l.dropRate*100).toFixed(0)}% dropped`:''}`,style:'font-weight:bold'}));
+  $('pworkers').replaceChildren(...l.workers.map(w=>{const tot=Object.keys(PC).reduce((a,k)=>a+(w[k]||0),0)||1;
+   const bar=el('div',{className:'stack'},...Object.keys(PC).map(k=>(d=>(d.style.cssText=`width:${(w[k]||0)/tot*100}%;background:${PC[k]}`,d.title=k+' '+(w[k]||0).toFixed(0)+' ms',d))(el('div',{textContent:''}))));
+   return el('div',{},el('span',{className:'muted',textContent:w.id+' · '+Object.keys(PC).map(k=>k+' '+((w[k]||0)/tot*100).toFixed(0)+'%').join(' · ')}),bar)}));
+  $('pcoord').textContent='coordinator: '+Object.entries(l.coordinator).map(([k,v])=>`${k} ${v.sum.toFixed(0)} ms (${v.n}×)`).join(' · ')+` · rss ${(l.memory.rss/1e6).toFixed(0)} MB`}
+ const rs=P.runs.slice().reverse();$('pruns').replaceChildren(rs.length?el('table',{},el('tr',{},...['run','strategy','workers','steps','tokens/s','ms/step','verdict','vs previous'].map(h=>el('th',{textContent:h}))),...rs.map((r,i)=>{const p=rs[i+1],d=p?((r.tokensPerSec/p.tokensPerSec-1)*100):null;return el('tr',{},el('td',{textContent:r.label}),el('td',{textContent:r.strategy}),el('td',{textContent:r.workers}),el('td',{textContent:r.steps}),el('td',{textContent:r.tokensPerSec.toFixed(0)}),el('td',{textContent:r.stepMs.toFixed(0)}),el('td',{textContent:r.verdict}),el('td',{textContent:d==null?'':(d>=0?'+':'')+d.toFixed(0)+'%',style:d==null?'':d<-10?'color:#d98aa0':d>10?'color:#8fd1a6':''}))})):el('span'))}
+async function micro(){$('pmicro').textContent='running…';const m=await api('POST','perf/micro',{});$('pmicro').textContent='matmul: '+m.matmul.map(r=>`${r.n}² ${r.gflops.toFixed(2)} GFLOPS`).join(' · ')+' | ops (ms, 256²): '+Object.entries(m.ops).map(([k,v])=>`${k} ${v.toFixed(2)}`).join(' ')}
 async function cmp(){const r=await api('POST','tokenizer/compare',{text:$('ttext').value,ids:S.tokenizers.filter(t=>t.modality==='text').map(t=>t.id)});if(!r.map)return;const mx=Math.max(...r.map(x=>x.tokens));
  $('tout').replaceChildren(...r.map(x=>el('div',{className:'row'},el('span',{textContent:x.id,style:'width:160px'}),(b=>(b.style.width=(x.tokens/mx*400)+'px',b))(el('div',{className:'bar'})),el('span',{className:'muted',textContent:`${x.tokens} tokens · ${x.tokensPerWord.toFixed(2)}/word · ${x.charsPerToken.toFixed(2)} chars/token`}))))}
 async function trainTok(){$('trout').textContent='training…';const r=await api('POST','tokenizer/train',{source:$('trsrc').value,name:$('trname').value,vocab:num('trv')});$('trout').textContent=r.id?`${r.id}: vocab ${r.vocab} from ${r.chars} chars`:'failed';load()}
@@ -140,5 +153,5 @@ function chart(h){const c=$('chart'),g=c.getContext('2d');g.clearRect(0,0,c.widt
  g.fillStyle='#8a95a5';g.fillText(mx.toFixed(2),4,12);g.fillText(mn.toFixed(2),4,c.height-2)}
 setInterval(async()=>{const j=await fetch('/api/job').then(r=>r.json());if(!j){$('jobinfo').textContent='no job';return}
  $('jobinfo').textContent=`${j.done?'done':'running'} · step ${j.step}/${j.steps} · ${j.workers} workers · ${j.strategy} · loss ${j.history.at(-1)?.toFixed(3)??'-'} · external workers: bun src/cli.ts worker --url http://HOST:${j.port}`;chart(j.history)},1000);
-load().then(loadEvals).then(loadGov).then(loadAnn);setInterval(loadEvals,5000);
+load().then(loadEvals).then(loadGov).then(loadAnn);setInterval(loadPerf,1500);setInterval(loadEvals,5000);
 </script>
