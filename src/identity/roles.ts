@@ -43,7 +43,9 @@ export const can = (actor: Actor | undefined, action: Action, p: RolePolicy = de
 /** Which action a studio API call needs. null = public (login) or read-only. Anything unlisted that writes needs root-level job.create (deny by default). */
 export const actionFor = (method: string, path: string): Action | "invite" | null => {
   if (method === "GET") return null;
-  if (/^\/api\/auth\/(challenge|login|join)$/.test(path)) return null;
+  if (/^\/api\/auth\/(challenge|login|join|emergency)$/.test(path)) return null;
+  if (/^\/api\/auth\/(rotate|recovery)$/.test(path)) return null; // any node, about itself (the signatures authorise it)
+  if (/^\/api\/auth\/(propose|vote)$/.test(path)) return "policy.set"; // roots only
   if (path === "/api/auth/invite") return "invite";
   if (path === "/api/auth/revoke") return "node.revoke";
   if (path === "/api/auth/reparent") return "node.reparent";

@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFile
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
-import { actionFor, can, guardNode, loadKey, Registry, verifyAudit, type NodeRec } from "../identity/index.ts";
+import { actionFor, can, guardNode, loadKey, Quorum, Registry, verifyAudit, type NodeRec } from "../identity/index.ts";
 import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig } from "../distributed/index.ts";
 import { demoJob, peer, scaling, simulate } from "../simulator/index.ts";
 import { DEFAULT_GATE, compareToBase, gateCheck, goodRefusal, refused, loadDb, loadTasks, rate, record, runCodeTask, runTask, saveDb } from "../evals/index.ts";
@@ -27,11 +27,12 @@ const json = (x: unknown, status = 200) => Response.json(x, { status });
 /** Web UI + JSON API. Also hosts the coordinator of the running job, so external workers can join the same port. */
 export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json", ckptPath = "data/model.ckpt", auth = false, host }: { port?: number; workspacePath?: string; ckptPath?: string; /** require signed identities (sessions for /api, signed pushes for workers) */ auth?: boolean; /** bind address; default 127.0.0.1 unless auth is on (then 0.0.0.0) */ host?: string } = {}) => {
   const idDir = join(dirname(ckptPath), "identity"), studioKeyPath = join(idDir, "key.json"), statePath = join(idDir, "state.json");
-  let reg: Registry | undefined; // present when auth is on
+  let reg: Registry | undefined, quorum: Quorum | undefined; // present when auth is on
   if (auth) {
     mkdirSync(idDir, { recursive: true });
     const saved = (() => { try { return JSON.parse(readFileSync(statePath, "utf8")); } catch { return undefined; } })();
     reg = new Registry(saved, {}, (s) => writeFileSync(statePath, JSON.stringify(s)));
+    quorum = new Quorum(reg);
     if (!reg.nodes.size) loadKey(studioKeyPath).then((k) => reg!.bootstrap(k.publicKey)); // this studio's own key is the first root
   }
   let job: { c: Coordinator; http: ReturnType<typeof httpHandler>; ws: ReturnType<typeof wsRoutes>; procs: Bun.Subprocess[]; tokenizer: string; strategy: string } | null = null;
@@ -226,7 +227,16 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       case "POST /api/auth/join": { const n = await reg!.join(body.token, body.publicKey, body.sig); return json({ id: n.id, role: n.role }); }
       case "POST /api/auth/invite": return json({ token: reg!.invite(me!.id, body.role ?? "receiver", { ttlMs: body.ttlMs, uses: body.uses }) }); // the registry checks the grant rules (strictly below own level, policy, limits)
       case "POST /api/auth/reparent": reg!.reparent(body.node, body.to, me!.id); return json({ ok: true });
-      case "PUT /api/auth/policy": reg!.policy = { ...reg!.policy, ...body }; reg!.audit.append("policy", body, me!.id); return json({ policy: reg!.policy });
+      case "PUT /api/auth/policy": // critical: needs k roots once a quorum above 1 is configured
+        if (quorum!.isCritical("policy.set")) return json({ proposal: quorum!.propose(me!.id, "policy.set", { policy: body }) });
+        reg!.policy = { ...reg!.policy, ...body }; reg!.audit.append("policy", body, me!.id); return json({ policy: reg!.policy });
+      case "GET /api/auth/proposals": return json({ k: quorum!.policy.k, roots: reg!.roots().map((r) => r.id), proposals: quorum!.proposals.map((p) => quorum!.get(p.id)) });
+      case "POST /api/auth/propose": return json({ proposal: quorum!.propose(me!.id, body.action, body.params ?? {}) });
+      case "POST /api/auth/vote": // detached signature when given (cli vote); otherwise the authenticated session vouches for the vote (attested)
+        return json({ proposal: await quorum!.vote(body.id, me!.id, body.approve !== false, body.sig ?? "session", !body.sig) });
+      case "POST /api/auth/rotate": await reg!.rotate(body); return json({ ok: true });
+      case "POST /api/auth/recovery": await reg!.setRecovery(me!.id, body.recoveryPub, body.sig); return json({ ok: true });
+      case "POST /api/auth/emergency": return json(await reg!.emergencyRevoke(body.node, +body.effectiveAt, body.sig)); // authorised by the recovery signature itself, no session needed
       case "POST /api/auth/revoke": return json(reg!.revoke(body.node, me!.id));
       case "GET /api/auth": return json({ enabled: !!reg, me: me ?? null, policy: reg?.policy, nodes: reg ? [...reg.nodes.values()].map((n) => ({ id: n.id, role: n.role, sponsor: n.sponsor, parent: n.parent, frozen: n.frozen, revoked: n.revoked })).filter((n) => !me || can(me, "network.view.all", reg!.policy) || reg!.inBranch(me.id, n.id)) : [], audit: reg?.audit.entries.slice(-50) ?? [], verify: reg ? verifyAudit(reg.audit.entries) : null });
       case "GET /api/safety": { // gate + per-category results of a checkpoint
@@ -486,7 +496,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       if (r) return r;
       const sr = await seed(req);
       if (sr) return sr;
-      if (reg && path.startsWith("/api/") && !["/api/auth/challenge", "/api/auth/login", "/api/auth/join"].includes(path) && !reg.session(req.headers.get("authorization")?.replace(/^Bearer /, ""))) return json({ error: "authentication required: bun src/cli.ts login --key <key file>" }, 401);
+      if (reg && path.startsWith("/api/") && !["/api/auth/challenge", "/api/auth/login", "/api/auth/join", "/api/auth/emergency"].includes(path) && !reg.session(req.headers.get("authorization")?.replace(/^Bearer /, ""))) return json({ error: "authentication required: bun src/cli.ts login --key <key file>" }, 401);
       if (reg && path.startsWith("/api/")) { // server-side permission check: deny by default, same function the transports use
         const who = reg.session(req.headers.get("authorization")?.replace(/^Bearer /, "")), need = actionFor(req.method, path);
         if (need && need !== "invite" && !can(who, need, reg.policy)) { reg.audit.append("rejected", { reason: `${who?.role ?? "?"} lacks ${need}`, path }, who?.id); return json({ error: `forbidden: ${need} needs a higher role` }, 403); }
