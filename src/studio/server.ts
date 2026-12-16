@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
 import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig } from "../distributed/index.ts";
 import { demoJob, peer, scaling, simulate } from "../simulator/index.ts";
-import { loadDb, loadTasks, rate, record, runTask, saveDb } from "../evals/index.ts";
+import { compareToBase, loadDb, loadTasks, rate, record, runCodeTask, runTask, saveDb } from "../evals/index.ts";
 import * as ann from "../annotations/index.ts";
 import { filterPairs, loadPairs, PRESETS, pairTasks } from "../bilingual/index.ts";
 import { quantizeCheckpoint } from "../training/index.ts";
@@ -88,7 +88,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
     await ensureTokenizers((await loadWorkspace(workspacePath)).tokenizers);
     const tok = get(m.tokenizer), db = await loadDb(dbPath);
     const hash = new Bun.CryptoHasher("sha256").update(await Bun.file(ckptFile(name || "latest")).bytes()).digest("hex").slice(0, 16); // results are tied to the exact weights
-    for (const t of tasks) record(db, name, runTask(m.model, tok, t, limit, { heldout }), hash);
+    for (const t of tasks) record(db, name, t.kind === "code" ? await runCodeTask(m.model, tok, t, Math.min(limit, 50), { heldout }) : runTask(m.model, tok, t, limit, { heldout }), hash);
     await saveDb(dbPath, db);
     return tasks.length;
   };
@@ -200,6 +200,8 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         const db = await loadDb(dbPath);
         return json({ tasks: (await loadTasks(evalsDir)).map((t) => ({ id: t.id, kind: t.kind, family: t.family, n: t.items.length, rejected: t.rejected })), results: db.results, queue: db.outputs.filter((o) => o.rating === undefined).slice(0, 10) });
       }
+      case "GET /api/evals/report": // checkpoint vs its base on every shared task; regression = worse by more than the threshold (relative)
+        return json(compareToBase(await loadDb(dbPath), q.get("ckpt") ?? "latest", q.get("base") ?? "", +(q.get("threshold") ?? 0.05)));
       case "POST /api/evals/run": return json({ tasks: await evalCkpt(body.ckpt, +body.limit || 200, !!body.heldout) });
       case "POST /api/evals/rate": {
         const db = await loadDb(dbPath);

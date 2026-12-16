@@ -68,6 +68,7 @@ local steps <input id=lsteps value=1 size=2 title=">1: workers train locally and
 
 <section><h2>Evaluation</h2><div class=muted>Tasks: <code>data/evals/*.jsonl</code> (choice / text / human). Finished runs are evaluated automatically.</div>
 <div class=row>checkpoint <select id=ecp></select><button onclick=runEval()>run all tasks</button><label class=muted><input type=checkbox id=eheld> held-out split</label><span id=eout class=muted></span></div>
+<div class=row>compare to base <select id=ebase></select> regression threshold <input id=ethr value=5 size=3>% <button onclick=evalReport()>report</button></div><div id=erep></div>
 <div id=lb></div><div id=queue></div></section>
 
 <section><h2>Annotation (instructions, preferences, red-team)</h2>
@@ -122,11 +123,13 @@ function render(){
  opts($('trsrc'),W.sources.filter(s=>s.modality==='text').map(s=>s.id));
  const adn=S.adapters.map(a=>a.name);fillPub();
  $('adl').replaceChildren(...S.adapters.map(a=>{const nm=el('input',{placeholder:'new base name',size:14});return el('div',{className:'row'},el('b',{textContent:a.name}),el('span',{className:'muted',textContent:(a.bytes/1024).toFixed(1)+' KB'}),el('a',{href:'/api/adapter/download?name='+a.name,textContent:'download',style:'color:#8fd1a6'}),nm,el('button',{textContent:'merge into new base',onclick:async()=>{if(nm.value){await api('POST','adapter/merge',{adapter:a.name,name:nm.value});load()}}}))}));
- opts($('ecp'),[{v:'latest',t:'latest run'},...adn.map(a=>({v:'adapter:'+a,t:'adapter '+a})),...S.runs.map(r=>({v:'run:'+r,t:'run '+r})),...S.bases.map(b=>({v:'base:'+b,t:'base '+b}))]);
+ opts($('ecp'),[{v:'latest',t:'latest run'},...adn.map(a=>({v:'adapter:'+a,t:'adapter '+a})),...S.runs.map(r=>({v:'run:'+r,t:'run '+r})),...S.bases.map(b=>({v:'base:'+b,t:'base '+b}))]);opts($('ebase'),S.bases.map(b=>({v:'base:'+b,t:'base '+b})));
  opts($('teach'),[{v:'',t:'no teacher'},...S.bases.map(b=>({v:b,t:'teacher: '+b}))]);opts($('qm'),[{v:'latest',t:'latest run'},...S.runs.map(r=>({v:'run:'+r,t:'run '+r})),...S.bases.map(b=>({v:'base:'+b,t:'base '+b}))]);
  opts($('tinit'),[{v:'',t:'scratch'},...S.bases.map(b=>({v:b,t:'base: '+b}))]);opts($('gbase'),[{v:'latest',t:'latest run'},...adn.map(a=>({v:'adapter:'+a,t:'adapter '+a})),...S.runs.map(r=>({v:'run:'+r,t:'run '+r})),...S.bases.map(b=>({v:'base:'+b,t:'base '+b}))]);
 }
 async function tryTok(){const r=await api('POST','tokenize',{tokenizer:$('ttok').value,text:$('ttext').value});$('tout').replaceChildren(el('div',{className:'muted',textContent:r.count+' tokens'}),...r.ids.map(i=>el('span',{className:'chip',textContent:i})))}
+async function evalReport(){const r=await api('GET','evals/report?ckpt='+encodeURIComponent($('ecp').value)+'&base='+encodeURIComponent($('ebase').value)+'&threshold='+(num('ethr')/100));if(!r.rows)return;const f=v=>v==null?'-':v.toFixed(3);
+ $('erep').replaceChildren(el('div',{style:'font-weight:bold;color:'+(r.pass?'#8fd1a6':'#d98aa0'),textContent:r.pass?'PASS: no task regressed more than '+(r.threshold*100)+'%':'REGRESSION: '+r.regressions.join(', ')}),el('div',{className:'muted',textContent:['pt','en','code','cross'].map(s=>s+' '+f(r.suites[s].ckpt)+' (base '+f(r.suites[s].base)+')').join(' · ')+' · PT−EN gap '+f(r.gap)}),el('table',{},el('tr',{},...['task','suite','base','now','change'].map(h=>el('th',{textContent:h}))),...r.rows.map(x=>el('tr',{style:x.regressed?'color:#d98aa0':'' },el('td',{textContent:x.task}),el('td',{textContent:x.suite}),el('td',{textContent:f(x.base)}),el('td',{textContent:f(x.score)}),el('td',{textContent:x.delta==null?'-':(x.delta*100).toFixed(1)+'%'})))))}
 async function runEval(){$('eout').textContent='running…';const r=await api('POST','evals/run',{ckpt:$('ecp').value,heldout:$('eheld').checked});$('eout').textContent=r.tasks?r.tasks+' tasks':'no tasks in data/evals';loadEvals()}
 async function loadEvals(){const E=await api('GET','evals');if(!E.tasks)return;const cks=[...new Set(E.results.map(r=>r.ckpt))];
  const best={};E.tasks.forEach(t=>{const rs=E.results.filter(r=>r.task===t.id&&r.score!=null);if(rs.length){const low=rs[0].metric==='ppl';best[t.id]=rs.map(r=>r.score).sort((a,b)=>low?a-b:b-a)[0]}});

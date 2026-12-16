@@ -56,3 +56,39 @@ test("short answers match after accent/case/punctuation normalisation; rollup av
   expect(matchesAny("acpf", ["CPF"])).toBe(false); // whole words only
   expect(rollup([{ ok: 1, meta: { region: "Sul" } }, { ok: 0, meta: { region: "Sul" } }]).region!.Sul).toEqual({ n: 2, score: 0.5 });
 });
+
+import { compareToBase, extractCode, runSandboxed } from "./index.ts";
+
+test("sandbox: passes good code, fails bad tests, kills infinite loops, sees no env", async () => {
+  expect((await runSandboxed("function add(a,b){return a+b}", "if(add(1,2)!==3) throw new Error('x')")).ok).toBe(true);
+  expect((await runSandboxed("function add(a,b){return a-b}", "if(add(1,2)!==3) throw new Error('wrong')")).ok).toBe(false);
+  const t0 = Date.now(), r = await runSandboxed("while(true){}", "", 400);
+  expect(r).toEqual({ ok: false, reason: "timeout" });
+  expect(Date.now() - t0).toBeLessThan(3000);
+  process.env.SECRET_FOR_TEST = "x";
+  expect((await runSandboxed("", "if (process.env.SECRET_FOR_TEST) throw new Error('leak')")).ok).toBe(true);
+  expect(extractCode("blah\n```js\nlet x=1\n```\n")).toBe("let x=1\n");
+});
+
+test("report: PT/EN/code suites, PT-EN gap and regression vs base respect the threshold", () => {
+  const db: Db = { results: [], outputs: [] }, put = (ckpt: string, task: string, metric: string, score: number) => record(db, ckpt, { task, metric, score, n: 1 });
+  put("base", "en/qa", "acc", 0.8); put("base", "pt/qa", "acc", 0.3); put("base", "code/add", "acc", 0.5); put("base", "en/ppl", "ppl", 10);
+  put("new", "en/qa", "acc", 0.7); put("new", "pt/qa", "acc", 0.6); put("new", "code/add", "acc", 0.5); put("new", "en/ppl", "ppl", 10.2);
+  const strict = compareToBase(db, "new", "base", 0.05), lax = compareToBase(db, "new", "base", 0.2);
+  expect(strict.regressions).toEqual(["en/qa"]); // 12.5% worse on English (ppl +2% is inside 5%)
+  expect(strict.pass).toBe(false);
+  expect(lax.pass).toBe(true);
+  expect(strict.suites.pt).toEqual({ ckpt: 0.6, base: 0.3 });
+  expect(strict.gap).toBeCloseTo(-0.1); // PT 0.6 vs EN 0.7 (acc-like means; ppl excluded)
+});
+
+test("code tasks load and run end to end through runCodeTask", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-code-"));
+  cpSync(join(import.meta.dir, "fixtures"), dir, { recursive: true });
+  const tasks = await loadTasks(dir), code = tasks.find((t) => t.id === "code/add")!;
+  expect(code.kind).toBe("code");
+  const { runCodeTask } = await import("./index.ts");
+  const s = await runCodeTask(new GPT({ vocab: 256, ctx: 32, dim: 16, heads: 2, layers: 1 }), get("text/bytes"), code as any);
+  expect(s.n).toBe(1);
+  expect(s.score).toBe(0); // an untrained model does not solve it, and does not crash the run
+});

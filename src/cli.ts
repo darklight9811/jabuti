@@ -18,7 +18,7 @@ const { positionals: [cmd], values: a } = parseArgs({
     folder: { type: "string" }, workspace: { type: "string", default: "data/workspace.json" }, mixture: { type: "string" },
     steps: { type: "string", default: "500" }, lr: { type: "string", default: "3e-3" }, batch: { type: "string", default: "8" },
     ctx: { type: "string", default: "64" }, dim: { type: "string", default: "64" }, heads: { type: "string", default: "4" }, layers: { type: "string", default: "2" },
-    url: { type: "string" }, bootstrap: { type: "string" }, rounds: { type: "string", default: "200" }, port: { type: "string" }, strategy: { type: "string", default: "sync" },
+    url: { type: "string" }, bootstrap: { type: "string" }, rounds: { type: "string", default: "200" }, port: { type: "string" }, strategy: { type: "string", default: "sync" }, base: { type: "string" }, threshold: { type: "string" },
   },
 });
 
@@ -73,7 +73,11 @@ if (cmd === "generate") {
 } else if (cmd === "infer") { // inference-only node: follows --url's weights, serves POST /generate
   const n = await startInferenceNode({ url: a.url!, port: +(a.port ?? 0) });
   console.log(`inference node on :${n.server.port} following ${a.url} (step ${n.step}); POST /generate {"prompt":"..","n":100}`);
+} else if (cmd === "evals-gate") { // CI: fail when --ckpt regressed vs --base by more than --threshold (default 5%) on any shared eval task
+  const r: any = await (await fetch(`${a.url ?? "http://localhost:3000"}/api/evals/report?ckpt=${encodeURIComponent(a.ckpt ?? "latest")}&base=${encodeURIComponent(a.base ?? "")}&threshold=${a.threshold ?? 0.05}`)).json();
+  console.log(r.pass ? `pass (${r.rows.length} tasks)` : `REGRESSION: ${r.regressions.join(", ")}`);
+  process.exit(r.pass ? 0 : 1);
 } else if (cmd === "studio") {
   const { startStudio } = await import("./studio/index.ts");
   console.log(`studio on http://localhost:${startStudio({ port: +(a.port ?? 3000), workspacePath: a.workspace }).server.port}`);
-} else console.log("usage: bun src/cli.ts studio [--port 3000] | train|coordinate --folder <dir> | worker --url <http://host:8787 | ws://host:8787/ws> | generate --ckpt <file> --prompt ..");
+} else console.log("usage: bun src/cli.ts evals-gate --ckpt X --base Y [--threshold 0.05] [--url http://localhost:3000] | studio [--port 3000] | train|coordinate --folder <dir> | worker --url <http://host:8787 | ws://host:8787/ws> | generate --ckpt <file> --prompt ..");
