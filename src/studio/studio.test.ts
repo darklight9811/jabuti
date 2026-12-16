@@ -52,3 +52,15 @@ test("studio: import a GPT-2 style checkpoint, then fine-tune from it", async ()
   expect((await call("POST", "generate", { base: "tiny", prompt: "ab", n: 3, temperature: 0 })).text).toBeString();
   s.stop();
 }, 30_000);
+
+test("studio: train a tokenizer from a source and compare it with bytes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const url = `http://localhost:${s.server.port}`, call = (m: string, p: string, b?: unknown) => fetch(`${url}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  await call("PUT", "workspace", { sources: [{ id: "pt", kind: "inline", modality: "text", text: "a informação da nação e a educação do coração. ".repeat(30) }], mixtures: [] });
+  const r = await call("POST", "tokenizer/train", { source: "pt", name: "ptbr", vocab: 300 });
+  expect(r.id).toBe("bpe/ptbr");
+  const c = await call("POST", "tokenizer/compare", { text: "informação e coração", ids: ["text/bytes", "bpe/ptbr"] });
+  expect(c[1].tokens).toBeLessThan(c[0].tokens / 2);
+  expect((await call("GET", "state")).workspace.tokenizers.map((t: any) => t.id)).toEqual(["bpe/ptbr"]);
+  s.stop();
+});
