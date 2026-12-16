@@ -23,6 +23,8 @@ pre{white-space:pre-wrap;background:#0e1115;padding:8px;border-radius:4px}.muted
 <div class=row><input id=sid placeholder=id size=10><select id=skind><option>folder<option>inline<option>parallel</select><select id=smod><option>text</select>
 <input id=sval placeholder="folder path, or text" size=30><input id=slic placeholder="licence (e.g. CC-BY-4.0)" size=18><input id=sorg placeholder="origin (e.g. gov.br)" size=14><button onclick=addSource()>add</button></div></section>
 
+<section id=idsec><h2>Identity</h2><div class=muted>Start the studio with --auth to require signed identities. Nodes are Ed25519 keys; join by invite; revocation and the audit log are enforced server-side.</div><div id=idout></div>
+<div class=row>role <input id=irole value=contributor size=10> uses <input id=iuses value=1 size=2><button onclick=mkInvite()>create invite</button><code id=itok></code></div></section>
 <section><h2>Data governance</h2><div class=muted>Jobs refuse sources outside the allow-list (empty = not configured). PII is redacted at read time, on workers too.</div>
 <div class=row>allowed licences <input id=gpl size=30 placeholder="CC0, CC-BY-4.0"> allowed origins <input id=gpo size=22 placeholder="gov.br, wikipedia.org"> PII <select id=gpp><option>redact<option>drop<option>off</select><button onclick=savePolicy()>save policy</button></div>
 <div class=row>manifest for <select id=gsrc></select><button onclick=buildMan()>build + sign</button><button onclick=showMan()>inspect</button><span id=gout class=muted></span></div><div id=gman></div>
@@ -90,7 +92,7 @@ local steps <input id=lsteps value=1 size=2 title=">1: workers train locally and
 <div class=row>model <select id=gbase></select> tokens <input id=gn value=120 size=4> temperature <input id=gt value=0.8 size=4><button onclick=gen()>generate</button></div><pre id=gout></pre></section>
 </main>
 <script>
-const $=id=>document.getElementById(id),api=async(m,p,b)=>{const r=await fetch('/api/'+p,{method:m,body:b&&JSON.stringify(b)});const j=await r.json();if(j.error)alert(j.error);return j};
+const $=id=>document.getElementById(id),api=async(m,p,b)=>{const r=await fetch('/api/'+p,{method:m,body:b&&JSON.stringify(b),headers:sessionStorage.tok?{authorization:'Bearer '+sessionStorage.tok}:{}});const j=await r.json();if(r.status===401){const t=prompt('This studio requires login. Run:  bun src/cli.ts login --key <key file>  and paste the token');if(t){sessionStorage.tok=t.trim();return api(m,p,b)}}if(j.error)alert(j.error);return j};
 const el=(t,props={},...kids)=>{const e=Object.assign(document.createElement(t),props);e.append(...kids);return e};
 let S,colors=['#4aa3df','#8fd1a6','#e6b35a','#d98aa0','#a99be0'];
 const save=()=>api('PUT','workspace',S.workspace);
@@ -222,6 +224,9 @@ function fillPub(){const k=$('pkind').value;opts($('pname'),k==='base'?S.bases:k
 async function cmp(){const r=await api('POST','tokenizer/compare',{text:$('ttext').value,ids:S.tokenizers.filter(t=>t.modality==='text').map(t=>t.id)});if(!r.map)return;const mx=Math.max(...r.map(x=>x.tokens));
  $('tout').replaceChildren(...r.map(x=>el('div',{className:'row'},el('span',{textContent:x.id,style:'width:160px'}),(b=>(b.style.width=(x.tokens/mx*400)+'px',b))(el('div',{className:'bar'})),el('span',{className:'muted',textContent:`${x.tokens} tokens · ${x.tokensPerWord.toFixed(2)}/word · ${x.charsPerToken.toFixed(2)} chars/token`}))))}
 async function trainTok(){$('trout').textContent='training…';const r=await api('POST','tokenizer/train',{source:$('trsrc').value,name:$('trname').value,vocab:num('trv')});$('trout').textContent=r.id?`${r.id}: vocab ${r.vocab} from ${r.chars} chars`:'failed';load()}
+async function loadId(){const a=await api('GET','auth');if(!a.nodes)return;$('idsec').style.display=a.enabled?'':'none';if(!a.enabled)return;
+ $('idout').replaceChildren(el('div',{className:'muted',textContent:'you: '+(a.me?a.me.id+' ('+a.me.role+')':'-')+' · audit chain '+(a.verify.ok?'intact':'BROKEN at '+a.verify.badAt+': '+a.verify.reason)}),el('table',{},el('tr',{},...['node','role','sponsor','status',''].map(h=>el('th',{textContent:h}))),...a.nodes.map(n=>el('tr',{},el('td',{textContent:n.id.slice(0,12)}),el('td',{textContent:n.role}),el('td',{textContent:(n.sponsor||'-').slice(0,12)}),el('td',{textContent:n.revoked?'revoked':'active'}),el('td',{},n.revoked?'':el('button',{textContent:'revoke',onclick:async()=>{await api('POST','auth/revoke',{node:n.id});loadId()}}))))),el('details',{},el('summary',{className:'muted',textContent:'audit log (last '+a.audit.length+')'}),el('pre',{textContent:a.audit.map(e=>new Date(e.at).toISOString()+' '+e.type+' '+(e.node||'').slice(0,8)+' '+JSON.stringify(e.data)).join('\n')})))}
+async function mkInvite(){const r=await api('POST','auth/invite',{role:$('irole').value,uses:num('iuses')});$('itok').textContent=r.token?'bun src/cli.ts join --url <this studio> --key <your key file> --invite '+r.token:'';loadId()}
 async function loadGov(){const g=await api('GET','gov');if(!g.policy)return;$('gpl').value=g.policy.allowedLicenses.join(', ');$('gpo').value=g.policy.allowedOrigins.join(', ');$('gpp').value=g.policy.pii;$('gout').textContent='signer '+g.publicKey.slice(0,12)+'…';
  $('greq').replaceChildren(...g.requests.map(r=>el('div',{className:'row'},el('span',{className:'chip',textContent:r.status}),el('span',{textContent:r.source+' · '+r.sampleId+' · '+r.reason}),...(r.status==='pending'?[el('button',{textContent:'approve (exclude from training)',onclick:()=>api('POST','gov/request/approve',{id:r.id}).then(loadGov)})]:[]))))}
 const list=v=>v.split(',').map(x=>x.trim()).filter(Boolean);
@@ -247,5 +252,5 @@ function chart(h){const c=$('chart'),g=c.getContext('2d');g.clearRect(0,0,c.widt
  g.fillStyle='#8a95a5';g.fillText(mx.toFixed(2),4,12);g.fillText(mn.toFixed(2),4,c.height-2)}
 setInterval(async()=>{const j=await fetch('/api/job').then(r=>r.json());if(!j){$('jobinfo').textContent='no job';return}
  $('jobinfo').textContent=`${j.done?'done':'running'} · step ${j.step}/${j.steps} · ${j.workers} workers · ${j.strategy} · loss ${j.history.at(-1)?.toFixed(3)??'-'} · external workers: bun src/cli.ts worker --url http://HOST:${j.port}`;chart(j.history)},1000);
-load().then(loadEvals).then(loadGov).then(loadAnn);setInterval(loadPerf,1500);loadChunks();setInterval(loadChunks,2500);loadTrust();setInterval(loadTrust,2000);setInterval(loadEvals,5000);
+load().then(loadEvals).then(loadId).then(loadGov).then(loadAnn);setInterval(loadPerf,1500);loadChunks();setInterval(loadChunks,2500);loadTrust();setInterval(loadTrust,2000);setInterval(loadEvals,5000);
 </script>

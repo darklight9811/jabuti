@@ -3,7 +3,7 @@ import type { Node } from "../protocol.ts";
 import type { Joined, Link, Update } from "../protocol.ts";
 
 const bytes = (u: Update) => new Response(u.weights as unknown as BodyInit, { headers: { "x-step": String(u.step), "x-done": String(u.done), "x-wait": String(u.waitMs ?? 0), ...(u.roster ? { "x-roster": JSON.stringify(u.roster) } : {}) } });
-const readUpdate = async (r: Response): Promise<Update> => ({
+const readUpdate = async (r: Response): Promise<Update> => !r.ok ? Promise.reject(new Error(`${r.status} ${await r.text()}`)) : ({
   step: +r.headers.get("x-step")!, done: r.headers.get("x-done") === "true", waitMs: +(r.headers.get("x-wait") ?? 0), weights: new Float32Array(await r.arrayBuffer()), roster: r.headers.has("x-roster") ? JSON.parse(r.headers.get("x-roster")!) : undefined,
 });
 
@@ -19,7 +19,8 @@ export const httpHandler = (c: Node) => async (req: Request): Promise<Response |
   if (req.method === "POST" && url.pathname === "/push") {
     const q = url.searchParams, payload = { codec: q.get("codec") ?? "f32", n: +q.get("n")!, bytes: new Uint8Array(await req.arrayBuffer()) };
     const stats = req.headers.get("x-stats");
-    return bytes(await c.push(q.get("worker")!, +q.get("step")!, +q.get("loss")!, payload, stats ? JSON.parse(stats) : undefined));
+    try { return bytes(await c.push(q.get("worker")!, +q.get("step")!, +q.get("loss")!, payload, stats ? JSON.parse(stats) : undefined)); }
+    catch (e) { return new Response((e as Error).message, { status: 403 }); } // a guard refused this push (see src/identity)
   }
 };
 
