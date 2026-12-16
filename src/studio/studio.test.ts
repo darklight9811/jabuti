@@ -459,6 +459,14 @@ test("studio network simulation: presets, run, matrix and root load", async () =
   s.stop();
 });
 
+test("studio charter endpoints: licence conflict and release blockers", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const c = (p: string, b: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: "POST", body: JSON.stringify(b) }).then((r) => r.json()) as Promise<any>;
+  expect((await c("charter/licences", { inputs: [{ id: "x", license: "CC-BY-NC-4.0" }], license: "Apache-2.0" })).ok).toBe(false);
+  expect((await c("charter/release-check", { record: { ref: "r", type: "stable", version: "1", gatesPassed: [], approvals: [] }, k: 2 })).blockers.length).toBeGreaterThan(3);
+  s.stop();
+});
+
 test("studio tokenizer lab: weighted multi-source training, extending a base keeps ids, efficiency per PT/EN/code", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
