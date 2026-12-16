@@ -92,3 +92,14 @@ test("code tasks load and run end to end through runCodeTask", async () => {
   expect(s.n).toBe(1);
   expect(s.score).toBe(0); // an untrained model does not solve it, and does not crash the run
 });
+
+test("language-matching eval runs on a fixture and scores by expected language", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-lang-"));
+  writeFileSync(join(dir, "lm.jsonl"), [{ prompt: "abc", expect: "pt", meta: { lang: "pt", category: "match" } }, { prompt: "abc", expect: "en", meta: { lang: "en", category: "match" } }].map((x) => JSON.stringify(x)).join("\n") + "\n");
+  const t = (await loadTasks(dir))[0]!;
+  expect(t.kind).toBe("lang");
+  const s = runTask(new GPT({ vocab: 256, ctx: 32, dim: 16, heads: 2, layers: 1 }), get("text/bytes"), t);
+  expect(s.n).toBe(2);
+  expect(s.score).toBeGreaterThanOrEqual(0);
+  expect(Object.keys(s.breakdown!.lang!).sort()).toEqual(["en", "pt"]);
+});

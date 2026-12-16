@@ -266,6 +266,16 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         const out = (seed: number) => tok.decode(generate(c.model, p, { n: 80, temperature: 0.9, topK: 40, seed }));
         return json({ a: out(1), b: out(2) });
       }
+      case "GET /api/ann/language": { // language-ID consistency problems per item
+        const db = await ann.loadDb(annPath);
+        return json(db.instructions.map((i) => ({ id: i.id, prompt: i.prompt.slice(0, 80), problems: ann.checkLanguage(i, db.instructions) })).filter((x) => x.problems.length));
+      }
+      case "POST /api/ann/language-eval": { // approved, consistent items -> evals/pt-langmatch.jsonl
+        const items = ann.languageEvalItems((await ann.loadDb(annPath)).instructions);
+        if (!items.length) throw new Error("no approved, language-consistent instructions yet");
+        await Bun.write(join(evalsDir, "pt/langmatch.jsonl"), items.map((x) => JSON.stringify(x)).join("\n") + "\n");
+        return json({ task: "pt/langmatch", items: items.length });
+      }
       case "POST /api/ann/export": {
         const db = await ann.loadDb(annPath), dir = join(root, "annotations", "export");
         await Bun.write(join(dir, "instructions.txt"), ann.exportInstructions(db));
