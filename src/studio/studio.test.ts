@@ -467,6 +467,15 @@ test("studio charter endpoints: licence conflict and release blockers", async ()
   s.stop();
 });
 
+test("studio cards endpoint: gaps block stable, markdown in both languages", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const r: any = await fetch(`http://localhost:${s.server.port}/api/cards/build`, { method: "POST", body: JSON.stringify({ release: { identity: { name: "j", version: "1", type: "stable", manifestHash: "x" } } }) }).then((x) => x.json());
+  expect(r.blockers).toContain("missing: safety");
+  expect(r.md.pt).toContain("Informações ausentes");
+  expect(r.md.en).toContain("Missing information");
+  s.stop();
+});
+
 test("studio tokenizer lab: weighted multi-source training, extending a base keeps ids, efficiency per PT/EN/code", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
