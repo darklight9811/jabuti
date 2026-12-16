@@ -25,6 +25,11 @@ export type SourceConfig = (
 };
 
 /** A recipe: which sources, relative weight of each, which tokenizer reads it. */
-export interface Mixture { id: string; entries: { source: string; weight: number; /** curriculum: weight moves linearly from `weight` to this over training */ weightEnd?: number; tokenizer: string }[] }
+export interface Mixture {
+  id: string;
+  entries: { source: string; weight: number; /** curriculum: weight moves linearly from `weight` to this over training */ weightEnd?: number; tokenizer: string; /** "pt" | "en" | "code" | "parallel" | ...; omitted = detected from the source's text */ lang?: string }[];
+  /** Target share per language (fractions). When set, the batcher draws a language first, then an entry of that language by weight; weights only matter within a language. */
+  targets?: Record<string, number>;
+}
 
 export interface Workspace { sources: SourceConfig[]; mixtures: Mixture[]; tokenizers?: TokenizerSpec[] }

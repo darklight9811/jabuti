@@ -2,6 +2,7 @@ import { bench } from "../bench/index.ts";
 import type { Batch } from "../training/index.ts";
 import { get, type Tokenizer } from "../tokenizers/index.ts";
 import { rng } from "../tensor/index.ts";
+import { langOf } from "../bilingual/index.ts";
 import { openSource } from "./sources.ts";
 import type { Mixture, SourceConfig } from "./source.ts";
 
@@ -25,23 +26,43 @@ export const makeBatcher = async (sources: SourceConfig[], mix: Mixture, { ctx, 
     if (!cfg) throw new Error(`mixture ${mix.id}: unknown source ${e.source}`);
     const tok = get(e.tokenizer), tokens = await tokenizeSource(cfg, tok);
     if ((e.weight > 0 || (e.weightEnd ?? 0) > 0) && tokens.length < ctx + 1) throw new Error(`source ${e.source} has ${tokens.length} tokens, need > ctx (${ctx})`);
-    return { tokens, weight: e.weight, end: e.weightEnd ?? e.weight, vocab: tok.vocabSize };
+    let lang = e.lang;
+    if (!lang && mix.targets) { // no tag: classify a sample of the source's own text
+      let sample = "";
+      for await (const s of openSource(cfg).samples()) { if (typeof s.raw === "string") sample += s.raw.slice(0, 4000); if (sample.length > 4000) break; }
+      lang = langOf(sample);
+    }
+    return { tokens, weight: e.weight, end: e.weightEnd ?? e.weight, vocab: tok.vocabSize, lang: lang ?? "other" };
   }));
   if (!(entries.reduce((n, e) => n + e.weight, 0) > 0 || entries.reduce((n, e) => n + e.end, 0) > 0)) throw new Error(`mixture ${mix.id} has no weight`);
   const r = rng(seed);
   // ponytail: modalities share one id space; vocab = max over tokenizers. Offset per tokenizer if ids must not collide.
   const vocab = Math.max(...entries.map((e) => e.vocab));
   /** progress 0..1 through training moves every entry's weight toward its weightEnd (curriculum); omitted = start weights */
+  const counts: Record<string, number> = {}; // sequences drawn per language (equal length, so also the token share)
   const next = (progress = 0): Batch => bench.span("data.batch", () => {
     const ws = entries.map((e) => e.weight + (e.end - e.weight) * progress), total = ws.reduce((a, b) => a + b, 0) || 1;
+    const langs = mix.targets ? Object.keys(mix.targets).filter((l) => (mix.targets![l] ?? 0) > 0 && entries.some((e, i) => e.lang === l && ws[i]! > 0)) : [], ltotal = langs.reduce((a, l) => a + mix.targets![l]!, 0);
     const x = new Int32Array(B * ctx), y = new Int32Array(B * ctx);
     for (let b = 0; b < B; b++) {
-      let u = r() * total, e = entries.find((_, i) => ws[i]! > 0 && (u -= ws[i]!) <= 0) ?? entries.find((_, i) => ws[i]! > 0)!;
+      let e: (typeof entries)[number];
+      if (langs.length) { // language first (by target share), then a source of that language by weight
+        let lu = r() * ltotal, lang = langs.find((l) => (lu -= mix.targets![l]!) <= 0) ?? langs[0]!;
+        const inLang = entries.map((x, i) => (x.lang === lang ? ws[i]! : 0)), lt = inLang.reduce((a, c) => a + c, 0);
+        let u = r() * lt;
+        e = entries.find((_, i) => inLang[i]! > 0 && (u -= inLang[i]!) <= 0) ?? entries.find((_, i) => inLang[i]! > 0)!;
+      } else {
+        let u = r() * total;
+        e = entries.find((_, i) => ws[i]! > 0 && (u -= ws[i]!) <= 0) ?? entries.find((_, i) => ws[i]! > 0)!;
+      }
+      counts[e.lang] = (counts[e.lang] ?? 0) + 1;
       const s = Math.floor(r() * (e.tokens.length - ctx));
       x.set(e.tokens.subarray(s, s + ctx), b * ctx);
       y.set(e.tokens.subarray(s + 1, s + ctx + 1), b * ctx);
     }
     return { x, y, B, T: ctx };
   });
-  return { next, vocab, tokens: entries.map((e) => e.tokens.length) };
+  /** realized share of sequences per language so far */
+  const realized = () => { const n = Object.values(counts).reduce((a, b) => a + b, 0) || 1; return Object.fromEntries(Object.entries(counts).map(([l, c]) => [l, c / n])); };
+  return { next, vocab, tokens: entries.map((e) => e.tokens.length), realized };
 };

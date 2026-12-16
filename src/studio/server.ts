@@ -7,6 +7,7 @@ import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig 
 import { demoJob, peer, scaling, simulate } from "../simulator/index.ts";
 import { loadDb, loadTasks, rate, record, runTask, saveDb } from "../evals/index.ts";
 import * as ann from "../annotations/index.ts";
+import { PRESETS } from "../bilingual/index.ts";
 import { quantizeCheckpoint } from "../training/index.ts";
 import { Swarm } from "../gossip/index.ts";
 import { Ledger, verifyLedger, type LedgerEntry } from "../distributed/index.ts";
@@ -156,7 +157,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       case "GET /api/state": {
         const workspace = await loadWorkspace(workspacePath);
         await ensureTokenizers(workspace.tokenizers);
-        return json({ workspace, bases: names(baseDir), runs: names(runsDir), adapters: adapterNames(), tokenizers: list().map(({ id, modality, vocabSize }) => ({ id, modality, vocabSize })) });
+        return json({ presets: PRESETS, workspace, bases: names(baseDir), runs: names(runsDir), adapters: adapterNames(), tokenizers: list().map(({ id, modality, vocabSize }) => ({ id, modality, vocabSize })) });
       }
       case "POST /api/import": {
         if (!body.licenseOk) throw new Error("confirm that the base model's licence allows your use (commercial use, derivatives)");
@@ -286,6 +287,14 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         const src = ckptFile(String(body.model)), dst = join(baseDir, `${body.name}.ckpt`);
         await quantizeCheckpoint(src, dst);
         return json({ from: Bun.file(src).size, to: Bun.file(dst).size });
+      }
+      case "GET /api/ratios": { // target vs realized language shares of a mixture, measured over real batches
+        const w = await loadWorkspace(workspacePath), mix = w.mixtures.find((m) => m.id === q.get("mixture"));
+        if (!mix) throw new Error("unknown mixture");
+        await ensureTokenizers(w.tokenizers);
+        const d = await makeBatcher(w.sources, mix, { ctx: 8, B: 4, seed: 7 });
+        for (let i = 0; i < Math.min(2000, +(q.get("batches") ?? 300)); i++) d.next();
+        return json({ targets: mix.targets ?? null, realized: d.realized() });
       }
       case "GET /api/backends": return json(backends().map((be) => be.id));
       case "GET /api/perf/trace": return new Response(JSON.stringify(chromeTrace(bench.spans)), { headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="jabuti-trace.json"' } });

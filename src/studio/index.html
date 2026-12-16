@@ -108,10 +108,14 @@ function render(){
    opts(tk,T.filter(t=>t.modality===mod).map(t=>t.id),e.tokenizer);
    const w=el('input',{type:'range',min:0,max:10,step:.5,value:e.weight,oninput:()=>{e.weight=+w.value;save().then(render)}});
    const we=el('input',{type:'range',min:0,max:10,step:.5,value:e.weightEnd??e.weight,title:'curriculum: weight at the end of training',oninput:()=>{e.weightEnd=+we.value;save()}});
-   return el('div',{className:'row'},el('span',{textContent:e.source}),w,el('span',{textContent:e.weight}),el('span',{className:'muted',textContent:'→'}),we,tk,el('button',{textContent:'✕',onclick:()=>{m.entries=m.entries.filter(x=>x!==e);save().then(render)}}))});
+   const lg=el('select',{title:'language tag (auto = detect)',onchange:()=>{e.lang=lg.value||undefined;save()}});opts(lg,[{v:'',t:'lang: auto'},...['pt','en','code','parallel','other'].map(x=>({v:x,t:x}))],e.lang||'');
+   return el('div',{className:'row'},el('span',{textContent:e.source}),w,el('span',{textContent:e.weight}),el('span',{className:'muted',textContent:'→'}),we,lg,tk,el('button',{textContent:'✕',onclick:()=>{m.entries=m.entries.filter(x=>x!==e);save().then(render)}}))});
   const add=el('select'),ab=el('button',{textContent:'+ source',onclick:()=>{const s=W.sources.find(x=>x.id===add.value);if(!s)return;m.entries.push({source:s.id,weight:1,tokenizer:T.find(t=>t.modality===s.modality)?.id});save().then(render)}});
   opts(add,W.sources.map(s=>s.id));
-  return el('div',{},el('b',{textContent:m.id}),stack,...rows,el('div',{className:'row'},add,ab))}));
+  const tg=m.targets||{},ratioOut=el('div',{className:'muted'}),inputs=['pt','en','code','parallel'].map(l=>{const i=el('input',{size:4,value:tg[l]??'',placeholder:l,title:'target share of '+l,onchange:()=>{m.targets=m.targets||{};const v=parseFloat(i.value);if(isNaN(v))delete m.targets[l];else m.targets[l]=v;if(!Object.keys(m.targets).length)delete m.targets;save().then(render)}});return el('span',{},l+' ',i,' ')}),
+   preset=el('select',{onchange:()=>{if(!preset.value)return;m.targets={...S.presets[preset.value]};save().then(render)}});opts(preset,[{v:'',t:'preset…'},...Object.keys(S.presets).map(k=>({v:k,t:k}))],'');
+  const measure=el('button',{textContent:'measure realized',onclick:async()=>{const r=await api('GET','ratios?mixture='+m.id);if(!r.realized)return;ratioOut.replaceChildren(el('table',{},el('tr',{},...['language','target','realized'].map(h=>el('th',{textContent:h}))),...[...new Set([...Object.keys(r.targets||{}),...Object.keys(r.realized)])].map(l=>el('tr',{},el('td',{textContent:l}),el('td',{textContent:r.targets?.[l]!=null?(100*r.targets[l]/Object.values(r.targets).reduce((a,b)=>a+b,0)).toFixed(1)+'%':'-'}),el('td',{textContent:((r.realized[l]||0)*100).toFixed(1)+'%'})))))}});
+  return el('div',{},el('b',{textContent:m.id}),stack,...rows,el('div',{className:'row'},add,ab),el('div',{className:'row'},el('span',{className:'muted',textContent:'language targets'}),...inputs,preset,measure),ratioOut)}));
  opts($('tmix'),W.mixtures.map(m=>m.id));
  opts($('gsrc'),W.sources.map(s=>s.id));
  opts($('trsrc'),W.sources.filter(s=>s.modality==='text').map(s=>s.id));
