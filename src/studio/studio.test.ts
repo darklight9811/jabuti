@@ -507,6 +507,15 @@ test("studio abuse analyze: a Sybil fixture is flagged and answered with a gradu
   s.stop();
 });
 
+test("studio onboarding: steps in both languages, recommendation never over-promises", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const get = (p: string) => fetch(`http://localhost:${s.server.port}/api/${p}`).then((r) => r.json()) as Promise<any>;
+  expect((await get("onboarding/steps?lang=pt"))[0].text).toContain("Bem-vindo");
+  const r: any = await fetch(`http://localhost:${s.server.port}/api/onboarding/recommend`, { method: "POST", body: JSON.stringify({ hw: { cpuCores: 2, ramGB: 1, diskGB: 50, backend: "cpu" }, net: { nat: "symmetric", downMbps: 10, upMbps: 5 } }) }).then((x) => x.json());
+  expect(r.mode).toBe("receiver"); expect(r.relayNeeded).toBe(true); expect(r.texts.pt.length).toBeGreaterThan(0);
+  s.stop();
+});
+
 test("studio tokenizer lab: weighted multi-source training, extending a base keeps ids, efficiency per PT/EN/code", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
