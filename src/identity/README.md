@@ -18,3 +18,17 @@ Every node is an Ed25519 key; node id = first 32 hex of sha256(public key). Noth
 | malicious sponsor | sponsor chain and audit show who vouched for whom | accountability rules are a follow-up |
 | unauthenticated join | `join` is synchronous in `Node`, so a stranger can hold a shard slot | their pushes never reach a round; make join async to close this |
 | audit tail truncation | pin the head hash externally | not anchored by default |
+
+## Roles, topology and permissions (issue 41)
+| role (level) | can | cannot |
+|---|---|---|
+| root (100) | everything in the table below | grant its own level (needs the multi-root quorum issue) |
+| contributor (50) | push updates, contribute data, aggregate for children, invite receivers (and contributors only if `contributorsMaySponsor`, and never at or above its own level), pull checkpoints, run inference, view its own branch | publish checkpoints, change jobs/policy, revoke, re-parent, see other branches |
+| receiver (10) | pull checkpoints, run inference, report metrics | push, invite, aggregate |
+
+- `can(actor, action, policy, ctx)` in `roles.ts` is the single deny-by-default check. The guard on pushes (`guardNode`), the studio API gate (`actionFor(method, path)`; every unlisted write needs root) and invites all use it. Revoked and unknown roles get nothing; a frozen node can only pull and infer.
+- **Tree**: every admitted node has a `parent` (its sponsor at first). `reparent` moves a subtree (root only; refuses cycles, receivers as parents, depth and child limits). Revoking a node either re-attaches its children to its parent or freezes them until a root re-parents them (`policy.onRevoke`).
+- **Quotas** per role (children, update bytes, pushes/min) are enforced on push and on invites. **Policy** (`contributorsMaySponsor`, `maxDepth`, `onRevoke`, quotas) is editable in the studio (root) and audited.
+- **Studio**: tree with role/status, move/revoke buttons, policy editor, branch-scoped view for contributors, invite role picker. Same checks as the API: the UI only calls the API.
+- **Receiver mode** is `bun src/cli.ts infer --url <coordinator>`: read-only, follows the latest weights, serves inference; it never signs pushes, and a receiver key that tries gets "may not push updates".
+- Reputation-based promotion/demotion and aggregator behaviour for contributors with children are in the trust and distribution-only-root issues; the hooks are `role` on `NodeRec` and `Registry.policy`.
