@@ -1,7 +1,7 @@
-import type { Modality } from "../tokenizers/tokenizer.ts";
+import type { Modality } from "../tokenizers/index.ts";
 
 /** One piece of training data, before tokenization. */
-export interface Sample { id: string; modality: Modality; raw: unknown; meta?: Record<string, unknown> }
+export interface Sample { id: string; modality: Modality; raw: unknown }
 
 /** Anything that yields samples: a folder, a URL list, a generator. */
 export interface DataSource {
@@ -10,5 +10,12 @@ export interface DataSource {
   samples(): AsyncIterable<Sample>;
 }
 
-/** A recipe the studio edits: which sources, how much of each, which tokenizer. */
-export interface Mixture { entries: { source: string; weight: number; tokenizer: string }[] }
+/** Serializable description of a source (what the studio edits). `raw` is a string for text, bytes otherwise. */
+export type SourceConfig =
+  | { id: string; kind: "folder"; modality: Modality; path: string }
+  | { id: string; kind: "inline"; modality: "text"; text: string };
+
+/** A recipe: which sources, relative weight of each, which tokenizer reads it. */
+export interface Mixture { id: string; entries: { source: string; weight: number; tokenizer: string }[] }
+
+export interface Workspace { sources: SourceConfig[]; mixtures: Mixture[] }
