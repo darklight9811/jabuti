@@ -1,15 +1,17 @@
 import { makeBatcher } from "../datasets/index.ts";
 import { bench } from "../bench/index.ts";
-import { copyBase, GPT, setWeights } from "../model/index.ts";
+import { copyBase, getWeights, GPT, setWeights } from "../model/index.ts";
 import { loadCheckpoint } from "../training/index.ts";
 import { ensureTokenizers } from "../tokenizers/index.ts";
-import { computeGrads } from "../training/index.ts";
+import { AdamW, applyGrads, computeGrads } from "../training/index.ts";
+import { Compressor } from "./codecs.ts";
 import type { Link, WorkerStats } from "./protocol.ts";
 
 /** Join, then loop: compute grads on own data shard -> push -> adopt fresh weights, until the job is done. */
 const workerStats = (): WorkerStats => {
   const s = bench.snapshot(), out: WorkerStats = { tokens: s.counters.tokens ?? 0 };
   for (const k of ["forward", "backward", "data.batch", "net.rtt", "net.wait"]) out[k] = s.phases[k]?.sum ?? 0;
+  out["bytes.out"] = s.counters["net.bytes.out"] ?? 0;
   return out;
 };
 
@@ -21,10 +23,18 @@ export const runWorker = async (link: Link, onStep?: (step: number, loss: number
   await ensureTokenizers(job.tokenizers);
   const data = await makeBatcher(job.sources, job.mixture, { ctx: job.window ?? job.model.ctx, B: job.batch, seed: job.seed * 1000 + shard });
   let u = update, steps = 0;
+  const comp = new Compressor(job.codec ?? "f32"), inner = job.diloco ? new AdamW({ lr: job.lr }) : null;
   while (!u.done) {
-    const { loss, grads } = computeGrads(model, data.next());
+    let loss: number, out: Float32Array;
+    if (inner) { // local steps: drift away from the shared weights, then send how far we moved
+      const start = getWeights(model, true);
+      loss = 0;
+      for (let h = 0; h < job.diloco!.localSteps; h++) { const r = computeGrads(model, data.next()); loss = r.loss; applyGrads(model, inner, r.grads, job.lr); }
+      out = getWeights(model, true);
+      for (let i = 0; i < out.length; i++) out[i] = start[i]! - out[i]!;
+    } else ({ loss, grads: out } = computeGrads(model, data.next()));
     const t = performance.now();
-    u = await link.push(worker, u.step, loss, grads, workerStats());
+    u = await link.push(worker, u.step, loss, comp.compress(out), workerStats());
     const wait = u.waitMs ?? 0; // barrier wait on the coordinator = idle; the rest of the round trip = transfer
     bench.add("net.wait", wait);
     bench.add("net.rtt", Math.max(0, performance.now() - t - wait));

@@ -1,6 +1,7 @@
 import { bench } from "../bench/index.ts";
 import { copyBase, GPT, getWeights, setWeights } from "../model/index.ts";
-import { AdamW, applyGrads, lrAt } from "../training/index.ts";
+import { AdamW, applyGrads, applyOuter, lrAt, NesterovSGD } from "../training/index.ts";
+import { decodePayload, type Payload } from "./codecs.ts";
 import type { Joined, JobConfig, Update, WorkerStats } from "./protocol.ts";
 import type { Hub, Strategy } from "./strategy.ts";
 
@@ -15,6 +16,7 @@ export class Coordinator implements Hub {
   readonly workerStats = new Map<string, WorkerStats>();
   startedAt = Date.now();
   private opt: AdamW;
+  private outer: NesterovSGD | null;
   private losses: number[] = [];
   private snap: { step: number; w: Float32Array } | null = null;
   private count = 0;
@@ -24,6 +26,7 @@ export class Coordinator implements Hub {
     if (base) copyBase(this.model, base); // LoRA: frozen base lives on every node, only adapters travel
     if (init) setWeights(this.model, init, true);
     this.opt = new AdamW({ lr: job.lr });
+    this.outer = job.diloco ? new NesterovSGD(job.diloco.outerLr, job.diloco.outerMomentum) : null;
   }
 
   get done() { return this.step >= this.job.steps; }
@@ -39,15 +42,17 @@ export class Coordinator implements Hub {
     return { worker, shard, job: this.job, update: this.update() };
   }
 
-  async push(worker: string, step: number, loss: number, grads: Float32Array, stats?: WorkerStats): Promise<Update> {
+  async push(worker: string, step: number, loss: number, payload: Payload, stats?: WorkerStats): Promise<Update> {
     this.workers.set(worker, Date.now());
     if (stats) this.workerStats.set(worker, stats);
     let waitMs = 0;
     if (!this.done) {
+      const grads = decodePayload(payload);
       this.losses.push(loss);
+      bench.observe("compression", (payload.n * 4) / Math.max(1, payload.bytes.length));
       bench.observe("staleness", this.step - step);
       bench.count("net.pushes");
-      bench.count("net.bytes.in", grads.byteLength);
+      bench.count("net.bytes.in", payload.bytes.length);
       const t = performance.now();
       await this.strategy.push(this, worker, step, grads);
       waitMs = performance.now() - t;
@@ -59,7 +64,8 @@ export class Coordinator implements Hub {
   }
 
   apply(grads: Float32Array) {
-    applyGrads(this.model, this.opt, grads, lrAt(this.step, this.job.steps, this.job.lr));
+    if (this.outer) applyOuter(this.model, this.outer, grads);
+    else applyGrads(this.model, this.opt, grads, lrAt(this.step, this.job.steps, this.job.lr));
     const loss = this.losses.reduce((a, b) => a + b, 0) / Math.max(1, this.losses.length);
     this.losses = [];
     this.history.push({ step: this.step, loss, at: Date.now() });
