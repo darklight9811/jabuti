@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFile
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
+import { checkLicences, releaseBlockers } from "../charter/index.ts";
 import { NAT_PRESETS, simulateNet } from "../simulator/index.ts";
 import { connect as natConnect, NATS } from "../network/index.ts";
 import { estimate, loadTest, Pipeline } from "../root/index.ts";
@@ -226,6 +227,8 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       case "POST /api/auth/propose": return json({ proposal: quorum!.propose(me!.id, body.action, body.params ?? {}) });
       case "POST /api/auth/vote": // detached signature when given (cli vote); otherwise the authenticated session vouches for the vote (attested)
         return json({ proposal: await quorum!.vote(body.id, me!.id, body.approve !== false, body.sig ?? "session", !body.sig) });
+      case "POST /api/charter/licences": return json(checkLicences(body.inputs ?? [], { license: String(body.license ?? "Apache-2.0"), commercialUse: body.commercialUse !== false }));
+      case "POST /api/charter/release-check": return json({ blockers: releaseBlockers(body.record, +body.k || 1) });
       case "GET /api/network/presets": return json(NAT_PRESETS);
       case "POST /api/network/simulate": return json(simulateNet({ peers: Math.min(5000, +body.peers || 1000), preset: body.preset?.nat ? body.preset : String(body.preset ?? "home broadband"), seed: +body.seed || 1, attempts: +body.attempts || undefined, badRelays: +body.badRelays || 0, rootCapacity: +body.rootCapacity || undefined, windowSec: +body.windowSec || undefined }));
       case "GET /api/network/matrix": return json({ nats: NATS, matrix: NATS.map((a) => NATS.map((b) => natConnect({ nat: a }, { nat: b }))) });
