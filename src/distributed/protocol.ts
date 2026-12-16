@@ -18,6 +18,8 @@ export interface JobConfig {
   aggregator?: string;
   /** Give each shard to this many workers and cross-check them (2 = every update is computed twice, pairs that disagree are thrown out). Costs that much compute. */
   replicas?: number;
+  /** Compute backend workers switch to (see tensor/backends.ts). Default: whatever the worker process has. */
+  backend?: string;
   /** Clipping, DP noise, privacy budget and secure aggregation (see src/privacy). */
   privacy?: Privacy;
   /** Wire codec for what workers send: "f32" (default), "int8", "topk:0.05", "topk8:0.05". Lossy codecs use error feedback. */
