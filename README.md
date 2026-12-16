@@ -25,13 +25,16 @@ Rule: slices talk through each other's `index.ts` only.
 8. distributed: WebSocket transport + async strategy
 9. studio: web UI (data, tokenizers, training, generation)
 
-Toward a peer-contributed network (after the MVP):
+Toward a decentralized, peer-contributed network (after the MVP). Order matters: cut communication first, decentralize data before control, test with a simulator.
 
-10. local steps + compressed weight deltas (DiLoCo-style), so peers can sync rarely over slow links
-11. content-addressed chunk store: checkpoints and datasets referenced by hash, fetched torrent-style from any peer
-12. robust aggregation (clipping, median/trimmed mean), duplicate-shard verification, signed hash-chained contribution ledger
-13. peer-to-peer transport (WebRTC/libp2p) and gossip averaging, so no central coordinator is required
+10. network simulator: 20+ in-process fake peers with injected latency, drops and bad actors (used by every later PR's tests)
+11. local steps + compressed weight deltas (DiLoCo-style, int8/top-k with error feedback)
+12. content-addressed chunk store: checkpoints and datasets referenced by hash, fetched torrent-style from any peer
+13. aggregator hierarchy (senders -> aggregators -> root, sample-weighted merging) + robust aggregation (clipping, median/trimmed mean), duplicate-shard verification, signed hash-chained contribution ledger
+14. gossip averaging + peer-to-peer transport (WebRTC/libp2p), rotating signed-checkpoint publisher instead of a central coordinator
+15. WebGPU backend so browser tabs can contribute with no install
+16. cost reduction: mixed precision/quantized weights, LoRA-style adapter training and sharing, activation checkpointing, curriculum + data deduplication, distillation from a larger model, inference-only/consumer role
 
-**Web-first rule:** every capability must be operable from the studio, not only the CLI. Each PR from 9 onward ships its UI with it, e.g. 10: sync interval/compression controls and per-peer bandwidth; 11: dataset/checkpoint browser with seeders and download progress; 12: peer reputation, rejected updates, ledger viewer; 13: peer map, join/leave, network-wide loss and contribution stats. The CLI stays a thin wrapper over the same HTTP API the studio uses.
+**Web-first rule:** every capability must be operable from the studio, not only the CLI. Each PR from 9 onward ships its UI with it, e.g. 10: run simulated networks from the browser; 11: sync interval/compression controls and per-peer bandwidth; 12: dataset/checkpoint browser with seeders and download progress; 13: aggregator tree, peer reputation, rejected updates, ledger viewer; 14: peer map, join/leave, per-group vs global loss; 15: backend picker; 16: precision/adapter/cost controls. The CLI stays a thin wrapper over the same HTTP API the studio uses.
 
 `bun install && bun test`
