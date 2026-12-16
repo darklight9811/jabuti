@@ -82,3 +82,28 @@ test("studio: finished runs are evaluated automatically and land on the leaderbo
   expect(e.results.find((r: any) => r.task === "ask").score).toBe(5);
   s.stop();
 }, 30_000);
+
+test("studio governance: allow-list blocks jobs, manifest signs, approved deletion removes data", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const url = `http://localhost:${s.server.port}`, call = (m: string, p: string, b?: unknown) => fetch(`${url}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  const text = "Fale com joão pelo CPF 529.982.247-25. " + "abcabc ".repeat(30);
+  await call("PUT", "workspace", { sources: [{ id: "t", kind: "inline", modality: "text", text, license: "CC0", origin: "gov.br" }], mixtures: [{ id: "m", entries: [{ source: "t", weight: 1, tokenizer: "text/bytes" }] }] });
+  const run = { mixture: "m", steps: 2, strategy: "sync", workers: 0, batch: 2, ctx: 8, dim: 16, heads: 2, layers: 1, lr: 0.001 };
+  await call("PUT", "gov/policy", { allowedLicenses: ["CC-BY-4.0"], allowedOrigins: [], pii: "redact" });
+  expect((await call("POST", "train", run)).error).toContain("blocked by data policy");
+  await call("PUT", "gov/policy", { allowedLicenses: ["CC0"], allowedOrigins: ["gov.br"], pii: "redact" });
+  expect((await call("POST", "gov/manifest", { source: "t" })).entries).toBe(1);
+  const m = await call("GET", "gov/manifest?source=t");
+  expect(m).toMatchObject({ valid: true, license: "CC0", total: 1 });
+  expect(m.drift).toEqual({ added: [], removed: [], modified: [] });
+  expect(m.entries[0].pii).toBe(1);
+  expect((await call("POST", "gov/scan", { text })).redacted).toContain("[CPF]");
+  expect((await call("POST", "train", run)).ok).toBe(true);
+  await call("POST", "stop", {});
+  await call("POST", "gov/request", { source: "t", hash: m.entries[0].sha256, sampleId: "t", reason: "LGPD art. 18" });
+  const g = await call("GET", "gov");
+  expect(g.requests[0].status).toBe("pending");
+  await call("POST", "gov/request/approve", { id: g.requests[0].id });
+  expect((await call("POST", "train", run)).error).toContain("tokens"); // the only sample is gone
+  s.stop();
+}, 30_000);

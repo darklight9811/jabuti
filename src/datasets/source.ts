@@ -11,9 +11,14 @@ export interface DataSource {
 }
 
 /** Serializable description of a source (what the studio edits). `raw` is a string for text, bytes otherwise. */
-export type SourceConfig =
-  | { id: string; kind: "folder"; modality: Modality; path: string }
-  | { id: string; kind: "inline"; modality: "text"; text: string };
+export type SourceConfig = (
+  | { kind: "folder"; modality: Modality; path: string }
+  | { kind: "inline"; modality: "text"; text: string }
+) & {
+  id: string; license?: string; origin?: string;
+  /** Applied while reading (so remote workers apply it too): PII handling for text, and hashes of samples that must not be used. */
+  pii?: "off" | "redact" | "drop"; exclude?: string[];
+};
 
 /** A recipe: which sources, relative weight of each, which tokenizer reads it. */
 export interface Mixture { id: string; entries: { source: string; weight: number; tokenizer: string }[] }

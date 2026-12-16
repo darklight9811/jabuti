@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
 import { asynchronous, Coordinator, httpHandler, sync, wsRoutes } from "../distributed/index.ts";
 import { loadDb, loadTasks, rate, record, runTask, saveDb } from "../evals/index.ts";
+import { buildManifest, checkSource, defaultPolicy, drift, entryOf, loadIdentity, redact, scanText, verifyManifest, type DeletionRequest, type Manifest, type Policy } from "../governance/index.ts";
 import { generate } from "../inference/index.ts";
 import { getWeights, loadGPT2 } from "../model/index.ts";
 import { compare, ensureTokenizers, get, list, register, saveBPE, trainBPE, unregister } from "../tokenizers/index.ts";
@@ -16,6 +17,9 @@ const json = (x: unknown, status = 200) => Response.json(x, { status });
 export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json", ckptPath = "data/model.ckpt" } = {}) => {
   let job: { c: Coordinator; http: ReturnType<typeof httpHandler>; ws: ReturnType<typeof wsRoutes>; procs: Bun.Subprocess[]; tokenizer: string; strategy: string } | null = null;
   const root = dirname(ckptPath), baseDir = join(root, "base"), runsDir = join(root, "runs"), evalsDir = join(root, "evals"), dbPath = join(evalsDir, "results.json");
+  const govDir = join(root, "governance"), jsonOr = async <T,>(p: string, d: T): Promise<T> => ((await Bun.file(p).exists()) ? await Bun.file(p).json() : d);
+  const policyOf = () => jsonOr<Policy>(join(govDir, "policy.json"), defaultPolicy), requestsOf = () => jsonOr<DeletionRequest[]>(join(govDir, "requests.json"), []);
+  const manifestOf = (src: string) => jsonOr<Manifest | null>(join(govDir, "manifests", `${src}.json`), null);
   const names = (d: string) => { try { return readdirSync(d).filter((f) => f.endsWith(".ckpt")).map((f) => f.slice(0, -5)); } catch { return []; } };
   const ckptFile = (n: string) => (n === "latest" ? ckptPath : n.startsWith("base:") ? join(baseDir, `${n.slice(5)}.ckpt`) : join(runsDir, `${n.slice(4)}.ckpt`));
   const evalCkpt = async (name: string, limit = 200) => {
@@ -35,6 +39,10 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
     const w = await loadWorkspace(workspacePath), mix = w.mixtures.find((m) => m.id === b.mixture);
     if (!mix) throw new Error(`unknown mixture ${b.mixture}`);
     await ensureTokenizers(w.tokenizers);
+    const policy = await policyOf(), reqs = (await requestsOf()).filter((r) => r.status === "approved");
+    const bad = mix.entries.filter((e) => e.weight > 0).flatMap((e) => { const src = w.sources.find((x) => x.id === e.source)!; return checkSource(policy, src).map((m) => `${src.id}: ${m}`); });
+    if (bad.length) throw new Error(`blocked by data policy: ${bad.join("; ")}`);
+    w.sources = w.sources.map((x) => ({ ...x, pii: x.pii ?? policy.pii, exclude: reqs.filter((r) => r.source === x.id).map((r) => r.hash) }));
     const ctx = +b.ctx, probe = await makeBatcher(w.sources, mix, { ctx, B: 1, seed: 1 });
     const base = b.init ? await loadCheckpoint(join(baseDir, `${b.init}.ckpt`)) : null;
     const model = base ? base.model.cfg : { vocab: probe.vocab, ctx, dim: +b.dim, heads: +b.heads, layers: +b.layers };
@@ -106,6 +114,39 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         const db = await loadDb(dbPath);
         rate(db, body.ckpt, body.task, body.prompt, +body.rating);
         await saveDb(dbPath, db);
+        return json({ ok: true });
+      }
+      case "GET /api/gov": {
+        const mdir = join(govDir, "manifests"), ms = (() => { try { return readdirSync(mdir).map((x) => x.slice(0, -5)); } catch { return []; } })();
+        return json({ policy: await policyOf(), publicKey: (await loadIdentity(join(govDir, "key.json"))).publicKey, requests: await requestsOf(), manifests: ms });
+      }
+      case "PUT /api/gov/policy": await Bun.write(join(govDir, "policy.json"), JSON.stringify(body)); return json({ ok: true });
+      case "POST /api/gov/manifest": {
+        const cfg = (await loadWorkspace(workspacePath)).sources.find((x) => x.id === body.source);
+        if (!cfg) throw new Error("unknown source");
+        const { pii: _p, exclude: _e, ...raw } = cfg, m = await buildManifest(await loadIdentity(join(govDir, "key.json")), cfg.id, cfg.license ?? "", cfg.origin ?? "", openSource(raw as typeof cfg).samples());
+        await Bun.write(join(govDir, "manifests", `${cfg.id}.json`), JSON.stringify(m));
+        return json({ entries: m.entries.length, root: m.root });
+      }
+      case "GET /api/gov/manifest": {
+        const src = q.get("source")!, m = await manifestOf(src), cfg = (await loadWorkspace(workspacePath)).sources.find((x) => x.id === src);
+        if (!m || !cfg) return json({ error: "no manifest: build one first" }, 404);
+        const { pii: _p, exclude: _e, ...raw } = cfg, now: ReturnType<typeof entryOf>[] = [], pii: Record<string, number> = {};
+        for await (const smp of openSource(raw as typeof cfg).samples()) { now.push(entryOf(smp.id, smp.raw as string)); if (typeof smp.raw === "string") pii[smp.id] = scanText(smp.raw).length; }
+        return json({ valid: await verifyManifest(m), signer: m.signer, at: m.at, license: m.license, origin: m.origin, root: m.root, drift: drift(m, now), entries: m.entries.slice(0, 200).map((e) => ({ ...e, pii: pii[e.id] ?? 0 })), total: m.entries.length });
+      }
+      case "POST /api/gov/scan": { const f = scanText(body.text); return json({ findings: f, redacted: redact(body.text, f) }); }
+      case "POST /api/gov/request": {
+        const rs = await requestsOf();
+        rs.push({ id: crypto.randomUUID().slice(0, 8), source: body.source, hash: body.hash, sampleId: body.sampleId, reason: body.reason ?? "", status: "pending", at: Date.now() });
+        await Bun.write(join(govDir, "requests.json"), JSON.stringify(rs));
+        return json({ ok: true });
+      }
+      case "POST /api/gov/request/approve": {
+        const rs = await requestsOf(), r = rs.find((x) => x.id === body.id);
+        if (!r) throw new Error("no such request");
+        r.status = "approved";
+        await Bun.write(join(govDir, "requests.json"), JSON.stringify(rs));
         return json({ ok: true });
       }
       case "POST /api/train": await startJob(body); return json({ ok: true });
