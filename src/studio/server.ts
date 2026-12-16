@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFile
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
+import { allowedNow, defaultLimits, recommend, STEPS, T } from "../onboarding/index.ts";
 import { analyze as abuseAnalyze, defaultRules, respond as abuseRespond, risk as abuseRisk } from "../identity/abuse/index.ts";
 import { capacity, commitmentText, defaultSponsorPolicy, sharedRisk, type Health } from "../identity/sponsorship/index.ts";
 import { defaultRep, DIMS, entitled, explain, profile as repProfile, qualifies, tier, type Evidence } from "../reputation/index.ts";
@@ -232,6 +233,9 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       case "POST /api/auth/propose": return json({ proposal: quorum!.propose(me!.id, body.action, body.params ?? {}) });
       case "POST /api/auth/vote": // detached signature when given (cli vote); otherwise the authenticated session vouches for the vote (attested)
         return json({ proposal: await quorum!.vote(body.id, me!.id, body.approve !== false, body.sig ?? "session", !body.sig) });
+      case "GET /api/onboarding/steps": { const l = q.get("lang") === "pt" ? "pt" : "en"; return json(STEPS.map((s) => ({ step: s, text: T[s]![l] }))); }
+      case "POST /api/onboarding/recommend": return json({ ...recommend(body.hw, body.net), texts: Object.fromEntries(["en", "pt"].map((l) => [l, recommend(body.hw, body.net).notes.map((k) => T[k]![l as "en"])])) });
+      case "POST /api/onboarding/schedule": return json(allowedNow({ ...defaultLimits, ...(body.limits ?? {}) }, body.ctx));
       case "POST /api/abuse/analyze": { const now = +body.now || Date.now(), flags = abuseAnalyze(body.events ?? [], { ...defaultRules, ...(body.rules ?? {}) }, now, { sharedNets: new Set(body.sharedNets ?? []) }); return json({ flags, risk: Object.fromEntries(abuseRisk(flags)), actions: await abuseRespond(flags, now) }); }
       case "GET /api/sponsor/home": { // sponsor-facing summary: capacity with its inputs, invitee health, commitment text in both languages
         const node = q.get("node") ?? me?.id ?? "", n = reg?.node(node); if (!n) return json({ error: "unknown node" }, 404);
