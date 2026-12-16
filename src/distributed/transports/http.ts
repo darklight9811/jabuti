@@ -16,9 +16,9 @@ export const httpHandler = (c: Coordinator) => async (req: Request): Promise<Res
   }
   if (req.method === "GET" && url.pathname === "/weights") return bytes(c.update());
   if (req.method === "POST" && url.pathname === "/push") {
-    const q = url.searchParams, grads = new Float32Array(await req.arrayBuffer());
+    const q = url.searchParams, payload = { codec: q.get("codec") ?? "f32", n: +q.get("n")!, bytes: new Uint8Array(await req.arrayBuffer()) };
     const stats = req.headers.get("x-stats");
-    return bytes(await c.push(q.get("worker")!, +q.get("step")!, +q.get("loss")!, grads, stats ? JSON.parse(stats) : undefined));
+    return bytes(await c.push(q.get("worker")!, +q.get("step")!, +q.get("loss")!, payload, stats ? JSON.parse(stats) : undefined));
   }
 };
 
@@ -32,10 +32,10 @@ export const httpLink = (base: string): Link => ({
     const j = (await (await fetch(`${base}/join`, { method: "POST" })).json()) as Omit<Joined, "update">;
     return { ...j, update: await readUpdate(await fetch(`${base}/weights`)) };
   },
-  async push(worker, step, loss, grads, stats) {
-    const q = new URLSearchParams({ worker, step: String(step), loss: String(loss) });
-    const u = await readUpdate(await fetch(`${base}/push?${q}`, { method: "POST", body: grads as unknown as BodyInit, headers: stats ? { "x-stats": JSON.stringify(stats) } : {} }));
-    bench.count("net.bytes.out", grads.byteLength); bench.count("net.bytes.in", u.weights.byteLength);
+  async push(worker, step, loss, p, stats) {
+    const q = new URLSearchParams({ worker, step: String(step), loss: String(loss), codec: p.codec, n: String(p.n) });
+    const u = await readUpdate(await fetch(`${base}/push?${q}`, { method: "POST", body: p.bytes as unknown as BodyInit, headers: stats ? { "x-stats": JSON.stringify(stats) } : {} }));
+    bench.count("net.bytes.out", p.bytes.length); bench.count("net.bytes.in", u.weights.byteLength);
     return u;
   },
 });

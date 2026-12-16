@@ -24,6 +24,8 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
   const policyOf = () => jsonOr<Policy>(join(govDir, "policy.json"), defaultPolicy), requestsOf = () => jsonOr<DeletionRequest[]>(join(govDir, "requests.json"), []);
   const manifestOf = (src: string) => jsonOr<Manifest | null>(join(govDir, "manifests", `${src}.json`), null);
   const annPath = join(root, "annotations", "db.json"), withAnn = async (fn: (db: ann.Db) => unknown) => { const db = await ann.loadDb(annPath), r = await fn(db); await ann.saveDb(annPath, db); return r; };
+  /** Communication knobs shared by training jobs and simulations. localSteps > 1 turns on DiLoCo-style rounds. */
+  const syncOpts = (b: any) => ({ ...(b.codec && b.codec !== "f32" ? { codec: String(b.codec) } : {}), ...(+b.localSteps > 1 ? { diloco: { localSteps: +b.localSteps, outerLr: +b.outerLr || 0.7, outerMomentum: b.outerMomentum === undefined ? 0.9 : +b.outerMomentum } } : {}) });
   const perfPath = join(root, "perf", "runs.json");
   /** Where time went, from what workers reported (their own phase totals) plus this process's coordinator-side spans. */
   const perfLive = () => {
@@ -34,7 +36,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
     const snap = bench.snapshot(), tokens = workers.reduce((n, w) => n + Number(w.tokens ?? 0), 0), pushes = snap.counters["net.pushes"] ?? 0;
     return {
       step: c.step, elapsed, tokensPerSec: tokens / Math.max(1e-9, elapsed), stepMs: c.step ? (elapsed * 1000) / c.step : 0,
-      workers, report: bottleneck(phases), coordinator: snap.phases, staleness: snap.stats.staleness ?? null,
+      workers, report: bottleneck(phases), coordinator: snap.phases, staleness: snap.stats.staleness ?? null, compression: snap.stats.compression ?? null,
       bytes: { in: snap.counters["net.bytes.in"] ?? 0, out: snap.counters["net.bytes.out"] ?? 0 }, dropRate: pushes ? (snap.counters["net.dropped"] ?? 0) / pushes : 0, memory: snap.memory,
     };
   };
@@ -86,7 +88,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
     if (rank && !base) throw new Error("LoRA needs a base model to adapt");
     const model = base ? { ...base.model.cfg, ...(rank ? { lora: { rank, alpha: +b.alpha || rank * 2, targets: ["q", "v", "w1", "w2"] as ("q" | "v" | "w1" | "w2")[] } } : {}) } : { vocab: probe.vocab, ctx, dim: +b.dim, heads: +b.heads, layers: +b.layers };
     if (base && ctx > model.ctx) throw new Error(`window ${ctx} > base model ctx ${model.ctx}`);
-    const spec = { model, window: ctx, seed: 1, lr: +b.lr, steps: +b.steps, batch: +b.batch, sources: w.sources, mixture: mix, tokenizers: w.tokenizers, ...(rank ? { base: ckptFile(`base:${b.init}`) } : {}) };
+    const spec = { model, window: ctx, seed: 1, lr: +b.lr, steps: +b.steps, batch: +b.batch, sources: w.sources, mixture: mix, tokenizers: w.tokenizers, ...(rank ? { base: ckptFile(`base:${b.init}`) } : {}), ...syncOpts(b) };
     const c = new Coordinator(spec, b.strategy === "async" ? asynchronous() : sync(), base && !rank ? getWeights(base.model) : undefined, rank ? base!.model : undefined);
     const tokenizer = mix.entries[0]!.tokenizer;
     c.onStep = async () => {
@@ -238,7 +240,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       case "POST /api/perf/micro": return json({ matmul: matmulBench(), ops: opBench() });
       case "GET /api/perf/trace": return new Response(JSON.stringify(chromeTrace(bench.spans)), { headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="jabuti-trace.json"' } });
       case "POST /api/sim": {
-        const n = Math.min(64, Math.max(1, +body.peers || 8)), bad = Math.round(n * (+body.bad || 0)), job = demoJob({ steps: Math.min(200, +body.steps || 12) });
+        const n = Math.min(64, Math.max(1, +body.peers || 8)), bad = Math.round(n * (+body.bad || 0)), job = demoJob({ steps: Math.min(200, +body.steps || 12), ...syncOpts(body) });
         const profile = { latencyMs: +body.latency || 0, jitterMs: +body.jitter || 0, dropRate: +body.drop || 0 };
         const peers = Array.from({ length: n }, (_, i) => peer({ ...profile, behavior: i < bad ? body.behavior : "honest" })), t = +body.timeout || 300;
         const report = await simulate({ job, strategy: body.strategy, peers, timeoutMs: t });
@@ -249,7 +251,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       }
       case "POST /api/sim/scaling": {
         const counts = (body.counts as number[]).map((x) => Math.min(64, +x)).filter(Boolean);
-        return json(await scaling({ job: demoJob({ steps: Math.min(100, +body.steps || 8) }), strategy: body.strategy, counts, profile: { latencyMs: +body.latency || 0 } }));
+        return json(await scaling({ job: demoJob({ steps: Math.min(100, +body.steps || 8), ...syncOpts(body) }), strategy: body.strategy, counts, profile: { latencyMs: +body.latency || 0 } }));
       }
       case "POST /api/train": await startJob(body); return json({ ok: true });
       case "POST /api/stop": killWorkers(); job = null; return json({ ok: true });

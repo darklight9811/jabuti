@@ -33,6 +33,20 @@ export class AdamW {
   }
 }
 
+/** Outer optimizer for local-step training: SGD with Nesterov momentum on averaged weight deltas (DiLoCo). lr 1, momentum 0 = plain averaging of workers' weights. */
+export class NesterovSGD {
+  private v: Float32Array[] = [];
+  constructor(public lr: number, public momentum: number) {}
+  step(params: Tensor[]) {
+    params.forEach((p, i) => {
+      const g = p.grad;
+      if (!g) return;
+      const v = (this.v[i] ??= new Float32Array(p.size));
+      for (let j = 0; j < g.length; j++) { v[j] = this.momentum * v[j]! + g[j]!; p.data[j]! -= this.lr * (g[j]! + this.momentum * v[j]!); }
+    });
+  }
+}
+
 /** Linear warmup then cosine decay to 10%. */
 export const lrAt = (step: number, total: number, lr: number, warmup = Math.min(100, total / 10)) =>
   step < warmup ? (lr * (step + 1)) / warmup : lr * (0.1 + 0.45 * (1 + Math.cos((Math.PI * (step - warmup)) / Math.max(1, total - warmup))));

@@ -1,6 +1,7 @@
 import type { Mixture, SourceConfig } from "../datasets/index.ts";
 import type { GPTConfig } from "../model/index.ts";
 import type { TokenizerSpec } from "../tokenizers/index.ts";
+import type { Payload } from "./codecs.ts";
 
 /** Everything a worker needs to join. Source paths are resolved on the worker's own machine. */
 export interface JobConfig {
@@ -10,6 +11,10 @@ export interface JobConfig {
   window?: number;
   /** Checkpoint path of the frozen base (LoRA jobs). Resolved on each worker's own disk. */
   base?: string;
+  /** Wire codec for what workers send: "f32" (default), "int8", "topk:0.05", "topk8:0.05". Lossy codecs use error feedback. */
+  codec?: string;
+  /** DiLoCo-style: each worker runs `localSteps` AdamW steps on its own, then sends the weight delta; the coordinator applies it with Nesterov SGD. `steps` then counts rounds. */
+  diloco?: { localSteps: number; outerLr: number; outerMomentum: number };
 }
 
 /** Latest weights, and whether training is over. */
@@ -23,7 +28,7 @@ export interface Joined { worker: string; shard: number; job: JobConfig; update:
 /** Worker-side view of a coordinator. HTTP and WebSocket both implement it; strategies and workers never know which. */
 export interface Link {
   join(): Promise<Joined>;
-  /** Send grads computed at `step`; resolves with the weights to continue from (sync: after the round completes). */
-  push(worker: string, step: number, loss: number, grads: Float32Array, stats?: WorkerStats): Promise<Update>;
+  /** Send a gradient (or weight delta) computed at `step`; resolves with the weights to continue from (sync: after the round completes). */
+  push(worker: string, step: number, loss: number, payload: Payload, stats?: WorkerStats): Promise<Update>;
   close?(): void;
 }

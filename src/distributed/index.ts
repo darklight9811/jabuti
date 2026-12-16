@@ -1,4 +1,5 @@
 export * from "./protocol.ts";
+export { Compressor, encodePayload, decodePayload, type Payload } from "./codecs.ts";
 export type { Hub, Strategy } from "./strategy.ts";
 export { Coordinator } from "./coordinator.ts";
 export { sync } from "./strategies/sync.ts";
