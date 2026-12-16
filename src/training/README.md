@@ -1,2 +1,2 @@
 # training
-Loop, optimizer (AdamW), LR schedule, checkpoints. Runs locally or as a worker under `distributed`. PR 4.
+AdamW (global-norm clip, cosine LR), `computeGrads` (worker side) and `applyGrads` (optimizer side) split so `distributed` can reuse them, checkpoints, local `train()`.
