@@ -56,6 +56,8 @@ local steps <input id=lsteps value=1 size=2 title=">1: workers train locally and
 
 <section><h2>Trust &amp; ledger</h2><div class=muted>Live run: who was used or thrown out each round (NaN, replica mismatch, outliers), reputation, and the signed hash-chained ledger of every update. Anyone with the public key can verify a downloaded ledger.</div><div id=trust></div><div class=row><a href=/api/ledger download>download ledger</a><button onclick=verifyUp()>verify a ledger file…</button><input type=file id=lfile style=display:none><span id=vout class=muted></span></div></section>
 
+<section><h2>Quality checks</h2><div class=muted>Forward logits, loss and gradients against an independent float64 implementation and finite differences, a pinned 50-step loss curve, and numerical stability on extreme inputs.</div><div class=row><button onclick=qual()>run checks</button></div><div id=qchecks></div></section>
+
 <section><h2>Cost levers</h2><div class=muted>Training: <b>checkpointing</b>, <b>teacher</b> (distillation), <b>bf16/int8 codecs</b>, <b>dedup</b> per source, <b>curriculum</b> in mixtures (end weight) are on the forms above. Serving and sharing: quantize a model to int8 (~4x smaller; loads as a normal base). Inference-only node: <code>bun src/cli.ts infer --url http://coordinator:port</code> follows the weights without joining training.</div>
 <div class=row>quantize <select id=qm></select> as <input id=qn value=model-q8 size=14><button onclick=quant()>quantize to int8</button><span id=qout class=muted></span></div></section>
 
@@ -190,6 +192,7 @@ async function loadTrust(){const T=await api('GET','trust');if(!T.live){$('trust
   el('table',{},el('tr',{},...['worker','used','rejected','reputation','last reason'].map(h=>el('th',{textContent:h}))),...rows.map(([w,t])=>el('tr',{},el('td',{textContent:w}),el('td',{textContent:t.accepted}),el('td',{textContent:t.rejected,style:t.rejected?'color:#d98aa0':''}),el('td',{textContent:(t.score*100).toFixed(0)+'%'}),el('td',{textContent:t.last||''})))),
   ...(L?[el('div',{className:'muted',textContent:'latest entries: '+L.tail.slice(0,5).map(e=>'#'+e.seq+' step '+e.step+' '+e.hash.slice(0,8)+(e.rejected.length?' ('+e.rejected.length+' rejected)':'')).join(' · ')})]:[]))}
 function verifyUp(){const f=$('lfile');f.onchange=async()=>{const j=JSON.parse(await f.files[0].text()),r=await api('POST','ledger/verify',j);$('vout').textContent=r.ok?'✓ '+j.entries.length+' entries verified':'✗ broken at entry '+r.badAt+': '+r.reason};f.click()}
+async function qual(){$('qchecks').textContent='running…';const C=await api('GET','quality');$('qchecks').replaceChildren(el('table',{},...C.map(c=>el('tr',{},el('td',{textContent:c.ok?'✓':'✗',style:c.ok?'color:#7ccf8a':'color:#d98aa0'}),el('td',{textContent:c.name}),el('td',{textContent:c.value.toExponential(2)+' ≤ '+c.tol})))))}
 async function quant(){const r=await api('POST','quantize',{model:$('qm').value,name:$('qn').value});$('qout').textContent=r.to?(r.from/1e6).toFixed(2)+' MB → '+(r.to/1e6).toFixed(2)+' MB ('+(r.from/r.to).toFixed(1)+'×); now listed as a base model':'';load()}
 async function loadChunks(){const C=await api('GET','chunks');if(!C.refs)return;$('selfurl').textContent=C.self;if(document.activeElement!==$('peers'))$('peers').value=C.peers.join('\n');
  const kb=n=>n>1e6?(n/1e6).toFixed(1)+' MB':(n/1e3).toFixed(0)+' KB';

@@ -305,3 +305,10 @@ test("studio tokenizer lab: weighted multi-source training, extending a base kee
   expect(e[1].tokensPerChar.pt).toBeLessThan(e[0].tokensPerChar.pt);
   s.stop();
 });
+
+test("studio quality endpoint reports passing checks", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const c = await fetch(`http://localhost:${s.server.port}/api/quality`).then((r) => r.json()) as { ok: boolean }[];
+  expect(c.length).toBe(8); expect(c.every((x) => x.ok)).toBe(true);
+  s.stop();
+});
