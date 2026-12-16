@@ -22,7 +22,7 @@ pre{white-space:pre-wrap;background:#0e1115;padding:8px;border-radius:4px}.muted
 <label><input type=checkbox id=blic> licence allows my use (commercial, derivatives)</label><button onclick=importBase()>import</button></div><div id=bout class=muted></div></section>
 
 <section><h2>Data sources</h2><div id=sources></div>
-<div class=row><input id=sid placeholder=id size=10><select id=skind><option>folder<option>inline</select><select id=smod><option>text</select>
+<div class=row><input id=sid placeholder=id size=10><select id=skind><option>folder<option>inline<option>parallel</select><select id=smod><option>text</select>
 <input id=sval placeholder="folder path, or text" size=30><input id=slic placeholder="licence (e.g. CC-BY-4.0)" size=18><input id=sorg placeholder="origin (e.g. gov.br)" size=14><button onclick=addSource()>add</button></div></section>
 
 <section><h2>Data governance</h2><div class=muted>Jobs refuse sources outside the allow-list (empty = not configured). PII is redacted at read time, on workers too.</div>
@@ -100,11 +100,12 @@ function render(){
  opts($('ttok'),T.map(t=>t.id));opts($('trext'),[{v:'',t:'no (train from scratch)'},...T.filter(t=>t.id.startsWith('bpe/')).map(t=>({v:t.id,t:t.id}))]);
  $('sources').replaceChildren(...W.sources.map(s=>{
   const out=el('div'),tk=el('select');opts(tk,T.filter(t=>t.modality===s.modality).map(t=>t.id));
+  const pr=s.kind==='parallel'?el('button',{textContent:'alignment report',onclick:async()=>{const r=await api('GET','parallel?source='+s.id);if(r.error)return;out.replaceChildren(el('div',{className:'muted',textContent:r.kept+' of '+r.total+' pairs kept · dropped: '+(Object.entries(r.reasons).map(([k,v])=>v+' '+k).join(', ')||'none')}),el('pre',{textContent:r.dropped.map(d=>d.id+': '+d.reason).join('\n')}),el('button',{textContent:'make translation + retrieval eval tasks',onclick:async()=>{const t=await api('POST','parallel/tasks',{source:s.id});out.append(el('div',{className:'muted',textContent:t.written?'wrote '+t.written.join(', '):'failed'}))}}))}}):null;
   const d=el('button',{textContent:'inspect',onclick:async()=>{const r=await api('GET',`describe?source=${s.id}&tokenizer=${tk.value}`);if(r.error)return;
    const mx=r.top[0]?.n||1;out.replaceChildren(el('div',{className:'muted',textContent:`${r.samples} samples · ${r.tokens} tokens · ${r.distinct}/${r.vocab} distinct`}),
    el('pre',{textContent:r.preview}),...r.top.slice(0,12).map(t=>el('div',{className:'row'},el('span',{className:'chip',textContent:t.id}),(b=>(b.style.width=(t.n/mx*400)+'px',b))(el('div',{className:'bar'})),el('span',{className:'muted',textContent:t.n}))))}});
   const rm=el('button',{textContent:'✕',onclick:()=>{W.sources=W.sources.filter(x=>x!==s);W.mixtures.forEach(m=>m.entries=m.entries.filter(e=>e.source!==s.id));save().then(render)}});
-  return el('div',{},el('div',{className:'row'},el('b',{textContent:s.id}),el('span',{className:'muted',textContent:`${s.modality} ${s.kind}: ${s.path??s.text.slice(0,40)}`}),el('span',{className:'chip',textContent:s.license||'no licence',style:s.license?'':'color:#e6b35a'}),tk,d,el('label',{title:'drop repeated paragraphs'},el('input',{type:'checkbox',checked:!!s.dedup,onchange:e=>{s.dedup=e.target.checked;save()}}),' dedup'),rm),out)}));
+  return el('div',{},el('div',{className:'row'},el('b',{textContent:s.id}),el('span',{className:'muted',textContent:`${s.modality} ${s.kind}: ${s.path??s.text.slice(0,40)}`}),el('span',{className:'chip',textContent:s.license||'no licence',style:s.license?'':'color:#e6b35a'}),tk,d,...(pr?[pr]:[]),el('label',{title:'drop repeated paragraphs'},el('input',{type:'checkbox',checked:!!s.dedup,onchange:e=>{s.dedup=e.target.checked;save()}}),' dedup'),rm),out)}));
  $('mixes').replaceChildren(...W.mixtures.map(m=>{
   const tot=m.entries.reduce((a,e)=>a+e.weight,0)||1;
   const stack=el('div',{className:'stack'},...m.entries.map((e,i)=>(d=>(d.style.cssText=`width:${e.weight/tot*100}%;background:${colors[i%5]}`,d))(el('div',{textContent:`${e.source} ${(e.weight/tot*100).toFixed(0)}%`}))));
@@ -221,7 +222,7 @@ async function showMan(){const src=$('gsrc').value,m=await api('GET','gov/manife
  $('gman').replaceChildren(el('div',{textContent:`${m.valid?'✓ signature valid':'✗ SIGNATURE INVALID'} · licence ${m.license||'(none)'} · origin ${m.origin||'(none)'} · ${m.total} samples · ${dr?`drift since signing: +${d.added.length} -${d.removed.length} ~${d.modified.length}`:'no drift'}`,style:m.valid&&!dr?'color:#8fd1a6':'color:#e6b35a'}),tb)}
 async function scanPii(){const r=await api('POST','gov/scan',{text:$('gtext').value});$('gscan').textContent=r.findings.map(f=>f.kind+': '+f.text).join('\n')+'\n→ '+r.redacted}
 function addSource(){const id=$('sid').value.trim(),k=$('skind').value,v=$('sval').value;if(!id||!v)return;
- S.workspace.sources.push(k==='folder'?{id,kind:k,modality:$('smod').value,path:v}:{id,kind:k,modality:'text',text:v});const s=S.workspace.sources.at(-1);s.license=$('slic').value.trim()||undefined;s.origin=$('sorg').value.trim()||undefined;save().then(render)}
+ S.workspace.sources.push(k==='folder'?{id,kind:k,modality:$('smod').value,path:v}:k==='parallel'?{id,kind:k,modality:'text',path:v}:{id,kind:k,modality:'text',text:v});const s=S.workspace.sources.at(-1);s.license=$('slic').value.trim()||undefined;s.origin=$('sorg').value.trim()||undefined;save().then(render)}
 function addMix(){const id=$('mid').value.trim();if(id){S.workspace.mixtures.push({id,entries:[]});save().then(render)}}
 const num=id=>+$(id).value;
 async function impAd(){const r=await api('POST','adapter/import',{path:$('adpath').value});if(r.name)load()}

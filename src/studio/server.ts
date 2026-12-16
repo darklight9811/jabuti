@@ -7,7 +7,7 @@ import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig 
 import { demoJob, peer, scaling, simulate } from "../simulator/index.ts";
 import { loadDb, loadTasks, rate, record, runTask, saveDb } from "../evals/index.ts";
 import * as ann from "../annotations/index.ts";
-import { PRESETS } from "../bilingual/index.ts";
+import { filterPairs, loadPairs, PRESETS, pairTasks } from "../bilingual/index.ts";
 import { runQuality } from "../quality/index.ts";
 import { quantizeCheckpoint } from "../training/index.ts";
 import { Swarm } from "../gossip/index.ts";
@@ -298,6 +298,24 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         const src = ckptFile(String(body.model)), dst = join(baseDir, `${body.name}.ckpt`);
         await quantizeCheckpoint(src, dst);
         return json({ from: Bun.file(src).size, to: Bun.file(dst).size });
+      }
+      case "GET /api/parallel": { // what the alignment filters keep and drop for a parallel source
+        const cfg = (await loadWorkspace(workspacePath)).sources.find((s) => s.id === q.get("source"));
+        if (cfg?.kind !== "parallel") throw new Error("pick a parallel source");
+        const all = await loadPairs(cfg.path), { kept, dropped } = filterPairs(all, { license: cfg.license, origin: cfg.origin });
+        const reasons: Record<string, number> = {};
+        for (const d of dropped) reasons[d.reason.replace(/[\d.]+/g, "#")] = (reasons[d.reason.replace(/[\d.]+/g, "#")] ?? 0) + 1;
+        return json({ total: all.length, kept: kept.length, reasons, dropped: dropped.slice(0, 30), sample: kept.slice(0, 5) });
+      }
+      case "POST /api/parallel/tasks": { // write translation + retrieval eval tasks from a parallel source's kept pairs
+        const cfg = (await loadWorkspace(workspacePath)).sources.find((s) => s.id === body.source);
+        if (cfg?.kind !== "parallel") throw new Error("pick a parallel source");
+        const { kept } = filterPairs(await loadPairs(cfg.path), { license: cfg.license, origin: cfg.origin });
+        if (kept.length < 3) throw new Error("need at least 3 good pairs");
+        const t = pairTasks(kept, +body.n || 50);
+        mkdirSync(evalsDir, { recursive: true });
+        for (const [k, items] of Object.entries(t)) await Bun.write(join(evalsDir, `${body.source}-${k}.jsonl`), items.map((i) => JSON.stringify(i)).join("\n") + "\n");
+        return json({ written: [`${body.source}-translation`, `${body.source}-retrieval`], items: t.translation.length });
       }
       case "GET /api/ratios": { // target vs realized language shares of a mixture, measured over real batches
         const w = await loadWorkspace(workspacePath), mix = w.mixtures.find((m) => m.id === q.get("mixture"));

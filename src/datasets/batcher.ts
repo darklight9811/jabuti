@@ -26,7 +26,7 @@ export const makeBatcher = async (sources: SourceConfig[], mix: Mixture, { ctx, 
     if (!cfg) throw new Error(`mixture ${mix.id}: unknown source ${e.source}`);
     const tok = get(e.tokenizer), tokens = await tokenizeSource(cfg, tok);
     if ((e.weight > 0 || (e.weightEnd ?? 0) > 0) && tokens.length < ctx + 1) throw new Error(`source ${e.source} has ${tokens.length} tokens, need > ctx (${ctx})`);
-    let lang = e.lang;
+    let lang = e.lang ?? (cfg.kind === "parallel" ? "parallel" : undefined);
     if (!lang && mix.targets) { // no tag: classify a sample of the source's own text
       let sample = "";
       for await (const s of openSource(cfg).samples()) { if (typeof s.raw === "string") sample += s.raw.slice(0, 4000); if (sample.length > 4000) break; }

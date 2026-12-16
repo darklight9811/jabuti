@@ -303,6 +303,20 @@ test("studio mixture ratios: preset targets are saved, measured and close to rea
   s.stop();
 });
 
+test("studio parallel source: alignment report, and eval tasks written for the evaluation section", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  const pd = join(dir, "pairs");
+  await Bun.write(join(pd, "p.jsonl"), ["A educação é um direito de todos.|Education is a right of all.", "O povo quer saúde e trabalho.|The people want health and work.", "Bom dia, como você está?|Good morning, how are you?", "Olá.|Hello, this is a long English sentence that is not aligned with the greeting at all."].map((l, i) => JSON.stringify({ id: `p${i}`, pt: l.split("|")[0], en: l.split("|")[1] })).join("\n"));
+  await call("PUT", "workspace", { sources: [{ id: "par", kind: "parallel", modality: "text", path: pd, license: "CC-BY-4.0", origin: "tatoeba" }], mixtures: [] });
+  const r = await call("GET", "parallel?source=par");
+  expect(r.total).toBe(4); expect(r.kept).toBe(3); expect(Object.keys(r.reasons)[0]).toContain("misaligned");
+  const t = await call("POST", "parallel/tasks", { source: "par", n: 3 });
+  expect(t.written).toEqual(["par-translation", "par-retrieval"]);
+  expect((await call("GET", "evals")).tasks.map((x: any) => x.id)).toContain("par-translation");
+  s.stop();
+});
+
 test("studio tokenizer lab: weighted multi-source training, extending a base keeps ids, efficiency per PT/EN/code", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
