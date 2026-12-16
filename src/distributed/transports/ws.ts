@@ -11,11 +11,11 @@ export const wsRoutes = (c: Node) => ({
     async message(ws: ServerWebSocket<unknown>, data: string | Buffer) {
       const { head, bytes } = decode(data as Buffer), id = head.id;
       if (head.type === "join") {
-        const { worker, shard, job, update } = c.join();
-        ws.sendBinary(encode({ id, worker, shard, job, step: update.step, done: update.done }, update.weights));
+        const { worker, shard, job, update } = c.join(head.key);
+        ws.sendBinary(encode({ id, worker, shard, job, step: update.step, done: update.done, roster: update.roster }, update.weights));
       } else if (head.type === "push") {
         const u = await c.push(head.worker, head.step, head.loss, { codec: head.codec, n: head.n, bytes }, head.stats);
-        ws.sendBinary(encode({ id, step: u.step, done: u.done, wait: u.waitMs }, u.weights));
+        ws.sendBinary(encode({ id, step: u.step, done: u.done, wait: u.waitMs, roster: u.roster }, u.weights));
       }
     },
   },
@@ -32,10 +32,10 @@ export const wsLink = (url: string): Link => {
     const id = ++n;
     return new Promise<ReturnType<typeof decode>>((res) => { pending.set(id, res); ws.send(encode({ ...head, id }, payload)); });
   };
-  const upd = (r: ReturnType<typeof decode>): Update => ({ step: r.head.step, done: r.head.done, weights: f32(r.bytes), waitMs: r.head.wait });
+  const upd = (r: ReturnType<typeof decode>): Update => ({ step: r.head.step, done: r.head.done, weights: f32(r.bytes), waitMs: r.head.wait, roster: r.head.roster });
   return {
-    async join() {
-      const r = await call({ type: "join" });
+    async join(key) {
+      const r = await call({ type: "join", key });
       return { worker: r.head.worker, shard: r.head.shard, job: r.head.job, update: upd(r) } satisfies Joined;
     },
     push: async (worker, step, loss, p, stats) => {

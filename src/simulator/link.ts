@@ -20,9 +20,9 @@ export const corrupt = (g: Float32Array, kind: PeerProfile["behavior"], r: () =>
 export const simLink = (c: Node, p: PeerProfile, r: () => number, timeoutMs: number, stats: PeerStats): Link => {
   const wire = (bytes: number) => sleep(p.latencyMs + r() * p.jitterMs + (Number.isFinite(p.mbps) ? (bytes * 8) / (p.mbps * 1e6) * 1000 : 0));
   return {
-    async join(): Promise<Joined> {
+    async join(key): Promise<Joined> {
       await wire(0);
-      const j = c.join();
+      const j = c.join(key);
       stats.id = j.worker;
       await wire(j.update.weights.byteLength);
       stats.bytesIn += j.update.weights.byteLength;

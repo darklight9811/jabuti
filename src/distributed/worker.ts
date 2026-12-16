@@ -6,6 +6,7 @@ import { loadCheckpoint } from "../training/index.ts";
 import { ensureTokenizers } from "../tokenizers/index.ts";
 import { AdamW, applyGrads, computeGrads } from "../training/index.ts";
 import { Compressor } from "./codecs.ts";
+import { addNoise, clipL2, maskUpdate, newKeyPair, rosterTag } from "../privacy/index.ts";
 import type { Link, WorkerStats } from "./protocol.ts";
 
 /** Join, then loop: compute grads on own data shard -> push -> adopt fresh weights, until the job is done. */
@@ -17,7 +18,7 @@ const workerStats = (): WorkerStats => {
 };
 
 export const runWorker = async (link: Link, onStep?: (step: number, loss: number) => void) => {
-  const { worker, shard, job, update } = await link.join();
+  const kp = await newKeyPair(), { worker, shard, job, update } = await link.join(kp.publicKey);
   const model = new GPT(job.model, job.seed);
   if (job.base) copyBase(model, (await loadCheckpoint(job.base.startsWith("ref:") ? await refFile(job.base.slice(4), job.peers ?? []) : job.base)).model);
   setWeights(model, update.weights, true);
@@ -34,8 +35,18 @@ export const runWorker = async (link: Link, onStep?: (step: number, loss: number
       out = getWeights(model, true);
       for (let i = 0; i < out.length; i++) out[i] = start[i]! - out[i]!;
     } else ({ loss, grads: out } = computeGrads(model, data.next()));
+    const pv = job.privacy;
+    if (pv?.clip) clipL2(out, pv.clip); // bound what one worker can contribute
+    if (pv?.noise) addNoise(out, (pv.noise * pv.clip!) / Math.sqrt(pv.expected ?? 1)); // this worker's share of the DP noise
+    let payload;
+    if (pv?.secure) { // masked with a secret shared with every other worker in the roster; workers that joined after it froze sit the round out
+      const r = u.roster;
+      payload = r && worker in r.keys
+        ? { codec: `secagg:${rosterTag(r)}`, n: out.length, bytes: await maskUpdate({ update: out, clip: pv.clip!, me: worker, roster: r, priv: kp.privateKey, step: u.step }) }
+        : { codec: "sitout", n: 0, bytes: new Uint8Array(0) };
+    } else payload = comp.compress(out);
     const t = performance.now();
-    u = await link.push(worker, u.step, loss, comp.compress(out), workerStats());
+    u = await link.push(worker, u.step, loss, payload, workerStats());
     const wait = u.waitMs ?? 0; // barrier wait on the coordinator = idle; the rest of the round trip = transfer
     bench.add("net.wait", wait);
     bench.add("net.rtt", Math.max(0, performance.now() - t - wait));

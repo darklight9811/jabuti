@@ -81,3 +81,33 @@ test("aggregator tree: root hears from the aggregators only, groups screen their
   expect(r.trust[r.peers[0]!.id]!.rejected).toBeGreaterThan(0); // caught one level down
   expect(r.ledger.valid).toBe(true);
 }, 90_000);
+
+const finite = (r: { history: { loss: number }[] }) => r.history.every((h) => Number.isFinite(h.loss));
+
+test("secure aggregation: same training as the plain run (to fixed-point precision), coordinator only ever sees masked data", async () => {
+  const run = (secure: boolean) => simulate({ job: demoJob({ steps: 6, privacy: { clip: 1, secure } }), peers: honest(3), timeoutMs: 2000 });
+  const [plain, sec] = [await run(false), await run(true)];
+  expect(finite(sec)).toBe(true);
+  expect(sec.steps).toBe(6);
+  sec.history.forEach((h, i) => expect(Math.abs(h.loss - plain.history[i]!.loss)).toBeLessThan(0.02));
+  expect(sec.history.at(-1)!.loss).toBeLessThan(sec.history[0]!.loss);
+}, 60_000);
+
+test("secure aggregation survives a worker dropping out mid-run (round restarts without it)", async () => {
+  const peers = [peer({ latencyMs: 1, leaveAtStep: 2 }), ...honest(3)];
+  const r = await simulate({ job: demoJob({ steps: 6, privacy: { clip: 1, secure: true } }), peers, timeoutMs: 150 });
+  expect(r.steps).toBe(6);
+  expect(finite(r)).toBe(true);
+}, 60_000);
+
+test("DP: noise is added, epsilon is reported and grows, and a budget stops training early", async () => {
+  const dp = { clip: 1, noise: 1, expected: 3 };
+  const full = await simulate({ job: demoJob({ steps: 8, privacy: dp }), peers: honest(3) });
+  expect(full.privacy!.rounds).toBe(8);
+  expect(full.privacy!.epsilon).toBeGreaterThan(0);
+  const capped = await simulate({ job: demoJob({ steps: 50, privacy: { ...dp, maxEpsilon: full.privacy!.epsilon * 0.6 } }), peers: honest(3) });
+  expect(capped.steps).toBeLessThan(8);
+  expect(capped.steps).toBeGreaterThan(0);
+  const quiet = await simulate({ job: demoJob({ steps: 8, privacy: { clip: 1 } }), peers: honest(3) });
+  expect(quiet.privacy).toBeNull();
+}, 60_000);

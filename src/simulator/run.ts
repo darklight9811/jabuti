@@ -23,6 +23,8 @@ export interface SimReport {
   /** per worker id (root and aggregator levels): updates used / thrown out, last reason, reputation */
   trust: Record<string, { accepted: number; rejected: number; last?: string; score: number }>;
   ledger: { entries: number; valid: boolean }; aggregators: number;
+  /** DP budget spent (null without noise) */
+  privacy: { epsilon: number; delta: number; rounds: number } | null;
 }
 
 /** Real training in-process: a real Coordinator and real workers, over links that misbehave on purpose. Compute shares one CPU, so read results as protocol behaviour (loss, bytes, stalls under latency), not as parallel speedup. */
@@ -42,6 +44,7 @@ export const simulate = async ({ job, strategy = "sync", peers, timeoutMs = 300,
     steps: c.step, wallMs, finalLoss, damaged: !Number.isFinite(finalLoss) || c.history.length === 0, strategy: strat.id,
     history: c.history.map((h) => ({ step: h.step, loss: h.loss })), peers: stats, bytesPerStep: c.step ? bytes / c.step : 0,
     trust, ledger: { entries: ledger.entries.length, valid: (await verifyLedger(ledger.entries, id.publicKey)).ok }, aggregators: g,
+    privacy: job.privacy?.noise ? { epsilon: c.accountant.epsilon, delta: c.accountant.delta, rounds: c.accountant.rounds } : null,
   };
 };
 

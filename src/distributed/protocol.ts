@@ -2,6 +2,7 @@ import type { Mixture, SourceConfig } from "../datasets/index.ts";
 import type { GPTConfig } from "../model/index.ts";
 import type { TokenizerSpec } from "../tokenizers/index.ts";
 import type { Payload } from "./codecs.ts";
+import type { Privacy, Roster } from "../privacy/index.ts";
 
 /** Everything a worker needs to join. Source paths are resolved on the worker's own machine. */
 export interface JobConfig {
@@ -17,6 +18,8 @@ export interface JobConfig {
   aggregator?: string;
   /** Give each shard to this many workers and cross-check them (2 = every update is computed twice, pairs that disagree are thrown out). Costs that much compute. */
   replicas?: number;
+  /** Clipping, DP noise, privacy budget and secure aggregation (see src/privacy). */
+  privacy?: Privacy;
   /** Wire codec for what workers send: "f32" (default), "int8", "topk:0.05", "topk8:0.05". Lossy codecs use error feedback. */
   codec?: string;
   /** DiLoCo-style: each worker runs `localSteps` AdamW steps on its own, then sends the weight delta; the coordinator applies it with Nesterov SGD. `steps` then counts rounds. */
@@ -24,7 +27,7 @@ export interface JobConfig {
 }
 
 /** Latest weights, and whether training is over. */
-export interface Update { step: number; done: boolean; weights: Float32Array; /** time the coordinator held this push (barrier wait), so workers can split RTT from idle */ waitMs?: number }
+export interface Update { step: number; done: boolean; weights: Float32Array; /** secure aggregation: who masks against whom this round */ roster?: Roster; /** time the coordinator held this push (barrier wait), so workers can split RTT from idle */ waitMs?: number }
 
 /** Cumulative per-worker phase totals (ms) and tokens, sent along with each push for the performance tab. */
 export type WorkerStats = Record<string, number>;
@@ -32,11 +35,12 @@ export type WorkerStats = Record<string, number>;
 export interface Joined { worker: string; shard: number; job: JobConfig; update: Update }
 
 /** What a worker talks to: the coordinator, or an aggregator node standing in for it. */
-export interface Node { join(): Joined; update(): Update; push(worker: string, step: number, loss: number, payload: Payload, stats?: WorkerStats): Promise<Update> }
+export interface Node { join(key?: string): Joined; update(): Update; push(worker: string, step: number, loss: number, payload: Payload, stats?: WorkerStats): Promise<Update> }
 
 /** Worker-side view of a coordinator. HTTP and WebSocket both implement it; strategies and workers never know which. */
 export interface Link {
-  join(): Promise<Joined>;
+  /** `key`: public key for secure aggregation (only relayed to the other workers). */
+  join(key?: string): Promise<Joined>;
   /** Send a gradient (or weight delta) computed at `step`; resolves with the weights to continue from (sync: after the round completes). */
   push(worker: string, step: number, loss: number, payload: Payload, stats?: WorkerStats): Promise<Update>;
   close?(): void;
