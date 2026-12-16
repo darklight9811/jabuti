@@ -498,6 +498,15 @@ test("studio sponsor endpoints: shared-risk what-if with breakdown", async () =>
   s.stop();
 });
 
+test("studio abuse analyze: a Sybil fixture is flagged and answered with a graduated action", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const events = Array.from({ length: 10 }, (_, i) => ({ t: "invite.accept", at: 1000 + i, invite: "i" + i, sponsor: "S", invitee: "n" + i, net: "x", fp: "one" }));
+  const r: any = await fetch(`http://localhost:${s.server.port}/api/abuse/analyze`, { method: "POST", body: JSON.stringify({ events, now: 5000 }) }).then((x) => x.json());
+  expect(r.flags.some((f: any) => f.rule === "sybilCluster")).toBe(true);
+  expect(r.actions.find((a: any) => a.subject === "S").level).toBeDefined();
+  s.stop();
+});
+
 test("studio tokenizer lab: weighted multi-source training, extending a base keeps ids, efficiency per PT/EN/code", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
