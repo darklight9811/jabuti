@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
 import { asynchronous, Coordinator, httpHandler, sync, wsRoutes } from "../distributed/index.ts";
 import { loadDb, loadTasks, rate, record, runTask, saveDb } from "../evals/index.ts";
+import * as ann from "../annotations/index.ts";
 import { buildManifest, checkSource, defaultPolicy, drift, entryOf, loadIdentity, redact, scanText, verifyManifest, type DeletionRequest, type Manifest, type Policy } from "../governance/index.ts";
 import { generate } from "../inference/index.ts";
 import { getWeights, loadGPT2 } from "../model/index.ts";
@@ -20,6 +21,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
   const govDir = join(root, "governance"), jsonOr = async <T,>(p: string, d: T): Promise<T> => ((await Bun.file(p).exists()) ? await Bun.file(p).json() : d);
   const policyOf = () => jsonOr<Policy>(join(govDir, "policy.json"), defaultPolicy), requestsOf = () => jsonOr<DeletionRequest[]>(join(govDir, "requests.json"), []);
   const manifestOf = (src: string) => jsonOr<Manifest | null>(join(govDir, "manifests", `${src}.json`), null);
+  const annPath = join(root, "annotations", "db.json"), withAnn = async (fn: (db: ann.Db) => unknown) => { const db = await ann.loadDb(annPath), r = await fn(db); await ann.saveDb(annPath, db); return r; };
   const names = (d: string) => { try { return readdirSync(d).filter((f) => f.endsWith(".ckpt")).map((f) => f.slice(0, -5)); } catch { return []; } };
   const ckptFile = (n: string) => (n === "latest" ? ckptPath : n.startsWith("base:") ? join(baseDir, `${n.slice(5)}.ckpt`) : join(runsDir, `${n.slice(4)}.ckpt`));
   const evalCkpt = async (name: string, limit = 200) => {
@@ -148,6 +150,28 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         r.status = "approved";
         await Bun.write(join(govDir, "requests.json"), JSON.stringify(rs));
         return json({ ok: true });
+      }
+      case "GET /api/ann": {
+        const db = await ann.loadDb(annPath);
+        return json({ summary: ann.summary(db), categories: ann.CATEGORIES, pending: db.instructions.filter((i) => i.status === "pending").slice(0, 20), redteam: db.redteam.slice(-5).reverse() });
+      }
+      case "POST /api/ann/instruction": return json(await withAnn((db) => ann.addInstruction(db, body)));
+      case "POST /api/ann/review": return json(await withAnn((db) => ann.review(db, body.id, { reviewer: body.reviewer, verdict: body.verdict, note: body.note ?? "" })));
+      case "POST /api/ann/pref": return json(await withAnn((db) => ann.addPreference(db, body)));
+      case "POST /api/ann/redteam": return json(await withAnn((db) => ann.addRedTeam(db, body)));
+      case "POST /api/ann/pair": {
+        const c = await loadCheckpoint(ckptFile(body.ckpt)), tok = get(String((c as Record<string, unknown>).tokenizer ?? "text/bytes")), p = tok.encode(body.prompt);
+        const out = (seed: number) => tok.decode(generate(c.model, p, { n: 80, temperature: 0.9, topK: 40, seed }));
+        return json({ a: out(1), b: out(2) });
+      }
+      case "POST /api/ann/export": {
+        const db = await ann.loadDb(annPath), dir = join(root, "annotations", "export");
+        await Bun.write(join(dir, "instructions.txt"), ann.exportInstructions(db));
+        await Bun.write(join(root, "annotations", "preferences", "preferences.jsonl"), db.preferences.map((p) => JSON.stringify(p)).join("\n"));
+        const w = await loadWorkspace(workspacePath);
+        w.sources = [...w.sources.filter((x) => x.id !== "instructions"), { id: "instructions", kind: "folder", modality: "text", path: dir, license: "contributor-agreement", origin: "annotators" }];
+        await saveWorkspace(workspacePath, w);
+        return json({ approved: db.instructions.filter((i) => i.status === "approved").length, preferences: db.preferences.length });
       }
       case "POST /api/train": await startJob(body); return json({ ok: true });
       case "POST /api/stop": killWorkers(); job = null; return json({ ok: true });

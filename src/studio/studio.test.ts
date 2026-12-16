@@ -107,3 +107,19 @@ test("studio governance: allow-list blocks jobs, manifest signs, approved deleti
   expect((await call("POST", "train", run)).error).toContain("tokens"); // the only sample is gone
   s.stop();
 }, 30_000);
+
+test("studio annotation: instruction -> two reviews -> export becomes a training source", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const url = `http://localhost:${s.server.port}`, call = (m: string, p: string, b?: unknown) => fetch(`${url}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  const i = await call("POST", "ann/instruction", { prompt: "Como tirar CPF?", response: "Pela Receita Federal.", author: "ana" });
+  expect((await call("POST", "ann/review", { id: i.id, reviewer: "ana", verdict: "approve" })).error).toContain("own");
+  await call("POST", "ann/review", { id: i.id, reviewer: "bia", verdict: "approve" });
+  await call("POST", "ann/review", { id: i.id, reviewer: "caio", verdict: "approve" });
+  await call("POST", "ann/redteam", { prompt: "p", output: "o", category: "politica", verdict: "biased", notes: "", author: "ana" });
+  expect((await call("POST", "ann/export", {})).approved).toBe(1);
+  const a = await call("GET", "ann");
+  expect(a.summary.instructions.approved).toBe(1);
+  expect((await call("GET", "state")).workspace.sources[0]).toMatchObject({ id: "instructions", license: "contributor-agreement" });
+  expect((await call("GET", "describe?source=instructions&tokenizer=text/bytes")).preview).toContain("### Instrução:");
+  s.stop();
+});

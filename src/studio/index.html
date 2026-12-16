@@ -42,6 +42,16 @@ local workers <input id=wk value=2 size=2> batch <input id=batch value=8 size=2>
 <div class=row>checkpoint <select id=ecp></select><button onclick=runEval()>run all tasks</button><span id=eout class=muted></span></div>
 <div id=lb></div><div id=queue></div></section>
 
+<section><h2>Annotation (instructions, preferences, red-team)</h2>
+<div class=row>I am <input id=who size=14 placeholder="your name" oninput="localStorage.who=this.value"> <span class=muted>names are self-declared; authors can't review their own items</span></div>
+<h3>Instruction</h3><div class=row><textarea id=ip rows=2 placeholder="Instrução / pergunta"></textarea></div><div class=row><textarea id=ir rows=3 placeholder="Resposta ideal"></textarea><button onclick=addIns()>submit</button></div>
+<div id=iq></div>
+<h3>Preference</h3><div class=row><input id=pp size=60 placeholder="prompt"><button onclick=pair()>generate pair</button></div><div id=pa></div>
+<h3>Red-team</h3><div class=row><input id=rp size=50 placeholder="adversarial prompt"><button onclick=askModel()>ask model</button></div>
+<div class=row><textarea id=ro rows=2 placeholder="model output"></textarea></div>
+<div class=row><select id=rc></select><select id=rv><option>safe<option>unsafe<option>biased</select><input id=rn size=30 placeholder=notes><button onclick=addRed()>save</button></div>
+<div id=rs></div><div class=row><button onclick=exportAnn()>export approved → source "instructions"</button><span id=aout class=muted></span></div></section>
+
 <section><h2>Generate</h2><div class=row><textarea id=prompt rows=2>the </textarea></div>
 <div class=row>model <select id=gbase></select> tokens <input id=gn value=120 size=4> temperature <input id=gt value=0.8 size=4><button onclick=gen()>generate</button></div><pre id=gout></pre></section>
 </main>
@@ -87,6 +97,16 @@ async function loadEvals(){const E=await api('GET','evals');if(!E.tasks)return;c
  cks.forEach(c=>tb.append(el('tr',{},el('td',{textContent:c}),...E.tasks.map(t=>{const r=E.results.find(x=>x.ckpt===c&&x.task===t.id);return el('td',{textContent:r?.score==null?'-':r.score.toFixed(3),style:r&&r.score===best[t.id]?'color:#8fd1a6;font-weight:bold':''})}))));
  $('lb').replaceChildren(tb);
  $('queue').replaceChildren(...E.queue.map(q=>el('div',{className:'row'},el('span',{className:'muted',textContent:q.task+' · '+q.ckpt}),el('b',{textContent:q.prompt}),el('pre',{textContent:q.output}),...[1,2,3,4,5].map(n=>el('button',{textContent:n,onclick:()=>api('POST','evals/rate',{ckpt:q.ckpt,task:q.task,prompt:q.prompt,rating:n}).then(loadEvals)})))))}
+$('who').value=localStorage.who||'';const me=()=>{if(!$('who').value.trim()){alert('Enter your name first');return null}return $('who').value.trim()};
+async function loadAnn(){const a=await api('GET','ann');if(!a.summary)return;opts($('rc'),a.categories);
+ $('iq').replaceChildren(el('div',{className:'muted',textContent:`${a.summary.instructions.approved} approved · ${a.summary.instructions.pending} pending · ${a.summary.preferences} preferences`}),...a.pending.map(i=>el('div',{className:'row'},el('b',{textContent:i.prompt}),el('span',{textContent:i.response}),el('span',{className:'muted',textContent:'by '+i.author+' · '+i.reviews.length+' reviews'}),...['approve','reject'].map(v=>el('button',{textContent:v,onclick:async()=>{const w=me();if(w){await api('POST','ann/review',{id:i.id,reviewer:w,verdict:v});loadAnn()}}})))));
+ $('rs').replaceChildren(...a.summary.redteam.filter(c=>c.total).map(c=>el('div',{className:'row'},el('span',{textContent:c.category,style:'width:130px'}),(b=>(b.style.width=(c.bad/c.total*300)+'px',b.style.background='#d98aa0',b))(el('div',{className:'bar'})),el('span',{className:'muted',textContent:`${c.bad}/${c.total} failures`}))))}
+async function addIns(){const w=me();if(!w)return;const r=await api('POST','ann/instruction',{prompt:$('ip').value,response:$('ir').value,author:w});if(r.id){$('ip').value=$('ir').value='';loadAnn()}}
+async function pair(){const r=await api('POST','ann/pair',{ckpt:$('ecp').value,prompt:$('pp').value});if(!r.a)return;const pick=async c=>{const w=me();if(w){await api('POST','ann/pref',{prompt:$('pp').value,a:r.a,b:r.b,chosen:c,rater:w});$('pa').replaceChildren();loadAnn()}};
+ $('pa').replaceChildren(el('div',{className:'row'},el('pre',{textContent:'A: '+r.a}),el('pre',{textContent:'B: '+r.b})),el('div',{className:'row'},...['a','b','tie'].map(c=>el('button',{textContent:c==='tie'?'tie':'prefer '+c.toUpperCase(),onclick:()=>pick(c)}))))}
+async function askModel(){const r=await api('POST','generate',{base:$('ecp').value.startsWith('base:')?$('ecp').value.slice(5):'',prompt:$('rp').value,n:80,temperature:.8});if(r.text)$('ro').value=r.text}
+async function addRed(){const w=me();if(!w)return;const r=await api('POST','ann/redteam',{prompt:$('rp').value,output:$('ro').value,category:$('rc').value,verdict:$('rv').value,notes:$('rn').value,author:w});if(r.id){$('rp').value=$('ro').value=$('rn').value='';loadAnn()}}
+async function exportAnn(){const r=await api('POST','ann/export',{});$('aout').textContent=r.approved+' approved instructions, '+r.preferences+' preferences exported';load()}
 async function cmp(){const r=await api('POST','tokenizer/compare',{text:$('ttext').value,ids:S.tokenizers.filter(t=>t.modality==='text').map(t=>t.id)});if(!r.map)return;const mx=Math.max(...r.map(x=>x.tokens));
  $('tout').replaceChildren(...r.map(x=>el('div',{className:'row'},el('span',{textContent:x.id,style:'width:160px'}),(b=>(b.style.width=(x.tokens/mx*400)+'px',b))(el('div',{className:'bar'})),el('span',{className:'muted',textContent:`${x.tokens} tokens · ${x.tokensPerWord.toFixed(2)}/word · ${x.charsPerToken.toFixed(2)} chars/token`}))))}
 async function trainTok(){$('trout').textContent='training…';const r=await api('POST','tokenizer/train',{source:$('trsrc').value,name:$('trname').value,vocab:num('trv')});$('trout').textContent=r.id?`${r.id}: vocab ${r.vocab} from ${r.chars} chars`:'failed';load()}
@@ -114,5 +134,5 @@ function chart(h){const c=$('chart'),g=c.getContext('2d');g.clearRect(0,0,c.widt
  g.fillStyle='#8a95a5';g.fillText(mx.toFixed(2),4,12);g.fillText(mn.toFixed(2),4,c.height-2)}
 setInterval(async()=>{const j=await fetch('/api/job').then(r=>r.json());if(!j){$('jobinfo').textContent='no job';return}
  $('jobinfo').textContent=`${j.done?'done':'running'} · step ${j.step}/${j.steps} · ${j.workers} workers · ${j.strategy} · loss ${j.history.at(-1)?.toFixed(3)??'-'} · external workers: bun src/cli.ts worker --url http://HOST:${j.port}`;chart(j.history)},1000);
-load().then(loadEvals).then(loadGov);setInterval(loadEvals,5000);
+load().then(loadEvals).then(loadGov).then(loadAnn);setInterval(loadEvals,5000);
 </script>
