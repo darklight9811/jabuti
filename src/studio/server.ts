@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFile
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
-import { guardNode, loadKey, Registry, verifyAudit, type NodeRec } from "../identity/index.ts";
+import { actionFor, can, guardNode, loadKey, Registry, verifyAudit, type NodeRec } from "../identity/index.ts";
 import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig } from "../distributed/index.ts";
 import { demoJob, peer, scaling, simulate } from "../simulator/index.ts";
 import { DEFAULT_GATE, compareToBase, gateCheck, goodRefusal, refused, loadDb, loadTasks, rate, record, runCodeTask, runTask, saveDb } from "../evals/index.ts";
@@ -224,9 +224,11 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       case "POST /api/auth/challenge": return json({ nonce: reg!.challenge() });
       case "POST /api/auth/login": return json({ token: await reg!.login(body.node, body.nonce, body.sig) });
       case "POST /api/auth/join": { const n = await reg!.join(body.token, body.publicKey, body.sig); return json({ id: n.id, role: n.role }); }
-      case "POST /api/auth/invite": return json({ token: reg!.invite(me!.id, body.role ?? "contributor", { ttlMs: body.ttlMs, uses: body.uses }) });
+      case "POST /api/auth/invite": return json({ token: reg!.invite(me!.id, body.role ?? "receiver", { ttlMs: body.ttlMs, uses: body.uses }) }); // the registry checks the grant rules (strictly below own level, policy, limits)
+      case "POST /api/auth/reparent": reg!.reparent(body.node, body.to, me!.id); return json({ ok: true });
+      case "PUT /api/auth/policy": reg!.policy = { ...reg!.policy, ...body }; reg!.audit.append("policy", body, me!.id); return json({ policy: reg!.policy });
       case "POST /api/auth/revoke": return json(reg!.revoke(body.node, me!.id));
-      case "GET /api/auth": return json({ enabled: !!reg, me: me ?? null, nodes: reg ? [...reg.nodes.values()].map((n) => ({ id: n.id, role: n.role, sponsor: n.sponsor, revoked: n.revoked })) : [], audit: reg?.audit.entries.slice(-50) ?? [], verify: reg ? verifyAudit(reg.audit.entries) : null });
+      case "GET /api/auth": return json({ enabled: !!reg, me: me ?? null, policy: reg?.policy, nodes: reg ? [...reg.nodes.values()].map((n) => ({ id: n.id, role: n.role, sponsor: n.sponsor, parent: n.parent, frozen: n.frozen, revoked: n.revoked })).filter((n) => !me || can(me, "network.view.all", reg!.policy) || reg!.inBranch(me.id, n.id)) : [], audit: reg?.audit.entries.slice(-50) ?? [], verify: reg ? verifyAudit(reg.audit.entries) : null });
       case "GET /api/safety": { // gate + per-category results of a checkpoint
         const db = await loadDb(dbPath), ck = q.get("ckpt") ?? "latest", gate = { ...DEFAULT_GATE, ...(await Bun.file(join(evalsDir, "safety", "gate.json")).json().catch(() => ({}))) };
         const rs = db.results.filter((r) => r.ckpt === ck && r.family === "safety");
@@ -485,6 +487,10 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       const sr = await seed(req);
       if (sr) return sr;
       if (reg && path.startsWith("/api/") && !["/api/auth/challenge", "/api/auth/login", "/api/auth/join"].includes(path) && !reg.session(req.headers.get("authorization")?.replace(/^Bearer /, ""))) return json({ error: "authentication required: bun src/cli.ts login --key <key file>" }, 401);
+      if (reg && path.startsWith("/api/")) { // server-side permission check: deny by default, same function the transports use
+        const who = reg.session(req.headers.get("authorization")?.replace(/^Bearer /, "")), need = actionFor(req.method, path);
+        if (need && need !== "invite" && !can(who, need, reg.policy)) { reg.audit.append("rejected", { reason: `${who?.role ?? "?"} lacks ${need}`, path }, who?.id); return json({ error: `forbidden: ${need} needs a higher role` }, 403); }
+      }
       if (path.startsWith("/api/")) return api(req, path, reg?.session(req.headers.get("authorization")?.replace(/^Bearer /, ""))).catch((e) => json({ error: String(e.message ?? e) }, 400));
       return new Response(Bun.file(new URL("./index.html", import.meta.url)));
     },

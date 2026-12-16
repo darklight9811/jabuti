@@ -354,10 +354,34 @@ test("studio with auth: API needs a session, workers must sign, invites bring ne
   const j = await call("POST", "auth/join", { token: inv, publicKey: bob.publicKey, sig: await sign(bob, `jabuti-join|${inv}`) });
   expect(j.role).toBe("contributor");
   const bt = await login(bob);
-  expect((await call("GET", "auth", undefined, bt)).nodes.length).toBe(2);
+  expect((await call("GET", "auth", undefined, bt)).nodes.length).toBe(1);
   await call("POST", "auth/revoke", { node: j.id }, tok);
   expect((await call("GET", "state", undefined, bt)).status).toBe(401);
   expect((await call("GET", "auth", undefined, tok)).verify.ok).toBe(true);
+  s.stop();
+});
+
+test("studio permissions are enforced server-side: a receiver can look but not change; a contributor cannot revoke or set policy", async () => {
+  const { sign } = await import("../governance/index.ts"), { answerChallenge, loadKey, newIdentity, nodeIdOf } = await import("../identity/index.ts");
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, auth: true, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const u = `http://localhost:${s.server.port}/api/`, call = (m: string, p: string, b?: unknown, tok?: string) => fetch(u + p, { method: m, body: b ? JSON.stringify(b) : undefined, headers: tok ? { authorization: `Bearer ${tok}` } : {} }).then(async (r) => ({ status: r.status, ...(await r.json()) })) as Promise<any>;
+  await Bun.sleep(100);
+  const login = async (id: { publicKey: string; privateKey: string }) => { const { nonce } = await call("POST", "auth/challenge", {}); return (await call("POST", "auth/login", { node: nodeIdOf(id.publicKey), nonce, sig: await answerChallenge(id, nonce) })).token as string; };
+  const rt = await login(await loadKey(join(dir, "identity", "key.json")));
+  const join_ = async (role: string) => { const id = await newIdentity(), { token } = await call("POST", "auth/invite", { role }, rt); const r = await call("POST", "auth/join", { token, publicKey: id.publicKey, sig: await sign(id, `jabuti-join|${token}`) }); return { id, node: r.id as string, tok: await login(id) }; };
+  const rec = await join_("receiver"), con = await join_("contributor");
+  expect((await call("POST", "workspace", {}, rec.tok)).status).toBe(403);
+  expect((await call("PUT", "workspace", { sources: [], mixtures: [] }, rec.tok)).status).toBe(403);
+  expect((await call("GET", "state", undefined, rec.tok)).status).toBe(200);
+  expect((await call("POST", "auth/revoke", { node: rec.node }, con.tok)).status).toBe(403);
+  expect((await call("PUT", "auth/policy", { maxDepth: 9 }, con.tok)).status).toBe(403);
+  expect((await call("POST", "auth/invite", { role: "root" }, con.tok)).error).toContain("may not grant");
+  expect((await call("POST", "auth/invite", { role: "receiver" }, con.tok)).token).toBeTruthy();
+  const view = await call("GET", "auth", undefined, con.tok);
+  expect(view.nodes.map((n: any) => n.id)).toEqual([con.node]); // a contributor sees only its own branch
+  expect((await call("PUT", "auth/policy", { maxDepth: 9 }, rt)).policy.maxDepth).toBe(9);
+  const t = await call("POST", "auth/reparent", { node: rec.node, to: con.node }, rt);
+  expect(t.ok).toBe(true);
   s.stop();
 });
 

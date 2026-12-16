@@ -68,7 +68,8 @@ test("invites: single use enforced, expiry, sponsor chain recorded, revoked spon
 });
 
 test("revocation flags recent updates; rate limit rejects floods", async () => {
-  const { reg, rootId } = await setup({ ratePerMin: 3 }), a = await admit(reg, rootId), p = new Uint8Array([1]);
+  const { reg, rootId } = await setup(), a = await admit(reg, rootId), p = new Uint8Array([1]);
+  reg.policy.quotas.contributor!.ratePerMin = 3;
   await reg.check(await signMessage(a.id, 1, p), p);
   await reg.check(await signMessage(a.id, 2, p), p);
   expect(reg.revoke(a.nodeId, rootId).flagged).toBe(2);
