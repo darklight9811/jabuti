@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFile
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
+import { capacity, commitmentText, defaultSponsorPolicy, sharedRisk, type Health } from "../identity/sponsorship/index.ts";
 import { defaultRep, DIMS, entitled, explain, profile as repProfile, qualifies, tier, type Evidence } from "../reputation/index.ts";
 import { buildCard, buildDatasheet, cardBlockers, diffCards, hfFrontMatter, renderCard } from "../cards/index.ts";
 import { checkLicences, releaseBlockers } from "../charter/index.ts";
@@ -241,6 +242,14 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       case "POST /api/auth/propose": return json({ proposal: quorum!.propose(me!.id, body.action, body.params ?? {}) });
       case "POST /api/auth/vote": // detached signature when given (cli vote); otherwise the authenticated session vouches for the vote (attested)
         return json({ proposal: await quorum!.vote(body.id, me!.id, body.approve !== false, body.sig ?? "session", !body.sig) });
+      case "GET /api/sponsor/home": { // sponsor-facing summary: capacity with its inputs, invitee health, commitment text in both languages
+        const node = q.get("node") ?? me?.id ?? "", n = reg?.node(node); if (!n) return json({ error: "unknown node" }, 404);
+        const kids = [...(reg?.nodes.values() ?? [])].filter((x) => x.sponsor === node), now = Date.now();
+        const health = kids.map((k): { node: string; health: Health } => { const pr = repProfile(evidence, k.id, k.at, now); return { node: k.id, health: k.revoked ? "sanctioned" : tier(pr) === "flagged" ? "flagged" : pr.probation ? "probation" : "active" }; });
+        const used = kids.filter((k) => now - k.at < defaultSponsorPolicy.capacity.perWindowDays * 86_400_000).length, mine = repProfile(evidence, node, n.at, now);
+        const sample = { role: "receiver", ceiling: 5, scope: ["compute" as const], at: now, expires: now + defaultSponsorPolicy.ttlDays * 86_400_000 };
+        return json({ capacity: capacity({ role: n.role, conductLo: mine.dims.conduct.lo, ageDays: (now - n.at) / 86_400_000, invitees: health.map((h) => h.health), usedThisWindow: used }), invitees: health, commitment: { en: commitmentText(sample, defaultSponsorPolicy, "en"), pt: commitmentText(sample, defaultSponsorPolicy, "pt") } }); }
+      case "POST /api/sponsor/simulate": return json(sharedRisk({ id: "sim", invitee: "x", severity: +body.severity || 1, inviteeLoss: +body.loss || 0.5, at: Date.now(), chain: body.chain ?? ["s1", "s2", "s3"], diligence: body.diligence }, body.spent ?? {}, { ...defaultSponsorPolicy, risk: { ...defaultSponsorPolicy.risk, ...(body.risk ?? {}) } }));
       case "POST /api/reputation/evidence": { const e = body as Evidence; if (!DIMS.includes(e.dim) || !e.node || typeof e.ok !== "boolean") return json({ error: "bad evidence" }, 400); evidence.push({ ...e, id: e.id ?? crypto.randomUUID(), at: e.at ?? Date.now() }); return json({ ok: true, n: evidence.length }); }
       case "GET /api/reputation/profile": { const node = q.get("node") ?? "", mine = evidence.filter((e) => e.node === node), pr = repProfile(evidence, node, reg?.node(node)?.at ?? Math.min(Date.now(), ...mine.map((e) => e.at)), Date.now()); return json({ ...pr, tier: tier(pr), entitled: entitled(pr), gates: Object.fromEntries(Object.keys(defaultRep.caps).map((c) => [c, qualifies(pr, c)])) }); }
       case "GET /api/reputation/explain": return json(explain(evidence, q.get("node") ?? "", (q.get("dim") ?? "training") as never, Date.now()));

@@ -490,6 +490,14 @@ test("studio reputation: evidence in, profile with gates out, explanation timeli
   s.stop();
 });
 
+test("studio sponsor endpoints: shared-risk what-if with breakdown", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const r: any = await fetch(`http://localhost:${s.server.port}/api/sponsor/simulate`, { method: "POST", body: JSON.stringify({ loss: 0.5, chain: ["a", "b", "c"] }) }).then((x) => x.json());
+  expect(r.map((x: any) => x.sponsor)).toEqual(["a", "b"]);
+  expect(r[0].why.capped).toBe(true);
+  s.stop();
+});
+
 test("studio tokenizer lab: weighted multi-source training, extending a base keeps ids, efficiency per PT/EN/code", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
