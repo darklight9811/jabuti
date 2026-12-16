@@ -6,9 +6,9 @@ import type { Identity } from "../governance/index.ts";
 const AUTH = "__auth";
 
 /** Client: same `Link`, but every push carries a signature over (node, step, payload hash, nonce, timestamp) inside `stats`, which both HTTP and WebSocket already carry. */
-export const signedLink = (link: Link, id: Identity): Link => ({
+export const signedLink = (link: Link, id: Identity, node?: string): Link => ({
   join: (key) => link.join(key),
-  push: async (worker, step, loss, payload, stats) => link.push(worker, step, loss, payload, { ...stats, [AUTH]: await signMessage(id, step, payload.bytes) } as unknown as WorkerStats),
+  push: async (worker, step, loss, payload, stats) => link.push(worker, step, loss, payload, { ...stats, [AUTH]: await signMessage(id, step, payload.bytes, node) } as unknown as WorkerStats),
   close: link.close?.bind(link),
 });
 

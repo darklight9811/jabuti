@@ -384,3 +384,27 @@ test("studio permissions are enforced server-side: a receiver can look but not c
   expect(t.ok).toBe(true);
   s.stop();
 });
+
+test("studio quorum: with k=2 a policy change becomes a proposal that needs a second root", async () => {
+  const { sign } = await import("../governance/index.ts"), { answerChallenge, loadKey, newIdentity, nodeIdOf } = await import("../identity/index.ts");
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, auth: true, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const u = `http://localhost:${s.server.port}/api/`, call = (m: string, p: string, b?: unknown, tok?: string) => fetch(u + p, { method: m, body: b ? JSON.stringify(b) : undefined, headers: tok ? { authorization: `Bearer ${tok}` } : {} }).then(async (r) => ({ status: r.status, ...(await r.json()) })) as Promise<any>;
+  await Bun.sleep(100);
+  const login = async (id: { publicKey: string; privateKey: string }) => { const { nonce } = await call("POST", "auth/challenge", {}); return (await call("POST", "auth/login", { node: nodeIdOf(id.publicKey), nonce, sig: await answerChallenge(id, nonce) })).token as string; };
+  const rt = await login(await loadKey(join(dir, "identity", "key.json")));
+  // a second root: invited as contributor, promoted while the quorum is still 1
+  const id2 = await newIdentity(), { token } = await call("POST", "auth/invite", { role: "contributor" }, rt), j = await call("POST", "auth/join", { token, publicKey: id2.publicKey, sig: await sign(id2, `jabuti-join|${token}`) });
+  const add = (await call("POST", "auth/propose", { action: "root.add", params: { node: j.id } }, rt)).proposal;
+  await call("POST", "auth/vote", { id: add.id }, rt); // k=1: the proposer's own attested vote settles it
+  const t2 = await login(id2);
+  expect((await call("PUT", "auth/policy", { maxDepth: 3 }, rt)).policy.maxDepth).toBe(3); // still single-root
+  const qs = (await call("POST", "auth/propose", { action: "quorum.set", params: { k: 2 } }, rt)).proposal;
+  await call("POST", "auth/vote", { id: qs.id }, rt);
+  const pol = await call("PUT", "auth/policy", { maxDepth: 6 }, rt);
+  expect(pol.proposal.status).toBe("pending"); // critical now
+  await call("POST", "auth/vote", { id: pol.proposal.id }, rt);
+  expect((await call("GET", "auth/proposals", undefined, rt)).proposals.find((p: any) => p.id === pol.proposal.id).status).toBe("pending"); // k-1
+  await call("POST", "auth/vote", { id: pol.proposal.id }, t2);
+  expect((await call("GET", "auth", undefined, rt)).policy.maxDepth).toBe(6);
+  s.stop();
+});

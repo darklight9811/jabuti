@@ -5,7 +5,7 @@ import { asynchronous, connect, Coordinator, runWorker, serve, sync } from "./di
 import { GossipNode, GossipPeer } from "./gossip/index.ts";
 import { newIdentity } from "./governance/index.ts";
 import { sign } from "./governance/index.ts";
-import { answerChallenge, loadKey, nodeIdOf, signedLink } from "./identity/index.ts";
+import { answerChallenge, loadKey, nodeIdOf, signedLink, signRecoveryRegistration, signRotation, signVote } from "./identity/index.ts";
 import { generate } from "./inference/index.ts";
 import { startInferenceNode } from "./inference/node.ts";
 import { GPT } from "./model/index.ts";
@@ -20,7 +20,7 @@ const { positionals: [cmd], values: a } = parseArgs({
     folder: { type: "string" }, workspace: { type: "string", default: "data/workspace.json" }, mixture: { type: "string" },
     steps: { type: "string", default: "500" }, lr: { type: "string", default: "3e-3" }, batch: { type: "string", default: "8" },
     ctx: { type: "string", default: "64" }, dim: { type: "string", default: "64" }, heads: { type: "string", default: "4" }, layers: { type: "string", default: "2" },
-    url: { type: "string" }, bootstrap: { type: "string" }, rounds: { type: "string", default: "200" }, port: { type: "string" }, strategy: { type: "string", default: "sync" }, base: { type: "string" }, threshold: { type: "string" }, key: { type: "string" }, invite: { type: "string" },
+    url: { type: "string" }, bootstrap: { type: "string" }, rounds: { type: "string", default: "200" }, port: { type: "string" }, strategy: { type: "string", default: "sync" }, base: { type: "string" }, threshold: { type: "string" }, key: { type: "string" }, invite: { type: "string" }, reject: { type: "boolean" },
   },
 });
 
@@ -62,11 +62,31 @@ if (cmd === "generate") {
   };
 } else if (cmd === "worker") {
   const link = connect(a.url!), key = a.key ?? process.env.JABUTI_KEY; // --key: sign every push with this node's identity (needed by auth-enabled studios and coordinators)
-  const r = await runWorker(key ? signedLink(link, await loadKey(key)) : link, log(1e9));
+  const node = key && (await Bun.file(`${key}.node`).exists()) ? (await Bun.file(`${key}.node`).text()).trim() : undefined;
+  const r = await runWorker(key ? signedLink(link, await loadKey(key), node) : link, log(1e9));
   console.log(`worker ${r.worker} did ${r.steps} steps`);
+} else if (cmd === "rotate" || cmd === "recovery" || cmd === "vote") { // key management, all through the studio API
+  const base = a.url ?? "http://localhost:3000", kp = a.key ?? "data/identity/key.json", { existsSync, readFileSync, renameSync, writeFileSync } = await import("node:fs");
+  const post = (p: string, b: object, t?: string, m = "POST") => fetch(`${base}/api/${p}`, { method: m, body: JSON.stringify(b), headers: t ? { authorization: `Bearer ${t}` } : {} }).then((r) => r.json() as Promise<any>);
+  const node = existsSync(`${kp}.node`) ? readFileSync(`${kp}.node`, "utf8").trim() : nodeIdOf((await loadKey(kp)).publicKey); // the id stays the hash of the first key
+  const old = await loadKey(kp), session = async () => { const { nonce } = await post("auth/challenge", {}); return (await post("auth/login", { node, nonce, sig: await answerChallenge(old, nonce, node) })).token as string; };
+  if (cmd === "rotate") {
+    const next = await newIdentity(), rec = await signRotation(old, next, node), r = await post("auth/rotate", rec);
+    if (r.ok) { renameSync(kp, `${kp}.old.${rec.at}`); writeFileSync(kp, JSON.stringify(next)); writeFileSync(`${kp}.node`, node); }
+    console.log(r.ok ? `rotated; node id stays ${node}; old key kept as ${kp}.old.${rec.at}` : `rotate failed: ${r.error}`);
+  } else if (cmd === "recovery") { // make an offline recovery key (keep it OFF this machine) and register its public half
+    const rk = await newIdentity(), r = await post("auth/recovery", { recoveryPub: rk.publicKey, sig: await signRecoveryRegistration(old, node, rk.publicKey) }, await session());
+    if (r.ok) writeFileSync(`${kp}.recovery.json`, JSON.stringify(rk));
+    console.log(r.ok ? `recovery key written to ${kp}.recovery.json: move it offline` : `failed: ${r.error}`);
+  } else {
+    const tok = await session(), { proposals } = await post("auth/proposals", {}, tok, "GET").catch(() => ({ proposals: [] })), p = proposals?.find((x: { id: string }) => x.id === a.invite);
+    if (!p) console.log("no such proposal (pass --invite <proposal id>)");
+    else console.log(JSON.stringify((await post("auth/vote", { id: p.id, approve: !a.reject, sig: await signVote(old, p, !a.reject) }, tok)).proposal?.status ?? "failed"));
+  }
 } else if (cmd === "login") { // prints a studio session token: challenge-response with --key, no passwords
   const base = a.url ?? "http://localhost:3000", post = (p: string, b: object) => fetch(`${base}/api/auth/${p}`, { method: "POST", body: JSON.stringify(b) }).then((r) => r.json() as Promise<any>);
-  const id = await loadKey(a.key ?? "data/identity/key.json"), { nonce } = await post("challenge", {}), r = await post("login", { node: nodeIdOf(id.publicKey), nonce, sig: await answerChallenge(id, nonce) });
+  const kp = a.key ?? "data/identity/key.json", id = await loadKey(kp), node = (await Bun.file(`${kp}.node`).exists()) ? (await Bun.file(`${kp}.node`).text()).trim() : nodeIdOf(id.publicKey);
+  const { nonce } = await post("challenge", {}), r = await post("login", { node, nonce, sig: await answerChallenge(id, nonce, node) });
   console.log(r.token ?? `login failed: ${r.error}`);
 } else if (cmd === "join") { // redeem an invite: registers --key (created if missing) under the invite's role and sponsor
   const id = await loadKey(a.key ?? "data/identity/key.json"), r: any = await (await fetch(`${a.url ?? "http://localhost:3000"}/api/auth/join`, { method: "POST", body: JSON.stringify({ token: a.invite, publicKey: id.publicKey, sig: await sign(id, `jabuti-join|${a.invite}`) }) })).json();
