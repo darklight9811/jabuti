@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
 import { asynchronous, Coordinator, httpHandler, sync, wsRoutes } from "../distributed/index.ts";
+import { demoJob, peer, scaling, simulate } from "../simulator/index.ts";
 import { loadDb, loadTasks, rate, record, runTask, saveDb } from "../evals/index.ts";
 import * as ann from "../annotations/index.ts";
 import { buildManifest, checkSource, defaultPolicy, drift, entryOf, loadIdentity, redact, scanText, verifyManifest, type DeletionRequest, type Manifest, type Policy } from "../governance/index.ts";
@@ -236,6 +237,20 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       case "GET /api/perf": return json({ live: perfLive(), runs: await jsonOr<unknown[]>(perfPath, []) });
       case "POST /api/perf/micro": return json({ matmul: matmulBench(), ops: opBench() });
       case "GET /api/perf/trace": return new Response(JSON.stringify(chromeTrace(bench.spans)), { headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="jabuti-trace.json"' } });
+      case "POST /api/sim": {
+        const n = Math.min(64, Math.max(1, +body.peers || 8)), bad = Math.round(n * (+body.bad || 0)), job = demoJob({ steps: Math.min(200, +body.steps || 12) });
+        const profile = { latencyMs: +body.latency || 0, jitterMs: +body.jitter || 0, dropRate: +body.drop || 0 };
+        const peers = Array.from({ length: n }, (_, i) => peer({ ...profile, behavior: i < bad ? body.behavior : "honest" })), t = +body.timeout || 300;
+        const report = await simulate({ job, strategy: body.strategy, peers, timeoutMs: t });
+        const faulty = bad > 0 || profile.dropRate > 0, control = faulty ? await simulate({ job, strategy: body.strategy, peers: peers.map(() => peer({ latencyMs: profile.latencyMs, jitterMs: profile.jitterMs })), timeoutMs: t }) : null;
+        const fin = (x: number) => (Number.isFinite(x) ? x : null); // NaN is not JSON
+        const slim = (r: typeof report) => ({ ...r, finalLoss: fin(r.finalLoss), history: r.history.map((h) => ({ step: h.step, loss: fin(h.loss) })) });
+        return json({ report: slim(report), control: control && slim(control) });
+      }
+      case "POST /api/sim/scaling": {
+        const counts = (body.counts as number[]).map((x) => Math.min(64, +x)).filter(Boolean);
+        return json(await scaling({ job: demoJob({ steps: Math.min(100, +body.steps || 8) }), strategy: body.strategy, counts, profile: { latencyMs: +body.latency || 0 } }));
+      }
       case "POST /api/train": await startJob(body); return json({ ok: true });
       case "POST /api/stop": killWorkers(); job = null; return json({ ok: true });
       case "GET /api/job":
