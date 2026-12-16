@@ -31,3 +31,14 @@ test("modality mismatch is rejected; stats describe a source", async () => {
   const s = await describeSource(sources[0]!, "text/bytes");
   expect(s).toMatchObject({ samples: 1, tokens: 80, distinct: 1 });
 });
+
+import { sha256 } from "../governance/index.ts";
+import { openSource } from "./index.ts";
+test("governance filters: PII redacted/dropped, deleted hashes excluded", async () => {
+  const text = "meu cpf 529.982.247-25 e email a@b.com";
+  const read = async (extra: object) => { const out: string[] = []; for await (const s of openSource({ id: "x", kind: "inline", modality: "text", text, ...extra } as SourceConfig).samples()) out.push(s.raw as string); return out; };
+  expect(await read({ pii: "redact" })).toEqual(["meu cpf [CPF] e email [EMAIL]"]);
+  expect(await read({ pii: "drop" })).toEqual([]);
+  expect(await read({ exclude: [sha256(text)] })).toEqual([]);
+  expect(await read({})).toEqual([text]);
+});
