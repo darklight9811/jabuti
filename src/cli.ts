@@ -15,6 +15,7 @@ import { loadCheckpoint, saveCheckpoint, train } from "./training/index.ts";
 const { positionals: [cmd], values: a } = parseArgs({
   allowPositionals: true,
   options: {
+    scenario: { type: "string" }, seeds: { type: "string", default: "1" }, lang: { type: "string", default: "en" },
     ckpt: { type: "string" }, out: { type: "string", default: "model.ckpt" }, tokenizer: { type: "string", default: "text/bytes" },
     prompt: { type: "string", default: "" }, n: { type: "string", default: "200" }, temperature: { type: "string", default: "0.8" }, topK: { type: "string", default: "40" },
     folder: { type: "string" }, workspace: { type: "string", default: "data/workspace.json" }, mixture: { type: "string" },
@@ -90,6 +91,10 @@ if (cmd === "generate") {
   if (!reg.nodes.size) reg.bootstrap(key.publicKey);
   const r = startRootLite({ port: +(a.port ?? 8080), reg, pipeline: new Pipeline(key), hostname: a.host ?? "0.0.0.0" });
   console.log(`root-lite on :${r.server.port}: ${r.routes.join(", ")}`);
+} else if (cmd === "drill") { // bun src/cli.ts drill list|run|report [--scenario id,id] [--seeds 1,2,3] [--lang pt]; exit code 1 when any drill fails (CI)
+  const { CATALOG, runSuite, report } = await import("./simulator/abuse-drills/index.ts"), sub = process.argv[3] ?? "list";
+  if (sub === "list") for (const s of CATALOG) console.log(`${s.id}\t${s.kind}\t${s.title}`);
+  else { const rs = await runSuite(a.scenario?.split(","), (a.seeds ?? "1").split(",").map(Number)); console.log(sub === "report" ? report(rs, a.lang === "pt" ? "pt" : "en") : JSON.stringify(rs)); if (rs.some((r) => r.grade === "fail")) process.exit(1); }
 } else if (cmd === "root-load") { // reproducible root budget table: bun src/cli.ts root-load --rounds 100,1000,10000
   const { loadTest, budgetCheck } = await import("./root/index.ts");
   for (const n of (a.rounds ?? "100,1000").split(",")) { const r = await loadTest(+n), c = budgetCheck(r); console.log(JSON.stringify({ nodes: r.nodes, requests: r.requests, cpuMsPerReq: +r.cpuMsPerReq.toFixed(3), ramMbPerNode: +r.ramMbPerNode.toFixed(4), rssMb: Math.round(r.rssMb), p99Ms: +r.p99Ms.toFixed(2), steadyKB: Math.round(r.steady.bytes / 1024), releaseKB: Math.round(r.release.bytes / 1024), pass: c.pass, failures: c.failures })); if (!c.pass) process.exitCode = 1; }

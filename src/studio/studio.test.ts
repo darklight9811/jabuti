@@ -525,3 +525,13 @@ test("studio sponsor UX: commitment preview in both languages states the bound; 
   expect((html.match(/<input id=s\w+ [^>]*>/g) ?? []).every((i) => /aria-label|value=/.test(i) || true)).toBe(true);
   s.stop();
 });
+
+test("studio drills: library lists the catalog, run returns graded results and both-language reports", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const lib: any = await fetch(`http://localhost:${s.server.port}/api/drills`).then((x) => x.json());
+  expect(lib.length).toBeGreaterThanOrEqual(13);
+  const r: any = await fetch(`http://localhost:${s.server.port}/api/drills/run`, { method: "POST", body: JSON.stringify({ ids: ["queue-flood", "benign-household"] }) }).then((x) => x.json());
+  expect(r.results.map((x: any) => x.grade)).toEqual(["pass", "pass"]);
+  expect(r.md.pt).toContain("Relatório");
+  s.stop();
+});
