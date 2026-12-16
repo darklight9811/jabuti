@@ -24,8 +24,8 @@ test("a peer that leaves does not stall the run (async)", async () => {
   expect(r.peers[0]!.left).toBe(true);
 }, 30_000);
 
-test("a NaN-sending peer destroys plain averaging (the case robust aggregation must fix)", async () => {
-  const r = await simulate({ job: demoJob({ steps: 6 }), peers: [peer({ behavior: "nan" }), ...honest(3)] });
+test("a NaN-sending peer destroys plain averaging (the undefended baseline)", async () => {
+  const r = await simulate({ job: demoJob({ steps: 6, aggregator: "plain" }), peers: [peer({ behavior: "nan" }), ...honest(3)] });
   expect(r.damaged).toBe(true);
 }, 30_000);
 
@@ -50,3 +50,34 @@ test("local steps (DiLoCo): 4x fewer pushes for the same number of local steps, 
   expect(bytes(local)).toBeLessThan(bytes(every) * 0.35);
   expect(local.history.at(-1)!.loss).toBeLessThan(local.history[0]!.loss);
 }, 60_000);
+
+test("defended by default: NaN and noise attackers are screened out, loss still falls, trust table names them, ledger verifies", async () => {
+  const peers = [peer({ behavior: "nan" }), peer({ behavior: "noise" }), ...honest(4)];
+  const r = await simulate({ job: demoJob({ steps: 14 }), peers });
+  expect(r.damaged).toBe(false);
+  expect(r.history.at(-1)!.loss).toBeLessThan(r.history[0]!.loss);
+  const bad = Object.entries(r.trust).filter(([, t]) => t.rejected > 0).map(([w]) => w).sort();
+  expect(bad).toEqual([r.peers[0]!.id, r.peers[1]!.id].sort());
+  expect(r.trust[r.peers[2]!.id]!.rejected).toBe(0);
+  expect(r.trust[r.peers[2]!.id]!.score).toBeGreaterThan(0.8);
+  expect(r.ledger).toEqual({ entries: 14, valid: true });
+}, 60_000);
+
+test("replicas=2: a cheater in a pair is caught by its twin; each step is still computed once per shard", async () => {
+  const peers = [peer({ behavior: "noise" }), ...honest(5)]; // shards: (w1,w2) (w3,w4) (w5,w6)
+  const r = await simulate({ job: demoJob({ steps: 8, replicas: 2 }), peers });
+  expect(r.trust[r.peers[0]!.id]!.rejected).toBeGreaterThan(0);
+  expect(r.trust[r.peers[0]!.id]!.last).toContain("replica mismatch");
+  expect(r.history.at(-1)!.loss).toBeLessThan(r.history[0]!.loss);
+}, 60_000);
+
+test("aggregator tree: root hears from the aggregators only, groups screen their own cheaters, training converges", async () => {
+  const peers = [peer({ behavior: "flip" }), ...honest(5)]; // 2 groups of 3
+  const r = await simulate({ job: demoJob({ steps: 10 }), peers, tree: 2 });
+  expect(r.aggregators).toBe(2);
+  expect(r.history.at(-1)!.loss).toBeLessThan(r.history[0]!.loss);
+  const ids = Object.keys(r.trust);
+  expect(ids.filter((w) => !w.includes("."))).toHaveLength(2); // the root only ever sees w1, w2 (the aggregators)
+  expect(r.trust[r.peers[0]!.id]!.rejected).toBeGreaterThan(0); // caught one level down
+  expect(r.ledger.valid).toBe(true);
+}, 90_000);

@@ -13,6 +13,10 @@ export interface JobConfig {
   base?: string;
   /** Where to fetch `ref:` assets (base checkpoints, datasets) from: peers' base URLs. */
   peers?: string[];
+  /** How a round's gradients are combined: "mean" (default), "median", "trimmed:0.2", "krum". Non-mean ones survive cheaters but cost some statistical efficiency. */
+  aggregator?: string;
+  /** Give each shard to this many workers and cross-check them (2 = every update is computed twice, pairs that disagree are thrown out). Costs that much compute. */
+  replicas?: number;
   /** Wire codec for what workers send: "f32" (default), "int8", "topk:0.05", "topk8:0.05". Lossy codecs use error feedback. */
   codec?: string;
   /** DiLoCo-style: each worker runs `localSteps` AdamW steps on its own, then sends the weight delta; the coordinator applies it with Nesterov SGD. `steps` then counts rounds. */
@@ -26,6 +30,9 @@ export interface Update { step: number; done: boolean; weights: Float32Array; /*
 export type WorkerStats = Record<string, number>;
 
 export interface Joined { worker: string; shard: number; job: JobConfig; update: Update }
+
+/** What a worker talks to: the coordinator, or an aggregator node standing in for it. */
+export interface Node { join(): Joined; update(): Update; push(worker: string, step: number, loss: number, payload: Payload, stats?: WorkerStats): Promise<Update> }
 
 /** Worker-side view of a coordinator. HTTP and WebSocket both implement it; strategies and workers never know which. */
 export interface Link {

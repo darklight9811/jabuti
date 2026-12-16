@@ -1,11 +1,11 @@
 import type { Server, ServerWebSocket } from "bun";
 import { bench } from "../../bench/index.ts";
-import type { Coordinator } from "../coordinator.ts";
+import type { Node } from "../protocol.ts";
 import type { Joined, Link, Update } from "../protocol.ts";
 import { decode, encode, f32 } from "./frame.ts";
 
 /** Mount into any Bun.serve: call `upgrade` from fetch (path /ws), pass `websocket` through. */
-export const wsRoutes = (c: Coordinator) => ({
+export const wsRoutes = (c: Node) => ({
   upgrade: (req: Request, server: Server<unknown>) => new URL(req.url).pathname === "/ws" && server.upgrade(req, { data: undefined }),
   websocket: {
     async message(ws: ServerWebSocket<unknown>, data: string | Buffer) {
@@ -47,7 +47,7 @@ export const wsLink = (url: string): Link => {
   };
 };
 
-export const serveWs = (c: Coordinator, port = 0) => {
+export const serveWs = (c: Node, port = 0) => {
   const { upgrade, websocket } = wsRoutes(c);
   return Bun.serve({ port, fetch: (req, s) => (upgrade(req, s) ? undefined : new Response("ws only", { status: 426 })), websocket });
 };

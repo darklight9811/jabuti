@@ -1,4 +1,4 @@
-import { decodePayload, encodePayload, type Coordinator, type Joined, type Link, type Update } from "../distributed/index.ts";
+import { decodePayload, encodePayload, type Joined, type Link, type Node, type Update } from "../distributed/index.ts";
 import { randn } from "../tensor/index.ts";
 import type { PeerProfile } from "./profile.ts";
 
@@ -17,7 +17,7 @@ export const corrupt = (g: Float32Array, kind: PeerProfile["behavior"], r: () =>
 };
 
 /** A Link straight into a Coordinator with latency, jitter, bandwidth, packet loss, slowness, churn and cheating injected. */
-export const simLink = (c: Coordinator, p: PeerProfile, r: () => number, timeoutMs: number, stats: PeerStats): Link => {
+export const simLink = (c: Node, p: PeerProfile, r: () => number, timeoutMs: number, stats: PeerStats): Link => {
   const wire = (bytes: number) => sleep(p.latencyMs + r() * p.jitterMs + (Number.isFinite(p.mbps) ? (bytes * 8) / (p.mbps * 1e6) * 1000 : 0));
   return {
     async join(): Promise<Joined> {

@@ -7,6 +7,7 @@ import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig 
 import { demoJob, peer, scaling, simulate } from "../simulator/index.ts";
 import { loadDb, loadTasks, rate, record, runTask, saveDb } from "../evals/index.ts";
 import * as ann from "../annotations/index.ts";
+import { Ledger, verifyLedger, type LedgerEntry } from "../distributed/index.ts";
 import { buildManifest, checkSource, defaultPolicy, drift, entryOf, loadIdentity, redact, scanText, verifyManifest, type DeletionRequest, type Manifest, type Policy } from "../governance/index.ts";
 import { generate } from "../inference/index.ts";
 import { bench, bottleneck, chromeTrace, matmulBench, opBench } from "../bench/index.ts";
@@ -26,7 +27,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
   const manifestOf = (src: string) => jsonOr<Manifest | null>(join(govDir, "manifests", `${src}.json`), null);
   const annPath = join(root, "annotations", "db.json"), withAnn = async (fn: (db: ann.Db) => unknown) => { const db = await ann.loadDb(annPath), r = await fn(db); await ann.saveDb(annPath, db); return r; };
   /** Communication knobs shared by training jobs and simulations. localSteps > 1 turns on DiLoCo-style rounds. */
-  const syncOpts = (b: any) => ({ ...(b.codec && b.codec !== "f32" ? { codec: String(b.codec) } : {}), ...(+b.localSteps > 1 ? { diloco: { localSteps: +b.localSteps, outerLr: +b.outerLr || 0.7, outerMomentum: b.outerMomentum === undefined ? 0.9 : +b.outerMomentum } } : {}) });
+  const syncOpts = (b: any) => ({ ...(b.aggregator && b.aggregator !== "mean" ? { aggregator: String(b.aggregator) } : {}), ...(+b.replicas > 1 ? { replicas: +b.replicas } : {}), ...(b.codec && b.codec !== "f32" ? { codec: String(b.codec) } : {}), ...(+b.localSteps > 1 ? { diloco: { localSteps: +b.localSteps, outerLr: +b.outerLr || 0.7, outerMomentum: b.outerMomentum === undefined ? 0.9 : +b.outerMomentum } } : {}) });
   const store = new ChunkStore(join(root, "chunks")), seed = chunkRoutes(store), refsPath = join(root, "chunks-refs.json"), peersPath = join(root, "peers.json");
   const downloads = new Map<string, { ref: string; status: string; done: number; total: number; bytes: number; fromPeer: Record<string, number>; error?: string }>();
   const registry = async (ref?: string, meta?: { name: string; kind: Kind }) => {
@@ -108,12 +109,16 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         return { ...rest, kind: "ref" as const, ref, peers: [self()] };
       }));
     }
+    const identity = await loadIdentity(join(govDir, "key.json"));
     const c = new Coordinator(spec, b.strategy === "async" ? asynchronous() : sync(), base && !rank ? getWeights(base.model) : undefined, rank ? base!.model : undefined);
+    c.book.ledger = new Ledger(identity);
     const tokenizer = mix.entries[0]!.tokenizer;
     c.onStep = async () => {
       if (!c.done) return;
       await recordPerf(`${mix.id}${rank ? "+lora" : ""}`);
       const id = `${mix.id}-${Date.now().toString(36)}`;
+      await c.book.ledger!.flush();
+      await Bun.write(join(root, "ledgers", `${id}.json`), JSON.stringify({ publicKey: identity.publicKey, entries: c.book.ledger!.entries }));
       if (rank) { // adapters only: tiny file, base stays untouched
         await saveAdapter(join(adaptersDir, `${id}.adapter`), c.model, { step: c.step, tokenizer, base: `base:${b.init}` });
         await evalCkpt(`adapter:${id}`).catch((e) => console.error("auto-eval failed:", e));
@@ -263,8 +268,8 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         const n = Math.min(64, Math.max(1, +body.peers || 8)), bad = Math.round(n * (+body.bad || 0)), job = demoJob({ steps: Math.min(200, +body.steps || 12), ...syncOpts(body) });
         const profile = { latencyMs: +body.latency || 0, jitterMs: +body.jitter || 0, dropRate: +body.drop || 0 };
         const peers = Array.from({ length: n }, (_, i) => peer({ ...profile, behavior: i < bad ? body.behavior : "honest" })), t = +body.timeout || 300;
-        const report = await simulate({ job, strategy: body.strategy, peers, timeoutMs: t });
-        const faulty = bad > 0 || profile.dropRate > 0, control = faulty ? await simulate({ job, strategy: body.strategy, peers: peers.map(() => peer({ latencyMs: profile.latencyMs, jitterMs: profile.jitterMs })), timeoutMs: t }) : null;
+        const report = await simulate({ job, strategy: body.strategy, peers, timeoutMs: t, tree: Math.min(16, +body.tree || 0) });
+        const faulty = bad > 0 || profile.dropRate > 0, control = faulty ? await simulate({ job, strategy: body.strategy, peers: peers.map(() => peer({ latencyMs: profile.latencyMs, jitterMs: profile.jitterMs })), timeoutMs: t, tree: Math.min(16, +body.tree || 0) }) : null;
         const fin = (x: number) => (Number.isFinite(x) ? x : null); // NaN is not JSON
         const slim = (r: typeof report) => ({ ...r, finalLoss: fin(r.finalLoss), history: r.history.map((h) => ({ step: h.step, loss: fin(h.loss) })) });
         return json({ report: slim(report), control: control && slim(control) });
@@ -273,6 +278,19 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         const counts = (body.counts as number[]).map((x) => Math.min(64, +x)).filter(Boolean);
         return json(await scaling({ job: demoJob({ steps: Math.min(100, +body.steps || 8), ...syncOpts(body) }), strategy: body.strategy, counts, profile: { latencyMs: +body.latency || 0 } }));
       }
+      case "GET /api/trust": {
+        const L = job?.c.book.ledger;
+        if (!job) return json({ live: false });
+        await L?.flush();
+        return json({ live: true, aggregator: job.c.job.aggregator ?? "mean", replicas: job.c.job.replicas ?? 1, workers: job.c.book.table(), ledger: L ? { publicKey: L.id.publicKey, entries: L.entries.length, tail: L.entries.slice(-12).reverse(), verify: await verifyLedger(L.entries, L.id.publicKey) } : null });
+      }
+      case "GET /api/ledger": {
+        const L = job?.c.book.ledger;
+        if (!L) return json({ error: "no live run" }, 404);
+        await L.flush();
+        return new Response(JSON.stringify({ publicKey: L.id.publicKey, entries: L.entries }), { headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="jabuti-ledger.json"' } });
+      }
+      case "POST /api/ledger/verify": return json(await verifyLedger(body.entries as LedgerEntry[], String(body.publicKey)));
       case "GET /api/chunks": {
         const peers = await jsonOr<string[]>(peersPath, []), refs = await registry(), out = [];
         for (const [ref, m] of Object.entries(refs)) {

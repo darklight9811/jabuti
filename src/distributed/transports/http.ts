@@ -1,5 +1,5 @@
 import { bench } from "../../bench/index.ts";
-import type { Coordinator } from "../coordinator.ts";
+import type { Node } from "../protocol.ts";
 import type { Joined, Link, Update } from "../protocol.ts";
 
 const bytes = (u: Update) => new Response(u.weights as unknown as BodyInit, { headers: { "x-step": String(u.step), "x-done": String(u.done), "x-wait": String(u.waitMs ?? 0) } });
@@ -8,7 +8,7 @@ const readUpdate = async (r: Response): Promise<Update> => ({
 });
 
 /** Request handler for the coordinator's HTTP routes; returns undefined for paths it doesn't own (so the studio can mount it). */
-export const httpHandler = (c: Coordinator) => async (req: Request): Promise<Response | undefined> => {
+export const httpHandler = (c: Node) => async (req: Request): Promise<Response | undefined> => {
   const url = new URL(req.url);
   if (req.method === "POST" && url.pathname === "/join") {
     const { worker, shard, job, update } = c.join();
@@ -22,7 +22,7 @@ export const httpHandler = (c: Coordinator) => async (req: Request): Promise<Res
   }
 };
 
-export const serveHttp = (c: Coordinator, port = 0) => {
+export const serveHttp = (c: Node, port = 0) => {
   const h = httpHandler(c);
   return Bun.serve({ port, fetch: async (req) => (await h(req)) ?? new Response("not found", { status: 404 }) });
 };

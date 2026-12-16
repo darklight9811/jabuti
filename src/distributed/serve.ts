@@ -1,9 +1,9 @@
-import type { Coordinator } from "./coordinator.ts";
+import type { Node } from "./protocol.ts";
 import { httpHandler } from "./transports/http.ts";
 import { wsRoutes } from "./transports/ws.ts";
 
 /** One port, both transports: HTTP routes + WebSocket at /ws. */
-export const serve = (c: Coordinator, port = 0) => {
+export const serve = (c: Node, port = 0) => {
   const http = httpHandler(c), { upgrade, websocket } = wsRoutes(c);
   return Bun.serve({
     port,

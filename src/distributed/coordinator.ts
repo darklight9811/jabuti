@@ -3,7 +3,8 @@ import { copyBase, GPT, getWeights, setWeights } from "../model/index.ts";
 import { AdamW, applyGrads, applyOuter, lrAt, NesterovSGD } from "../training/index.ts";
 import { decodePayload, type Payload } from "./codecs.ts";
 import type { Joined, JobConfig, Update, WorkerStats } from "./protocol.ts";
-import type { Hub, Strategy } from "./strategy.ts";
+import { Book } from "./ledger.ts";
+import type { Hub, Strategy, Verdict } from "./strategy.ts";
 
 /** Owns the authoritative weights + optimizer. Transport-agnostic: transports just call join/push. */
 export class Coordinator implements Hub {
@@ -15,6 +16,9 @@ export class Coordinator implements Hub {
   /** latest cumulative stats per worker, as reported with their pushes */
   readonly workerStats = new Map<string, WorkerStats>();
   startedAt = Date.now();
+  /** who was used / rejected, and the signed ledger when one is attached (`book.ledger = new Ledger(identity)`) */
+  readonly book = new Book();
+  private shards = new Map<string, number>();
   private opt: AdamW;
   private outer: NesterovSGD | null;
   private losses: number[] = [];
@@ -29,6 +33,9 @@ export class Coordinator implements Hub {
     this.outer = job.diloco ? new NesterovSGD(job.diloco.outerLr, job.diloco.outerMomentum) : null;
   }
 
+  get agg() { return this.job.aggregator; }
+  shardOf = (w: string) => this.shards.get(w) ?? 0;
+
   get done() { return this.step >= this.job.steps; }
 
   update(): Update {
@@ -37,8 +44,9 @@ export class Coordinator implements Hub {
   }
 
   join(): Joined {
-    const shard = ++this.count, worker = `w${shard}`;
+    const n = ++this.count, shard = Math.ceil(n / (this.job.replicas ?? 1)), worker = `w${n}`;
     this.workers.set(worker, Date.now());
+    this.shards.set(worker, shard);
     return { worker, shard, job: this.job, update: this.update() };
   }
 
@@ -63,13 +71,14 @@ export class Coordinator implements Hub {
     return { ...u, waitMs };
   }
 
-  apply(grads: Float32Array) {
+  apply(grads: Float32Array, verdict: Verdict = { accepted: [], rejected: [] }) {
     if (this.outer) applyOuter(this.model, this.outer, grads);
     else applyGrads(this.model, this.opt, grads, lrAt(this.step, this.job.steps, this.job.lr));
     const loss = this.losses.reduce((a, b) => a + b, 0) / Math.max(1, this.losses.length);
     this.losses = [];
     this.history.push({ step: this.step, loss, at: Date.now() });
     this.step++;
+    this.book.record(this.step, verdict, () => this.update().weights);
     this.onStep?.(this.step, loss);
   }
 }
