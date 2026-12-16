@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFile
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
+import { NAT_PRESETS, simulateNet } from "../simulator/index.ts";
 import { connect as natConnect, NATS } from "../network/index.ts";
 import { estimate, loadTest, Pipeline } from "../root/index.ts";
 import { actionFor, can, guardNode, loadKey, Quorum, Registry, verifyAudit, type NodeRec } from "../identity/index.ts";
@@ -236,6 +237,8 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       case "POST /api/auth/propose": return json({ proposal: quorum!.propose(me!.id, body.action, body.params ?? {}) });
       case "POST /api/auth/vote": // detached signature when given (cli vote); otherwise the authenticated session vouches for the vote (attested)
         return json({ proposal: await quorum!.vote(body.id, me!.id, body.approve !== false, body.sig ?? "session", !body.sig) });
+      case "GET /api/network/presets": return json(NAT_PRESETS);
+      case "POST /api/network/simulate": return json(simulateNet({ peers: Math.min(5000, +body.peers || 1000), preset: body.preset?.nat ? body.preset : String(body.preset ?? "home broadband"), seed: +body.seed || 1, attempts: +body.attempts || undefined, badRelays: +body.badRelays || 0, rootCapacity: +body.rootCapacity || undefined, windowSec: +body.windowSec || undefined }));
       case "GET /api/network/matrix": return json({ nats: NATS, matrix: NATS.map((a) => NATS.map((b) => natConnect({ nat: a }, { nat: b }))) });
       case "POST /api/root/estimate": return json(estimate({ nodes: +body.nodes, releasesPerDay: +body.releasesPerDay, manifestBytes: +body.manifestBytes, msgsPerNodeHour: +body.msgsPerNodeHour, msgBytes: +body.msgBytes, peerShare: +body.peerShare }));
       case "POST /api/root/loadtest": { const r = await loadTest(Math.min(2000, +body.nodes || 200)); return json({ nodes: r.nodes, requests: r.requests, cpuMsPerReq: r.cpuMsPerReq, ramMbPerNode: r.ramMbPerNode, p99Ms: r.p99Ms, steadyBytes: r.steady.bytes, releaseBytes: r.release.bytes }); }

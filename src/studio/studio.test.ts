@@ -447,6 +447,18 @@ test("studio NAT matrix endpoint shows symmetric<->symmetric relayed", async () 
   s.stop();
 });
 
+test("studio network simulation: presets, run, matrix and root load", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const c = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  expect(Object.keys(await c("GET", "network/presets"))).toContain("hostile");
+  const r = await c("POST", "network/simulate", { preset: "hostile", peers: 800, seed: 3 });
+  expect(r.peers).toBe(800);
+  expect(r.shares.relayed).toBeGreaterThan(0.3);
+  expect(Object.keys(r.matrix).length).toBeGreaterThan(3);
+  expect(r.root.msgs).toBeGreaterThan(0);
+  s.stop();
+});
+
 test("studio tokenizer lab: weighted multi-source training, extending a base keeps ids, efficiency per PT/EN/code", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
