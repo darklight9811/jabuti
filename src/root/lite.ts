@@ -1,13 +1,14 @@
 import type { Registry } from "../identity/index.ts";
+import type { ReachDirectory } from "../network/index.ts";
 import { Budget } from "./budget.ts";
 import { Pipeline, type SignedJob } from "./publication.ts";
 
-export interface RootLiteOpts { port?: number; reg: Registry; pipeline: Pipeline; jobs?: () => SignedJob | null; hostname?: string; budget?: Budget }
+export interface RootLiteOpts { port?: number; reg: Registry; pipeline: Pipeline; jobs?: () => SignedJob | null; hostname?: string; budget?: Budget; /** reachability records (signalling) */ reach?: ReachDirectory }
 
 const json = (x: unknown, status = 200, headers: Record<string, string> = {}) => { const body = JSON.stringify(x); return new Response(body, { status, headers: { "content-type": "application/json", "content-length": String(body.length), ...headers } }); };
 
 /** The root's request handler (also used directly by the load test). Every route is in the table below; anything else is 404. */
-export const rootLiteHandler = ({ reg, pipeline, jobs, budget }: Omit<RootLiteOpts, "port" | "hostname">) => {
+export const rootLiteHandler = ({ reg, pipeline, jobs, budget, reach }: Omit<RootLiteOpts, "port" | "hostname">) => {
   const tokenOf = (req: Request) => req.headers.get("authorization")?.replace(/^Bearer /, "");
   const routes: Record<string, (req: Request, url: URL) => Promise<Response> | Response> = {
     // directory with pagination and deltas: ?since=<audit version> returns only nodes touched since then
@@ -30,6 +31,10 @@ export const rootLiteHandler = ({ reg, pipeline, jobs, budget }: Omit<RootLiteOp
       return r.headers.get("if-none-match") === etag ? new Response(null, { status: 304, headers: { etag } }) : json(o, 200, { etag, "cache-control": "public, max-age=31536000, immutable" });
     },
     "GET /releases": () => json(pipeline.items.filter((c) => c.stage === "published").map((c) => c.official), 200, { "cache-control": "public, max-age=30" }),
+    // signalling: tiny signed records with a TTL; the root never relays traffic
+    "POST /reach": async (r) => { if (!reach) return json({ error: "no directory" }, 404); await reach.put((await r.json()) as never); return json({ ok: true }); },
+    "GET /reach": (_r, u) => { const x = reach?.get(u.searchParams.get("node") ?? ""); return x ? json(x) : json({ error: "no fresh record" }, 404); },
+    "GET /relays": () => json(reach?.relays() ?? []),
     "GET /usage": (r) => { const n = reg.session(tokenOf(r)); return n?.role === "root" && budget ? json({ ...budget.usage, byNode: undefined, top: budget.top(), limits: budget.limits, degraded: budget.degraded }) : json({ error: "root only" }, 403); },
   };
   const handle = async (req: Request) => {

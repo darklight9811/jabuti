@@ -439,6 +439,14 @@ test("studio root cost estimate endpoint", async () => {
   s.stop();
 });
 
+test("studio NAT matrix endpoint shows symmetric<->symmetric relayed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const r: any = await fetch(`http://localhost:${s.server.port}/api/network/matrix`).then((x) => x.json()), i = r.nats.indexOf("symmetric");
+  expect(r.matrix[i][i].path).toBe("relay");
+  expect(r.matrix[r.nats.indexOf("full-cone")][r.nats.indexOf("full-cone")].path).toBe("hole-punched");
+  s.stop();
+});
+
 test("studio tokenizer lab: weighted multi-source training, extending a base keeps ids, efficiency per PT/EN/code", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
