@@ -111,3 +111,11 @@ test("DP: noise is added, epsilon is reported and grows, and a budget stops trai
   const quiet = await simulate({ job: demoJob({ steps: 8, privacy: { clip: 1 } }), peers: honest(3) });
   expect(quiet.privacy).toBeNull();
 }, 60_000);
+
+test("a job can pick the compute backend; same learning, and the host process backend is restored", async () => {
+  const { backend } = await import("../tensor/index.ts");
+  const run = (b?: string) => simulate({ job: demoJob({ steps: 5, backend: b }), peers: honest(2) });
+  const [c, k] = [await run(), await run("blocked")];
+  expect(backend().id).toBe("cpu");
+  k.history.forEach((h, i) => expect(Math.abs(h.loss - c.history[i]!.loss)).toBeLessThan(1e-2));
+}, 60_000);

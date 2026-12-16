@@ -1,6 +1,7 @@
 import { makeBatcher } from "../datasets/index.ts";
 import { bench } from "../bench/index.ts";
 import { refFile } from "../chunks/index.ts";
+import { useBackend } from "../tensor/index.ts";
 import { copyBase, getWeights, GPT, setWeights } from "../model/index.ts";
 import { loadCheckpoint } from "../training/index.ts";
 import { ensureTokenizers } from "../tokenizers/index.ts";
@@ -19,6 +20,7 @@ const workerStats = (): WorkerStats => {
 
 export const runWorker = async (link: Link, onStep?: (step: number, loss: number) => void) => {
   const kp = await newKeyPair(), { worker, shard, job, update } = await link.join(kp.publicKey);
+  if (job.backend) useBackend(job.backend);
   const model = new GPT(job.model, job.seed);
   if (job.base) copyBase(model, (await loadCheckpoint(job.base.startsWith("ref:") ? await refFile(job.base.slice(4), job.peers ?? []) : job.base)).model);
   setWeights(model, update.weights, true);

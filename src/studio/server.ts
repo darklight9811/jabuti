@@ -11,6 +11,7 @@ import { Swarm } from "../gossip/index.ts";
 import { Ledger, verifyLedger, type LedgerEntry } from "../distributed/index.ts";
 import { buildManifest, checkSource, defaultPolicy, drift, entryOf, loadIdentity, redact, scanText, verifyManifest, type DeletionRequest, type Manifest, type Policy } from "../governance/index.ts";
 import { generate } from "../inference/index.ts";
+import { backends } from "../tensor/index.ts";
 import { bench, bottleneck, chromeTrace, matmulBench, opBench } from "../bench/index.ts";
 import { applyAdapter, getWeights, loadGPT2, mergeLora, readAdapter, saveAdapter, withLora, type GPT } from "../model/index.ts";
 import { compare, ensureTokenizers, get, list, register, saveBPE, trainBPE, unregister } from "../tokenizers/index.ts";
@@ -28,7 +29,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
   const manifestOf = (src: string) => jsonOr<Manifest | null>(join(govDir, "manifests", `${src}.json`), null);
   const annPath = join(root, "annotations", "db.json"), withAnn = async (fn: (db: ann.Db) => unknown) => { const db = await ann.loadDb(annPath), r = await fn(db); await ann.saveDb(annPath, db); return r; };
   /** Communication knobs shared by training jobs and simulations. localSteps > 1 turns on DiLoCo-style rounds. */
-  const syncOpts = (b: any) => ({ ...(+b.clip > 0 || b.secure ? { privacy: { clip: +b.clip || 1, ...(+b.noise > 0 ? { noise: +b.noise, expected: Math.max(1, +b.workers || +b.peers || 1) } : {}), ...(+b.maxEps > 0 ? { maxEpsilon: +b.maxEps } : {}), ...(b.secure ? { secure: true } : {}) } } : {}), ...(b.aggregator && b.aggregator !== "mean" ? { aggregator: String(b.aggregator) } : {}), ...(+b.replicas > 1 ? { replicas: +b.replicas } : {}), ...(b.codec && b.codec !== "f32" ? { codec: String(b.codec) } : {}), ...(+b.localSteps > 1 ? { diloco: { localSteps: +b.localSteps, outerLr: +b.outerLr || 0.7, outerMomentum: b.outerMomentum === undefined ? 0.9 : +b.outerMomentum } } : {}) });
+  const syncOpts = (b: any) => ({ ...(b.backend && b.backend !== "cpu" ? { backend: String(b.backend) } : {}), ...(+b.clip > 0 || b.secure ? { privacy: { clip: +b.clip || 1, ...(+b.noise > 0 ? { noise: +b.noise, expected: Math.max(1, +b.workers || +b.peers || 1) } : {}), ...(+b.maxEps > 0 ? { maxEpsilon: +b.maxEps } : {}), ...(b.secure ? { secure: true } : {}) } } : {}), ...(b.aggregator && b.aggregator !== "mean" ? { aggregator: String(b.aggregator) } : {}), ...(+b.replicas > 1 ? { replicas: +b.replicas } : {}), ...(b.codec && b.codec !== "f32" ? { codec: String(b.codec) } : {}), ...(+b.localSteps > 1 ? { diloco: { localSteps: +b.localSteps, outerLr: +b.outerLr || 0.7, outerMomentum: b.outerMomentum === undefined ? 0.9 : +b.outerMomentum } } : {}) });
   const store = new ChunkStore(join(root, "chunks")), seed = chunkRoutes(store), refsPath = join(root, "chunks-refs.json"), peersPath = join(root, "peers.json");
   const downloads = new Map<string, { ref: string; status: string; done: number; total: number; bytes: number; fromPeer: Record<string, number>; error?: string }>();
   const registry = async (ref?: string, meta?: { name: string; kind: Kind }) => {
@@ -270,7 +271,8 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         return new Response(Bun.file(join(adaptersDir, `${name}.adapter`)), { headers: { "content-disposition": `attachment; filename="${name}.adapter"` } });
       }
       case "GET /api/perf": return json({ live: perfLive(), runs: await jsonOr<unknown[]>(perfPath, []) });
-      case "POST /api/perf/micro": return json({ matmul: matmulBench(), ops: opBench() });
+      case "POST /api/perf/micro": return json({ matmul: matmulBench(), ops: opBench(), backends: backends().map((be) => ({ id: be.id, matmul: matmulBench(be, [128, 256]) })) });
+      case "GET /api/backends": return json(backends().map((be) => be.id));
       case "GET /api/perf/trace": return new Response(JSON.stringify(chromeTrace(bench.spans)), { headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="jabuti-trace.json"' } });
       case "POST /api/sim": {
         const n = Math.min(64, Math.max(1, +body.peers || 8)), bad = Math.round(n * (+body.bad || 0)), job = demoJob({ steps: Math.min(200, +body.steps || 12), ...syncOpts(body) });
