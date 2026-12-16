@@ -11,7 +11,8 @@ pre{white-space:pre-wrap;background:#0e1115;padding:8px;border-radius:4px}.muted
 <h1>🐢 jabuti studio</h1>
 
 <section><h2>Tokenizers</h2><div id=toks></div>
-<div class=row><select id=ttok></select><input id=ttext value="hello jabuti" size=40><button onclick=tryTok()>tokenize</button></div><div id=tout></div></section>
+<div class=row><select id=ttok></select><input id=ttext value="A informação e a educação chegam à população." size=50><button onclick=tryTok()>tokenize</button><button onclick=cmp()>compare all</button></div><div id=tout></div>
+<div class=row><b>Train BPE</b> on source <select id=trsrc></select> name <input id=trname size=10 value=ptbr> vocab <input id=trv value=1000 size=5><button onclick=trainTok()>train</button><span id=trout class=muted></span></div></section>
 
 <section><h2>Base model (open checkpoint)</h2>
 <div class=muted>HF GPT-2 family folder: config.json + model.safetensors (+ vocab.json, merges.txt for its tokenizer).</div>
@@ -63,9 +64,13 @@ function render(){
   opts(add,W.sources.map(s=>s.id));
   return el('div',{},el('b',{textContent:m.id}),stack,...rows,el('div',{className:'row'},add,ab))}));
  opts($('tmix'),W.mixtures.map(m=>m.id));
+ opts($('trsrc'),W.sources.filter(s=>s.modality==='text').map(s=>s.id));
  opts($('tinit'),[{v:'',t:'scratch'},...S.bases.map(b=>({v:b,t:'base: '+b}))]);opts($('gbase'),[{v:'',t:'latest run'},...S.bases.map(b=>({v:b,t:'base: '+b}))]);
 }
 async function tryTok(){const r=await api('POST','tokenize',{tokenizer:$('ttok').value,text:$('ttext').value});$('tout').replaceChildren(el('div',{className:'muted',textContent:r.count+' tokens'}),...r.ids.map(i=>el('span',{className:'chip',textContent:i})))}
+async function cmp(){const r=await api('POST','tokenizer/compare',{text:$('ttext').value,ids:S.tokenizers.filter(t=>t.modality==='text').map(t=>t.id)});if(!r.map)return;const mx=Math.max(...r.map(x=>x.tokens));
+ $('tout').replaceChildren(...r.map(x=>el('div',{className:'row'},el('span',{textContent:x.id,style:'width:160px'}),(b=>(b.style.width=(x.tokens/mx*400)+'px',b))(el('div',{className:'bar'})),el('span',{className:'muted',textContent:`${x.tokens} tokens · ${x.tokensPerWord.toFixed(2)}/word · ${x.charsPerToken.toFixed(2)} chars/token`}))))}
+async function trainTok(){$('trout').textContent='training…';const r=await api('POST','tokenizer/train',{source:$('trsrc').value,name:$('trname').value,vocab:num('trv')});$('trout').textContent=r.id?`${r.id}: vocab ${r.vocab} from ${r.chars} chars`:'failed';load()}
 function addSource(){const id=$('sid').value.trim(),k=$('skind').value,v=$('sval').value;if(!id||!v)return;
  S.workspace.sources.push(k==='folder'?{id,kind:k,modality:$('smod').value,path:v}:{id,kind:k,modality:'text',text:v});save().then(render)}
 function addMix(){const id=$('mid').value.trim();if(id){S.workspace.mixtures.push({id,entries:[]});save().then(render)}}

@@ -1,11 +1,11 @@
 import { mkdirSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describeSource, loadWorkspace, makeBatcher, saveWorkspace } from "../datasets/index.ts";
+import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
 import { asynchronous, Coordinator, httpHandler, sync, wsRoutes } from "../distributed/index.ts";
 import { generate } from "../inference/index.ts";
 import { getWeights, loadGPT2 } from "../model/index.ts";
-import { ensureTokenizers, get, list } from "../tokenizers/index.ts";
+import { compare, ensureTokenizers, get, list, register, saveBPE, trainBPE, unregister } from "../tokenizers/index.ts";
 import { loadCheckpoint, saveCheckpoint } from "../training/index.ts";
 
 const cli = fileURLToPath(new URL("../cli.ts", import.meta.url));
@@ -63,6 +63,22 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         const t = get(body.tokenizer), ids = t.encode(body.text);
         return json({ ids: [...ids].slice(0, 500), count: ids.length });
       }
+      case "POST /api/tokenizer/train": {
+        if (!/^[\w.-]+$/.test(body.name)) throw new Error("name: letters, digits, . _ -");
+        const w = await loadWorkspace(workspacePath), cfg = w.sources.find((x) => x.id === body.source);
+        if (!cfg || cfg.modality !== "text") throw new Error("pick a text source");
+        const texts: string[] = [];
+        let n = 0;
+        for await (const smp of openSource(cfg).samples()) { texts.push(smp.raw as string); if ((n += (smp.raw as string).length) > 5e6) break; } // ponytail: 5M chars cap; stream if you need more
+        const id = `bpe/${body.name}`, dir = join(dirname(ckptPath), "tokenizers", body.name), t = trainBPE(id, texts, +body.vocab || 1000);
+        await saveBPE(dir, t);
+        unregister(id); register(t);
+        w.tokenizers = [...(w.tokenizers ?? []).filter((x) => x.id !== id), { id, kind: "bpe", dir }];
+        await saveWorkspace(workspacePath, w);
+        return json({ id, vocab: t.vocabSize, merges: t.merges.length, chars: n });
+      }
+      case "POST /api/tokenizer/compare":
+        return json(compare(body.text, (body.ids as string[]).map((i) => get(i))));
       case "POST /api/train": await startJob(body); return json({ ok: true });
       case "POST /api/stop": killWorkers(); job = null; return json({ ok: true });
       case "GET /api/job":
