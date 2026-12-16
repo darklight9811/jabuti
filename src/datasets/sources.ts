@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { refDir } from "../chunks/index.ts";
+import { filterPairs, loadPairs, pairTexts } from "../bilingual/index.ts";
 import { redact, scanText, sha256 } from "../governance/index.ts";
 import type { DataSource, Sample, SourceConfig } from "./source.ts";
 
@@ -24,6 +25,11 @@ export const openSource = (c: SourceConfig): DataSource => ({
       const kept = s.raw.split(/\n\s*\n/).filter((p) => { const k = norm(p); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; });
       return kept.length ? { ...s, raw: kept.join("\n\n") } : null;
     };
+    if (c.kind === "parallel") {
+      const { kept } = filterPairs(await loadPairs(c.path), { license: c.license, origin: c.origin });
+      for (const p of kept) for (const [i, t] of pairTexts(p, c.direction).entries()) { const g = uniq(govern(c, { id: `${c.id}:pair:${p.id}:${i}`, modality: "text", raw: t })); if (g) yield g; }
+      return;
+    }
     if (c.kind === "inline") { const g = uniq(govern(c, { id: c.id, modality: "text", raw: c.text })); if (g) yield g; return; }
     const dir = c.kind === "ref" ? await refDir(c.ref, c.peers) : c.path;
     const files = [...new Bun.Glob("**/*").scanSync({ cwd: dir, onlyFiles: true })].sort();
