@@ -5,3 +5,4 @@ export { Quorum, signVote, CRITICAL, defaultQuorum, type Proposal, type Vote, ty
 export { signRotation, signEmergency, signRecoveryRegistration } from "./registry.ts";
 export { signedLink, guardNode } from "./guard.ts";
 export { loadKey, newIdentity } from "./keys.ts";
+export * as sponsorship from "./sponsorship/index.ts";
