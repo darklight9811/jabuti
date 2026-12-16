@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFile
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
+import { defaultRep, DIMS, entitled, explain, profile as repProfile, qualifies, tier, type Evidence } from "../reputation/index.ts";
 import { buildCard, buildDatasheet, cardBlockers, diffCards, hfFrontMatter, renderCard } from "../cards/index.ts";
 import { checkLicences, releaseBlockers } from "../charter/index.ts";
 import { NAT_PRESETS, simulateNet } from "../simulator/index.ts";
@@ -32,6 +33,7 @@ const json = (x: unknown, status = 200) => Response.json(x, { status });
 export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json", ckptPath = "data/model.ckpt", auth = false, host }: { port?: number; workspacePath?: string; ckptPath?: string; /** require signed identities (sessions for /api, signed pushes for workers) */ auth?: boolean; /** bind address; default 127.0.0.1 unless auth is on (then 0.0.0.0) */ host?: string } = {}) => {
   const idDir = join(dirname(ckptPath), "identity"), studioKeyPath = join(idDir, "key.json"), statePath = join(idDir, "state.json");
   let reg: Registry | undefined, quorum: Quorum | undefined, pipeline: Pipeline | undefined; // present when auth is on
+  const evidence: Evidence[] = []; // ponytail: in memory; a signed ledger file is the next step
   if (auth) {
     mkdirSync(idDir, { recursive: true });
     const saved = (() => { try { return JSON.parse(readFileSync(statePath, "utf8")); } catch { return undefined; } })();
@@ -228,6 +230,9 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
       case "POST /api/auth/propose": return json({ proposal: quorum!.propose(me!.id, body.action, body.params ?? {}) });
       case "POST /api/auth/vote": // detached signature when given (cli vote); otherwise the authenticated session vouches for the vote (attested)
         return json({ proposal: await quorum!.vote(body.id, me!.id, body.approve !== false, body.sig ?? "session", !body.sig) });
+      case "POST /api/reputation/evidence": { const e = body as Evidence; if (!DIMS.includes(e.dim) || !e.node || typeof e.ok !== "boolean") return json({ error: "bad evidence" }, 400); evidence.push({ ...e, id: e.id ?? crypto.randomUUID(), at: e.at ?? Date.now() }); return json({ ok: true, n: evidence.length }); }
+      case "GET /api/reputation/profile": { const node = q.get("node") ?? "", mine = evidence.filter((e) => e.node === node), pr = repProfile(evidence, node, reg?.node(node)?.at ?? Math.min(Date.now(), ...mine.map((e) => e.at)), Date.now()); return json({ ...pr, tier: tier(pr), entitled: entitled(pr), gates: Object.fromEntries(Object.keys(defaultRep.caps).map((c) => [c, qualifies(pr, c)])) }); }
+      case "GET /api/reputation/explain": return json(explain(evidence, q.get("node") ?? "", (q.get("dim") ?? "training") as never, Date.now()));
       case "POST /api/cards/build": { const c = buildCard(body.release ?? {}); return json({ card: c, blockers: cardBlockers(c), md: { en: renderCard(c, "en"), pt: renderCard(c, "pt") }, hf: hfFrontMatter(c), diff: body.previous ? diffCards(buildCard(body.previous), c) : undefined }); }
       case "POST /api/cards/datasheet": return json(buildDatasheet(body));
       case "POST /api/charter/licences": return json(checkLicences(body.inputs ?? [], { license: String(body.license ?? "Apache-2.0"), commercialUse: body.commercialUse !== false }));

@@ -475,3 +475,17 @@ test("studio cards endpoint: gaps block stable, markdown in both languages", asy
   expect(r.md.en).toContain("Missing information");
   s.stop();
 });
+
+test("studio reputation: evidence in, profile with gates out, explanation timeline", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const c = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  for (let i = 0; i < 12; i++) await c("POST", "reputation/evidence", { node: "n1", dim: "relay", ok: true, verified: true, by: "v" + i, at: Date.now() - i * 3600_000 });
+  await c("POST", "reputation/evidence", { node: "n1", dim: "relay", ok: false, verified: true, by: "vx" });
+  const p = await c("GET", "reputation/profile?node=n1");
+  expect(p.algo).toBe("rep/1");
+  expect(p.dims.relay.n).toBe(13);
+  expect(p.gates.relay.ok).toBe(false); // probation: a brand-new identity does not qualify yet
+  expect((await c("GET", "reputation/explain?node=n1&dim=relay")).length).toBe(13);
+  expect((await c("POST", "reputation/evidence", { node: "n1", dim: "bogus", ok: true })).error).toBe("bad evidence");
+  s.stop();
+});
