@@ -31,3 +31,14 @@ Hand-rolled over what Bun ships (WebSocket-over-TLS for the relay path, WebCrypt
 ## Not done / honest limits
 - Hole punching is a model (`punches`) plus real relayed and "direct upgrade" sockets in the test; real NAT boxes are not emulated here (no network namespaces on this Windows machine). The simulator (issue 48) exercises the model at scale; a container/netns harness is the cross-check to add on Linux.
 - STUN servers and UPnP clients are not implemented: `classify` takes the observations as input.
+
+## Relay incentives and abuse control (issue 49, `incentives.ts`)
+- **Credit**: a relay earns bytes only with a `Receipt` signed by **both** endpoints (circuit, relay, window, bytes). Counts must agree within 5%, a receipt redeems once, relay and endpoints must differ, and credit per sponsor tree is capped so a sybil relay farm under one sponsor cannot mint it. The ledger is hash-chained (`AuditLog`); a `hook` lets a payment scheme observe credits later. Non-monetary by design.
+- **Reciprocity**: `standing()` expects nodes that can relay to give back roughly what they use; strict-NAT nodes that cannot relay get a fair-use allowance.
+- **Settings** (`RelaySettings`): max Mbps, monthly GB cap, max circuits, UTC hours, scope (network or own subtree), per-subtree share. `admit()` refuses with clear codes (403 suspended/scope, 429 busy/throttled/subtree quota, 503 outside hours, 507 monthly cap) so clients fail over fast. `monthlyCostUsd` estimates what a cap costs.
+- **Selection**: weighted random over capacity, latency, reputation and low load, never argmax (no hot spot, harder to eclipse); picks prefer independent sponsor trees.
+- **Fair queuing**: round robin across circuits within priority classes (control > delta > bulk), per-circuit cap per round; bulk is refused when a direct or seeder path exists.
+- **Honesty probes**: `Reputation.probe` feeds canary results into an exponential score (newcomers start at 0.5).
+- **Abuse**: `Abuse.report` escalates none → throttle → suspend → revoke with cool-downs, everything is in the audit log, and a root can `appeal` a false positive.
+
+Limits: probes are fed by the caller (no scheduler yet), receipts are verified but not yet exchanged over the wire, and sponsor trees come from the registry through `sponsorOf`.
