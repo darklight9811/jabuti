@@ -52,7 +52,7 @@ export const actionFor = (method: string, path: string): Action | "invite" | nul
   if (path === "/api/auth/policy") return "policy.set";
   if (/^\/api\/auth\/(grant|ungrant)$/.test(path)) return "node.reparent"; // root-only: capabilities change who may aggregate
   if (path === "/api/release/advance") return "checkpoint.publish";
-  if (path === "/api/sponsor/simulate") return null; // pure what-if on the policy
+  if (path === "/api/sponsor/simulate" || path === "/api/abuse/analyze") return null; // pure what-ifs on events the caller supplies // pure what-if on the policy
   if (/^\/api\/(root|reputation)\//.test(path)) return "policy.set"; // evidence is written by roots/verifiers, never by the node it is about
   if (/^\/api\/(generate|safety\/try|ann\/pair)/.test(path)) return "inference.run";
   if (path === "/api/evals/rate") return "metrics.report";
