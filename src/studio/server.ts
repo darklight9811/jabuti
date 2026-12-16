@@ -28,7 +28,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
   const manifestOf = (src: string) => jsonOr<Manifest | null>(join(govDir, "manifests", `${src}.json`), null);
   const annPath = join(root, "annotations", "db.json"), withAnn = async (fn: (db: ann.Db) => unknown) => { const db = await ann.loadDb(annPath), r = await fn(db); await ann.saveDb(annPath, db); return r; };
   /** Communication knobs shared by training jobs and simulations. localSteps > 1 turns on DiLoCo-style rounds. */
-  const syncOpts = (b: any) => ({ ...(b.aggregator && b.aggregator !== "mean" ? { aggregator: String(b.aggregator) } : {}), ...(+b.replicas > 1 ? { replicas: +b.replicas } : {}), ...(b.codec && b.codec !== "f32" ? { codec: String(b.codec) } : {}), ...(+b.localSteps > 1 ? { diloco: { localSteps: +b.localSteps, outerLr: +b.outerLr || 0.7, outerMomentum: b.outerMomentum === undefined ? 0.9 : +b.outerMomentum } } : {}) });
+  const syncOpts = (b: any) => ({ ...(+b.clip > 0 || b.secure ? { privacy: { clip: +b.clip || 1, ...(+b.noise > 0 ? { noise: +b.noise, expected: Math.max(1, +b.workers || +b.peers || 1) } : {}), ...(+b.maxEps > 0 ? { maxEpsilon: +b.maxEps } : {}), ...(b.secure ? { secure: true } : {}) } } : {}), ...(b.aggregator && b.aggregator !== "mean" ? { aggregator: String(b.aggregator) } : {}), ...(+b.replicas > 1 ? { replicas: +b.replicas } : {}), ...(b.codec && b.codec !== "f32" ? { codec: String(b.codec) } : {}), ...(+b.localSteps > 1 ? { diloco: { localSteps: +b.localSteps, outerLr: +b.outerLr || 0.7, outerMomentum: b.outerMomentum === undefined ? 0.9 : +b.outerMomentum } } : {}) });
   const store = new ChunkStore(join(root, "chunks")), seed = chunkRoutes(store), refsPath = join(root, "chunks-refs.json"), peersPath = join(root, "peers.json");
   const downloads = new Map<string, { ref: string; status: string; done: number; total: number; bytes: number; fromPeer: Record<string, number>; error?: string }>();
   const registry = async (ref?: string, meta?: { name: string; kind: Kind }) => {
@@ -290,7 +290,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         const L = job?.c.book.ledger;
         if (!job) return json({ live: false });
         await L?.flush();
-        return json({ live: true, aggregator: job.c.job.aggregator ?? "mean", replicas: job.c.job.replicas ?? 1, workers: job.c.book.table(), ledger: L ? { publicKey: L.id.publicKey, entries: L.entries.length, tail: L.entries.slice(-12).reverse(), verify: await verifyLedger(L.entries, L.id.publicKey) } : null });
+        return json({ live: true, aggregator: job.c.job.aggregator ?? "mean", replicas: job.c.job.replicas ?? 1, workers: job.c.book.table(), privacy: job.c.job.privacy ? { ...job.c.job.privacy, epsilon: job.c.accountant.epsilon, rounds: job.c.accountant.rounds, delta: job.c.accountant.delta } : null, ledger: L ? { publicKey: L.id.publicKey, entries: L.entries.length, tail: L.entries.slice(-12).reverse(), verify: await verifyLedger(L.entries, L.id.publicKey) } : null });
       }
       case "GET /api/ledger": {
         const L = job?.c.book.ledger;

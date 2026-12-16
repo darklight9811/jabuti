@@ -260,3 +260,17 @@ test("studio gossip: swarm trains with no coordinator, peers leave and join, a r
   expect(c.refs.map((r: any) => r.name)).toContain("swarm-3");
   s.stop();
 }, 40_000);
+
+test("studio privacy: real worker processes train with secure sum + DP noise, the budget shows up", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const url = `http://localhost:${s.server.port}`, call = (m: string, p: string, b?: unknown) => fetch(`${url}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  await call("PUT", "workspace", { sources: [{ id: "t", kind: "inline", modality: "text", text: "abcabcabc ".repeat(40) }], mixtures: [{ id: "m", entries: [{ source: "t", weight: 1, tokenizer: "text/bytes" }] }] });
+  await call("POST", "train", { mixture: "m", steps: 3, strategy: "sync", workers: 3, batch: 2, ctx: 8, dim: 16, heads: 2, layers: 1, lr: 0.003, clip: 1, noise: 0.5, secure: true });
+  let p: any;
+  for (let i = 0; i < 150 && !(p?.runs?.length); i++) { await Bun.sleep(200); p = await call("GET", "perf"); }
+  expect(p.runs[0].steps).toBe(3);
+  const t = await call("GET", "trust");
+  expect(t.privacy).toMatchObject({ clip: 1, noise: 0.5, secure: true, rounds: 3 });
+  expect(t.privacy.epsilon).toBeGreaterThan(0);
+  s.stop();
+}, 40_000);

@@ -2,16 +2,16 @@ import { bench } from "../../bench/index.ts";
 import type { Node } from "../protocol.ts";
 import type { Joined, Link, Update } from "../protocol.ts";
 
-const bytes = (u: Update) => new Response(u.weights as unknown as BodyInit, { headers: { "x-step": String(u.step), "x-done": String(u.done), "x-wait": String(u.waitMs ?? 0) } });
+const bytes = (u: Update) => new Response(u.weights as unknown as BodyInit, { headers: { "x-step": String(u.step), "x-done": String(u.done), "x-wait": String(u.waitMs ?? 0), ...(u.roster ? { "x-roster": JSON.stringify(u.roster) } : {}) } });
 const readUpdate = async (r: Response): Promise<Update> => ({
-  step: +r.headers.get("x-step")!, done: r.headers.get("x-done") === "true", waitMs: +(r.headers.get("x-wait") ?? 0), weights: new Float32Array(await r.arrayBuffer()),
+  step: +r.headers.get("x-step")!, done: r.headers.get("x-done") === "true", waitMs: +(r.headers.get("x-wait") ?? 0), weights: new Float32Array(await r.arrayBuffer()), roster: r.headers.has("x-roster") ? JSON.parse(r.headers.get("x-roster")!) : undefined,
 });
 
 /** Request handler for the coordinator's HTTP routes; returns undefined for paths it doesn't own (so the studio can mount it). */
 export const httpHandler = (c: Node) => async (req: Request): Promise<Response | undefined> => {
   const url = new URL(req.url);
   if (req.method === "POST" && url.pathname === "/join") {
-    const { worker, shard, job, update } = c.join();
+    const { worker, shard, job, update } = c.join(url.searchParams.get("key") ?? undefined);
     return Response.json({ worker, shard, job, step: update.step });
   }
   if (req.method === "GET" && url.pathname === "/weights") return bytes(c.update());
@@ -28,8 +28,8 @@ export const serveHttp = (c: Node, port = 0) => {
 };
 
 export const httpLink = (base: string): Link => ({
-  async join() {
-    const j = (await (await fetch(`${base}/join`, { method: "POST" })).json()) as Omit<Joined, "update">;
+  async join(key) {
+    const j = (await (await fetch(`${base}/join${key ? `?key=${key}` : ""}`, { method: "POST" })).json()) as Omit<Joined, "update">;
     return { ...j, update: await readUpdate(await fetch(`${base}/weights`)) };
   },
   async push(worker, step, loss, p, stats) {

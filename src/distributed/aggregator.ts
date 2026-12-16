@@ -23,14 +23,18 @@ export class Aggregator implements Node, Hub {
     this.comp = new Compressor(joined.job.codec ?? "f32");
     this.strategy = sync({ staleMs: o.staleMs });
   }
-  static async connect(up: Link, o: { agg?: string; staleMs?: number; replicas?: number } = {}) { return new Aggregator(up, await up.join(), o); }
+  static async connect(up: Link, o: { agg?: string; staleMs?: number; replicas?: number } = {}) {
+    const j = await up.join();
+    if (j.job.privacy?.secure) throw new Error("secure aggregation needs every worker to talk to the coordinator directly; it does not combine with aggregator nodes");
+    return new Aggregator(up, j, o);
+  }
 
   get step() { return this.current.step; }
   get agg() { return this.o.agg ?? this.joined.job.aggregator; }
   shardOf = (w: string) => this.shards.get(w) ?? 0;
   update = () => this.current;
 
-  join(): Joined {
+  join(_key?: string): Joined {
     const k = ++this.n, worker = `${this.joined.worker}.${k}`, rep = this.o.replicas ?? this.joined.job.replicas ?? 1;
     this.workers.set(worker, Date.now());
     const shard = this.joined.shard * 1000 + Math.ceil(k / rep);
