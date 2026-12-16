@@ -33,20 +33,42 @@ Implement `Tokenizer` (`src/tokenizers/tokenizer.ts`), call `register()`; it app
 ## Known limits (MVP)
 CPU-only and slow (toy-scale models); text/bytes is the only shipped tokenizer; modalities share one id space; workers load data from their own disk; gradients travel uncompressed.
 
-## Roadmap
-Done (one PR each): skeleton, tensor+autograd, model, training, inference, datasets, distributed (HTTP/WebSocket, sync/async), studio.
+## Roadmap (one PR each)
+1. Skeleton + contracts
+2. tensor + autograd
+3. model
+4. training loop
+5. inference
+6. datasets
+7. distributed: coordinator/worker + HTTP transport, sync
+8. distributed: WebSocket transport + async strategy
+9. studio: web UI (data, tokenizers, training, generation)
 
-Toward a decentralized, peer-contributed network (after the MVP). Order matters: cut communication first, decentralize data before control, test with a simulator.
+### Goal: a Brazilian flagship model
+Not the biggest model, the best one for Brazil. Strategy: adapt a strong open base (continued pretraining, instruction tuning, adapters) to PT-BR, then decentralize who contributes compute and data. The from-scratch stack stays as the proof of concept and learning path.
 
-10. network simulator: 20+ in-process fake peers with injected latency, drops and bad actors (used by every later PR's tests)
-11. local steps + compressed weight deltas (DiLoCo-style, int8/top-k with error feedback)
-12. content-addressed chunk store: checkpoints and datasets referenced by hash, fetched torrent-style from any peer
-13. aggregator hierarchy (senders -> aggregators -> root, sample-weighted merging) + robust aggregation (clipping, median/trimmed mean), duplicate-shard verification, signed hash-chained contribution ledger
-14. LoRA-style adapters: peers train and share only small adapters over a frozen, chunk-distributed base (10-100x less compute, memory and bandwidth)
-15. gossip averaging + peer-to-peer transport (WebRTC/libp2p), rotating signed-checkpoint publisher instead of a central coordinator
-16. WebGPU backend so browser tabs can contribute with no install
-17. remaining cost reduction: mixed precision/quantized weights, activation checkpointing, curriculum + data deduplication, distillation from a larger model, inference-only/consumer role
+**Phase A: PT-BR path (first, after the MVP)**
 
-**Web-first rule:** every capability must be operable from the studio, not only the CLI. Each PR from 9 onward ships its UI with it, e.g. 10: run simulated networks from the browser; 11: sync interval/compression controls and per-peer bandwidth; 12: dataset/checkpoint browser with seeders and download progress; 13: aggregator tree, peer reputation, rejected updates, ledger viewer; 14: adapter manager (train, publish, merge); 15: peer map, join/leave, per-group vs global loss; 16: backend picker; 17: precision/cost controls. The CLI stays a thin wrapper over the same HTTP API the studio uses.
+10. open-checkpoint loader (safetensors) + matching base tokenizer, so we start from an open model (check its licence allows commercial use)
+11. PT-BR tokenizer training (fewer tokens per text: accents, cedilla, common words)
+12. evaluation suite + leaderboard in the studio, run on every checkpoint: ENEM/vestibular, OAB, BLUEX, ASSIN/ASSIN2, HateBR, plus a held-out human-rated set (legal, bureaucracy, health triage, support)
+13. data governance: provenance (hash + signer) and licence tracking per sample, PII filtering (LGPD), opt-out/deletion requests, source allow-lists (open gov data, Wikipedia pt, legislation, theses, licensed domain data)
+14. instruction + preference data collection in the web UI, with Brazilian reviewers and red-teaming for culture/safety (politics, religion, race, indigenous peoples)
+15. LoRA-style adapters: train and share only small adapters over a frozen base (10-100x less compute, memory and bandwidth)
+
+**Phase B: decentralize** (order matters: cut communication first, data before control, test with a simulator)
+
+16. network simulator: 20+ in-process fake peers with injected latency, drops and bad actors (used by every later PR's tests)
+17. local steps + compressed weight deltas (DiLoCo-style, int8/top-k with error feedback)
+18. content-addressed chunk store: base checkpoints, adapters and datasets referenced by hash, fetched torrent-style from any peer
+19. aggregator hierarchy (senders -> aggregators -> root, sample-weighted merging) + robust aggregation (clipping, median/trimmed mean), duplicate-shard verification, signed hash-chained contribution ledger
+20. gossip averaging + peer-to-peer transport (WebRTC/libp2p), rotating signed-checkpoint publisher instead of a central coordinator
+21. differential privacy + secure aggregation, for sensitive domains (health, law)
+22. WebGPU backend so browser tabs can contribute with no install
+23. remaining cost reduction: mixed precision/quantized weights, activation checkpointing, curriculum + data deduplication, distillation from a larger model, inference-only/consumer role
+
+**Release governance:** who curates, who approves a checkpoint for release, how bad contributions are rolled back. Decentralized compute still needs a release process.
+
+**Web-first rule:** every capability must be operable from the studio, not only the CLI. Each PR from 9 onward ships its UI with it, e.g. 10: model/tokenizer import; 11: tokenizer trainer with tokens-per-text comparison; 12: leaderboard and per-checkpoint eval history; 13: data provenance browser, PII flags, deletion requests; 14: annotation and review queues; 15: adapter manager (train, publish, merge); 16: run simulated networks; 17: sync interval/compression controls and per-peer bandwidth; 18: dataset/checkpoint browser with seeders; 19: aggregator tree, reputation, rejected updates, ledger viewer; 20: peer map, join/leave, per-group vs global loss; 21: privacy budget; 22: backend picker; 23: precision/cost controls. The CLI stays a thin wrapper over the same HTTP API the studio uses.
 
 `bun install && bun test`
