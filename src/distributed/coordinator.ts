@@ -1,4 +1,4 @@
-import { GPT, getWeights, setWeights } from "../model/index.ts";
+import { copyBase, GPT, getWeights, setWeights } from "../model/index.ts";
 import { AdamW, applyGrads, lrAt } from "../training/index.ts";
 import type { Joined, JobConfig, Update } from "./protocol.ts";
 import type { Hub, Strategy } from "./strategy.ts";
@@ -15,16 +15,17 @@ export class Coordinator implements Hub {
   private snap: { step: number; w: Float32Array } | null = null;
   private count = 0;
 
-  constructor(readonly job: JobConfig, readonly strategy: Strategy, init?: Float32Array) {
+  constructor(readonly job: JobConfig, readonly strategy: Strategy, init?: Float32Array, base?: GPT) {
     this.model = new GPT(job.model, job.seed);
-    if (init) setWeights(this.model, init);
+    if (base) copyBase(this.model, base); // LoRA: frozen base lives on every node, only adapters travel
+    if (init) setWeights(this.model, init, true);
     this.opt = new AdamW({ lr: job.lr });
   }
 
   get done() { return this.step >= this.job.steps; }
 
   update(): Update {
-    if (this.snap?.step !== this.step) this.snap = { step: this.step, w: getWeights(this.model) };
+    if (this.snap?.step !== this.step) this.snap = { step: this.step, w: getWeights(this.model, true) };
     return { step: this.step, done: this.done, weights: this.snap.w };
   }
 

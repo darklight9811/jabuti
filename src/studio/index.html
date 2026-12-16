@@ -35,8 +35,11 @@ pre{white-space:pre-wrap;background:#0e1115;padding:8px;border-radius:4px}.muted
 <div class=row>start from <select id=tinit></select> mixture <select id=tmix></select> steps <input id=steps value=200 size=5> strategy <select id=strat><option>sync<option>async</select>
 local workers <input id=wk value=2 size=2> batch <input id=batch value=8 size=2> ctx <input id=ctx value=64 size=3></div>
 <div class=row>dim <input id=dim value=64 size=3> heads <input id=heads value=4 size=2> layers <input id=layers value=2 size=2> lr <input id=lr value=0.003 size=6>
-<button onclick=train()>start</button><button onclick=stop()>stop</button></div>
+LoRA rank <input id=rank value=0 size=2 title="0 = full training; needs a base model"> alpha <input id=alpha value=0 size=3 title="0 = 2x rank"><button onclick=train()>start</button><button onclick=stop()>stop</button></div>
 <div id=jobinfo class=muted></div><canvas id=chart width=960 height=140></canvas></section>
+
+<section><h2>Adapters (LoRA)</h2><div class=muted>Train with a base model and LoRA rank &gt; 0: only the adapter is saved (and shared with workers), the base stays frozen.</div><div id=adl></div>
+<div class=row><input id=adpath placeholder="import adapter file path" size=40><button onclick=impAd()>import</button></div></section>
 
 <section><h2>Evaluation</h2><div class=muted>Tasks: <code>data/evals/*.jsonl</code> (choice / text / human). Finished runs are evaluated automatically.</div>
 <div class=row>checkpoint <select id=ecp></select><button onclick=runEval()>run all tasks</button><span id=eout class=muted></span></div>
@@ -86,8 +89,10 @@ function render(){
  opts($('tmix'),W.mixtures.map(m=>m.id));
  opts($('gsrc'),W.sources.map(s=>s.id));
  opts($('trsrc'),W.sources.filter(s=>s.modality==='text').map(s=>s.id));
- opts($('ecp'),[{v:'latest',t:'latest run'},...S.runs.map(r=>({v:'run:'+r,t:'run '+r})),...S.bases.map(b=>({v:'base:'+b,t:'base '+b}))]);
- opts($('tinit'),[{v:'',t:'scratch'},...S.bases.map(b=>({v:b,t:'base: '+b}))]);opts($('gbase'),[{v:'',t:'latest run'},...S.bases.map(b=>({v:b,t:'base: '+b}))]);
+ const adn=S.adapters.map(a=>a.name);
+ $('adl').replaceChildren(...S.adapters.map(a=>{const nm=el('input',{placeholder:'new base name',size:14});return el('div',{className:'row'},el('b',{textContent:a.name}),el('span',{className:'muted',textContent:(a.bytes/1024).toFixed(1)+' KB'}),el('a',{href:'/api/adapter/download?name='+a.name,textContent:'download',style:'color:#8fd1a6'}),nm,el('button',{textContent:'merge into new base',onclick:async()=>{if(nm.value){await api('POST','adapter/merge',{adapter:a.name,name:nm.value});load()}}}))}));
+ opts($('ecp'),[{v:'latest',t:'latest run'},...adn.map(a=>({v:'adapter:'+a,t:'adapter '+a})),...S.runs.map(r=>({v:'run:'+r,t:'run '+r})),...S.bases.map(b=>({v:'base:'+b,t:'base '+b}))]);
+ opts($('tinit'),[{v:'',t:'scratch'},...S.bases.map(b=>({v:b,t:'base: '+b}))]);opts($('gbase'),[{v:'latest',t:'latest run'},...adn.map(a=>({v:'adapter:'+a,t:'adapter '+a})),...S.runs.map(r=>({v:'run:'+r,t:'run '+r})),...S.bases.map(b=>({v:'base:'+b,t:'base '+b}))]);
 }
 async function tryTok(){const r=await api('POST','tokenize',{tokenizer:$('ttok').value,text:$('ttext').value});$('tout').replaceChildren(el('div',{className:'muted',textContent:r.count+' tokens'}),...r.ids.map(i=>el('span',{className:'chip',textContent:i})))}
 async function runEval(){$('eout').textContent='running…';const r=await api('POST','evals/run',{ckpt:$('ecp').value});$('eout').textContent=r.tasks?r.tasks+' tasks':'no tasks in data/evals';loadEvals()}
@@ -104,7 +109,7 @@ async function loadAnn(){const a=await api('GET','ann');if(!a.summary)return;opt
 async function addIns(){const w=me();if(!w)return;const r=await api('POST','ann/instruction',{prompt:$('ip').value,response:$('ir').value,author:w});if(r.id){$('ip').value=$('ir').value='';loadAnn()}}
 async function pair(){const r=await api('POST','ann/pair',{ckpt:$('ecp').value,prompt:$('pp').value});if(!r.a)return;const pick=async c=>{const w=me();if(w){await api('POST','ann/pref',{prompt:$('pp').value,a:r.a,b:r.b,chosen:c,rater:w});$('pa').replaceChildren();loadAnn()}};
  $('pa').replaceChildren(el('div',{className:'row'},el('pre',{textContent:'A: '+r.a}),el('pre',{textContent:'B: '+r.b})),el('div',{className:'row'},...['a','b','tie'].map(c=>el('button',{textContent:c==='tie'?'tie':'prefer '+c.toUpperCase(),onclick:()=>pick(c)}))))}
-async function askModel(){const r=await api('POST','generate',{base:$('ecp').value.startsWith('base:')?$('ecp').value.slice(5):'',prompt:$('rp').value,n:80,temperature:.8});if(r.text)$('ro').value=r.text}
+async function askModel(){const r=await api('POST','generate',{model:$('ecp').value,prompt:$('rp').value,n:80,temperature:.8});if(r.text)$('ro').value=r.text}
 async function addRed(){const w=me();if(!w)return;const r=await api('POST','ann/redteam',{prompt:$('rp').value,output:$('ro').value,category:$('rc').value,verdict:$('rv').value,notes:$('rn').value,author:w});if(r.id){$('rp').value=$('ro').value=$('rn').value='';loadAnn()}}
 async function exportAnn(){const r=await api('POST','ann/export',{});$('aout').textContent=r.approved+' approved instructions, '+r.preferences+' preferences exported';load()}
 async function cmp(){const r=await api('POST','tokenizer/compare',{text:$('ttext').value,ids:S.tokenizers.filter(t=>t.modality==='text').map(t=>t.id)});if(!r.map)return;const mx=Math.max(...r.map(x=>x.tokens));
@@ -124,11 +129,12 @@ function addSource(){const id=$('sid').value.trim(),k=$('skind').value,v=$('sval
  S.workspace.sources.push(k==='folder'?{id,kind:k,modality:$('smod').value,path:v}:{id,kind:k,modality:'text',text:v});const s=S.workspace.sources.at(-1);s.license=$('slic').value.trim()||undefined;s.origin=$('sorg').value.trim()||undefined;save().then(render)}
 function addMix(){const id=$('mid').value.trim();if(id){S.workspace.mixtures.push({id,entries:[]});save().then(render)}}
 const num=id=>+$(id).value;
+async function impAd(){const r=await api('POST','adapter/import',{path:$('adpath').value});if(r.name)load()}
 async function importBase(){$('bout').textContent='importing…';const r=await api('POST','import',{dir:$('bdir').value,name:$('bname').value,maxCtx:num('bctx'),licenseOk:$('blic').checked});
  $('bout').textContent=r.cfg?`${r.arch}: ${(r.params/1e6).toFixed(1)}M params, ctx ${r.cfg.ctx}, tokenizer ${r.tokenizer??'none (add one)'}`:'failed';load()}
-const train=()=>api('POST','train',{init:$('tinit').value,mixture:$('tmix').value,steps:num('steps'),strategy:$('strat').value,workers:num('wk'),batch:num('batch'),ctx:num('ctx'),dim:num('dim'),heads:num('heads'),layers:num('layers'),lr:num('lr')});
+const train=()=>api('POST','train',{rank:num('rank'),alpha:num('alpha'),init:$('tinit').value,mixture:$('tmix').value,steps:num('steps'),strategy:$('strat').value,workers:num('wk'),batch:num('batch'),ctx:num('ctx'),dim:num('dim'),heads:num('heads'),layers:num('layers'),lr:num('lr')});
 const stop=()=>api('POST','stop',{});
-const gen=async()=>{$('gout').textContent='…';const r=await api('POST','generate',{base:$('gbase').value,prompt:$('prompt').value,n:num('gn'),temperature:num('gt')});$('gout').textContent=r.text?$('prompt').value+r.text:''};
+const gen=async()=>{$('gout').textContent='…';const r=await api('POST','generate',{model:$('gbase').value,prompt:$('prompt').value,n:num('gn'),temperature:num('gt')});$('gout').textContent=r.text?$('prompt').value+r.text:''};
 function chart(h){const c=$('chart'),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);if(h.length<2)return;
  const mx=Math.max(...h),mn=Math.min(...h);g.strokeStyle='#4aa3df';g.beginPath();h.forEach((v,i)=>{const x=i/(h.length-1)*c.width,y=c.height-8-(v-mn)/(mx-mn||1)*(c.height-16);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();
  g.fillStyle='#8a95a5';g.fillText(mx.toFixed(2),4,12);g.fillText(mn.toFixed(2),4,c.height-2)}

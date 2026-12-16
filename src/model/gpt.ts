@@ -1,7 +1,10 @@
 import { add, embedding, gelu, layerNorm, matmul, reshape, scale, softmax, tensor, Tensor, transpose, rng, randn } from "../tensor/index.ts";
 
-export interface GPTConfig { vocab: number; ctx: number; dim: number; heads: number; layers: number }
-export interface Param { name: string; t: Tensor }
+export type LoraTarget = "q" | "k" | "v" | "o" | "w1" | "w2";
+/** Low-rank adapters on the chosen matrices: y = xW + (x A B) * alpha/rank. The base is frozen; only A and B train. */
+export interface LoraConfig { rank: number; alpha: number; targets: LoraTarget[] }
+export interface GPTConfig { vocab: number; ctx: number; dim: number; heads: number; layers: number; lora?: LoraConfig }
+export interface Param { name: string; t: Tensor; adapter?: boolean }
 
 const maskCache = new Map<number, Tensor>();
 const causal = (T: number) => {
@@ -22,11 +25,11 @@ export class GPT {
   constructor(public cfg: GPTConfig, seed = 1) {
     const { vocab, ctx, dim, heads, layers } = cfg, hs = dim / heads, r = rng(seed);
     if (dim % heads) throw new Error("dim must be divisible by heads");
-    const make = (name: string, shape: number[], std: number, fill?: number) => {
+    const make = (name: string, shape: number[], std: number, fill?: number, adapter = false) => {
       const n = shape.reduce((a, b) => a * b, 1);
       const t = tensor(fill === undefined ? Array.from({ length: n }, () => randn(r) * std) : new Array(n).fill(fill), shape, true);
       this.p.set(name, t);
-      this.params.push({ name, t });
+      this.params.push({ name, t, adapter });
     };
     make("wte", [vocab, dim], 0.02);
     make("wpe", [ctx, dim], 0.02);
@@ -44,13 +47,32 @@ export class GPT {
       make(`${l}.w2`, [4 * dim, dim], proj); make(`${l}.b2`, [dim], 0, 0);
     }
     make("lnf.g", [dim], 0, 1); make("lnf.b", [dim], 0, 0);
+
+    if (cfg.lora) { // adapters are appended after all base params, so base order never changes
+      const { rank, targets } = cfg.lora, base = [...this.params];
+      for (const { name, t } of base) {
+        if (!targets.includes(name.split(".").at(-1) as LoraTarget) || t.shape.length !== 2) continue;
+        make(`${name}.A`, [t.shape[0]!, rank], 1 / Math.sqrt(t.shape[0]!), undefined, true);
+        make(`${name}.B`, [rank, t.shape[1]!], 0, 0, true);
+      }
+      for (const { t } of base) t.requiresGrad = false;
+    }
   }
+
+  /** Parameters that receive gradients (everything, or only the adapters under LoRA). */
+  get trainable() { return this.params.filter((p) => p.t.requiresGrad); }
 
   private w = (n: string) => this.p.get(n)!;
 
+  /** x·W, plus the low-rank path when `name` has an adapter. */
+  private lin = (x: Tensor, name: string) => {
+    const y = matmul(x, this.w(name)), a = this.p.get(`${name}.A`);
+    return a ? add(y, scale(matmul(matmul(x, a), this.w(`${name}.B`)), this.cfg.lora!.alpha / this.cfg.lora!.rank)) : y;
+  };
+
   /** ids: B*T tokens row-major -> logits [B*T, vocab]. Output head is tied to wte. */
   forward(ids: Int32Array, B: number, T: number): Tensor {
-    const { ctx, dim, heads, layers } = this.cfg, hs = dim / heads, w = this.w;
+    const { ctx, dim, heads, layers } = this.cfg, hs = dim / heads, w = this.w, lin = this.lin;
     if (T > ctx) throw new Error(`T=${T} > ctx=${ctx}`);
     const pos = new Int32Array(B * T).map((_, i) => i % T);
     let x = add(embedding(w("wte"), ids), embedding(w("wpe"), pos));
@@ -58,16 +80,16 @@ export class GPT {
       const h = layerNorm(x, w(`${l}.ln1.g`), w(`${l}.ln1.b`));
       let att: Tensor | null = null;
       for (let i = 0; i < heads; i++) {
-        const q = reshape(add(matmul(h, w(`${l}.${i}.q`)), w(`${l}.${i}.qb`)), [B, T, hs]);
-        const k = reshape(add(matmul(h, w(`${l}.${i}.k`)), w(`${l}.${i}.kb`)), [B, T, hs]);
-        const v = reshape(add(matmul(h, w(`${l}.${i}.v`)), w(`${l}.${i}.vb`)), [B, T, hs]);
+        const q = reshape(add(lin(h, `${l}.${i}.q`), w(`${l}.${i}.qb`)), [B, T, hs]);
+        const k = reshape(add(lin(h, `${l}.${i}.k`), w(`${l}.${i}.kb`)), [B, T, hs]);
+        const v = reshape(add(lin(h, `${l}.${i}.v`), w(`${l}.${i}.vb`)), [B, T, hs]);
         const a = matmul(softmax(add(scale(matmul(q, transpose(k)), 1 / Math.sqrt(hs)), causal(T))), v);
-        const o = matmul(reshape(a, [B * T, hs]), w(`${l}.${i}.o`));
+        const o = lin(reshape(a, [B * T, hs]), `${l}.${i}.o`);
         att = att ? add(att, o) : o;
       }
       x = add(x, add(att!, w(`${l}.bo`)));
       const h2 = layerNorm(x, w(`${l}.ln2.g`), w(`${l}.ln2.b`));
-      x = add(x, add(matmul(gelu(add(matmul(h2, w(`${l}.w1`)), w(`${l}.b1`))), w(`${l}.w2`)), w(`${l}.b2`)));
+      x = add(x, add(lin(gelu(add(lin(h2, `${l}.w1`), w(`${l}.b1`))), `${l}.w2`), w(`${l}.b2`)));
     }
     return matmul(layerNorm(x, w("lnf.g"), w("lnf.b")), transpose(w("wte")));
   }
