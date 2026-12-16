@@ -1,4 +1,4 @@
-import { GPT, getWeights } from "../model/index.ts";
+import { GPT, getWeights, setWeights } from "../model/index.ts";
 import { AdamW, applyGrads, lrAt } from "../training/index.ts";
 import type { Joined, JobConfig, Update } from "./protocol.ts";
 import type { Hub, Strategy } from "./strategy.ts";
@@ -15,8 +15,9 @@ export class Coordinator implements Hub {
   private snap: { step: number; w: Float32Array } | null = null;
   private count = 0;
 
-  constructor(readonly job: JobConfig, readonly strategy: Strategy) {
+  constructor(readonly job: JobConfig, readonly strategy: Strategy, init?: Float32Array) {
     this.model = new GPT(job.model, job.seed);
+    if (init) setWeights(this.model, init);
     this.opt = new AdamW({ lr: job.lr });
   }
 

@@ -13,3 +13,4 @@ export const get = (id: string): Tokenizer<any> => {
 };
 export const list = (modality?: string) =>
   [...tokenizers.values()].filter((t) => !modality || t.modality === modality);
+export const has = (id: string) => tokenizers.has(id);
