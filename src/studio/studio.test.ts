@@ -159,3 +159,18 @@ test("studio performance: live breakdown, run history, kernel benchmark, trace",
   expect((await (await fetch(`${url}/api/perf/trace`)).json()).traceEvents.length).toBeGreaterThan(0);
   s.stop();
 }, 30_000);
+
+test("studio simulator: faulty run is compared with an ideal control; NaN attacker is reported as destroyed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const url = `http://localhost:${s.server.port}`, call = (m: string, p: string, b?: unknown) => fetch(`${url}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  const ok = await call("POST", "sim", { peers: 4, steps: 5, strategy: "sync", latency: 1 });
+  expect(ok.control).toBeNull();
+  expect(ok.report.steps).toBe(5);
+  const bad = await call("POST", "sim", { peers: 4, steps: 5, strategy: "sync", bad: 0.25, behavior: "nan" });
+  expect(bad.report.damaged).toBe(true);
+  expect(bad.report.finalLoss).toBeNull();
+  expect(bad.control.damaged).toBe(false);
+  const sc = await call("POST", "sim/scaling", { counts: [1, 2], steps: 3, strategy: "sync", latency: 1 });
+  expect(sc.map((r: any) => r.peers)).toEqual([1, 2]);
+  s.stop();
+}, 40_000);

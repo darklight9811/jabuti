@@ -1,0 +1,51 @@
+import { asynchronous, Coordinator, runWorker, sync, type JobConfig, type Strategy } from "../distributed/index.ts";
+import { rng } from "../tensor/index.ts";
+import { simLink, type PeerStats } from "./link.ts";
+import { peer, type PeerProfile } from "./profile.ts";
+
+export interface SimOpts {
+  job: JobConfig;
+  strategy?: "sync" | "async" | Strategy;
+  peers: PeerProfile[];
+  /** a lost push is noticed after this long; also how long sync waits for a silent peer */
+  timeoutMs?: number;
+  seed?: number;
+}
+
+export const makeStrategy = (s: SimOpts["strategy"], staleMs: number): Strategy => (typeof s === "object" ? s : s === "async" ? asynchronous() : sync({ staleMs }));
+
+export interface SimReport {
+  steps: number; wallMs: number; finalLoss: number; damaged: boolean; strategy: string;
+  history: { step: number; loss: number }[]; peers: PeerStats[]; bytesPerStep: number;
+}
+
+/** Real training in-process: a real Coordinator and real workers, over links that misbehave on purpose. Compute shares one CPU, so read results as protocol behaviour (loss, bytes, stalls under latency), not as parallel speedup. */
+export const simulate = async ({ job, strategy = "sync", peers, timeoutMs = 300, seed = 1 }: SimOpts): Promise<SimReport> => {
+  const r = rng(seed), strat = makeStrategy(strategy, timeoutMs * 2), c = new Coordinator(job, strat);
+  const stats: PeerStats[] = peers.map((p) => ({ id: "", steps: 0, bytesOut: 0, bytesIn: 0, drops: 0, left: false, behavior: p.behavior }));
+  const t0 = performance.now();
+  await Promise.allSettled(peers.map((p, i) => runWorker(simLink(c, p, r, timeoutMs, stats[i]!))));
+  const wallMs = performance.now() - t0, tail = c.history.slice(-5), finalLoss = tail.reduce((a, h) => a + h.loss, 0) / Math.max(1, tail.length);
+  const bytes = stats.reduce((n, s) => n + s.bytesOut, 0);
+  return {
+    steps: c.step, wallMs, finalLoss, damaged: !Number.isFinite(finalLoss) || c.history.length === 0, strategy: strat.id,
+    history: c.history.map((h) => ({ step: h.step, loss: h.loss })), peers: stats, bytesPerStep: c.step ? bytes / c.step : 0,
+  };
+};
+
+/** Same job at several peer counts (identical per-peer profile). */
+export const scaling = async (o: Omit<SimOpts, "peers"> & { counts: number[]; profile?: Partial<PeerProfile> }) => {
+  const rows = [];
+  for (const n of o.counts) {
+    const rep = await simulate({ ...o, peers: Array.from({ length: n }, () => peer(o.profile)) });
+    rows.push({ peers: n, wallMs: rep.wallMs, steps: rep.steps, finalLoss: rep.finalLoss, bytesPerStep: rep.bytesPerStep, stepsPerSec: rep.steps / (rep.wallMs / 1000) });
+  }
+  return rows;
+};
+
+/** A tiny, fast job for tests and the studio demo. */
+export const demoJob = (o: Partial<JobConfig> = {}): JobConfig => ({
+  model: { vocab: 256, ctx: 16, dim: 16, heads: 2, layers: 1 }, seed: 1, lr: 5e-3, steps: 12, batch: 2,
+  sources: [{ id: "t", kind: "inline", modality: "text", text: "abcabcabc ".repeat(60) }],
+  mixture: { id: "m", entries: [{ source: "t", weight: 1, tokenizer: "text/bytes" }] }, ...o,
+});
