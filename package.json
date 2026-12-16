@@ -2,6 +2,8 @@
   "name": "jabuti",
   "private": true,
   "type": "module",
-  "scripts": { "test": "bun test", "typecheck": "bunx tsc --noEmit" },
+  "scripts": { "test": "bun test", "typecheck": "bunx tsc --noEmit",
+    "bench": "bun src/bench/run.ts",
+    "bench:save": "bun src/bench/run.ts --save" },
   "devDependencies": { "@types/bun": "latest", "typescript": "latest" }
 }

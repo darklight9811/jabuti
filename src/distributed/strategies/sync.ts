@@ -1,3 +1,4 @@
+import { bench } from "../../bench/index.ts";
 import type { Hub, Strategy } from "../strategy.ts";
 
 /** Barrier + average: every live worker contributes to each step. Workers silent for `staleMs` stop being waited for. */
@@ -9,7 +10,7 @@ export const sync = ({ staleMs = 20_000 } = {}): Strategy => {
     const now = Date.now();
     if (![...hub.workers].every(([w, seen]) => grads.has(w) || now - seen > staleMs)) return;
     const avg = new Float32Array([...grads.values()][0]!.length);
-    for (const g of grads.values()) for (let i = 0; i < avg.length; i++) avg[i]! += g[i]! / grads.size;
+    bench.span("aggregate", () => { for (const g of grads.values()) for (let i = 0; i < avg.length; i++) avg[i]! += g[i]! / grads.size; });
     const done = waiters;
     grads = new Map(); waiters = [];
     if (timer) clearInterval(timer), (timer = null);

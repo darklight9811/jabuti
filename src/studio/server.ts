@@ -7,6 +7,7 @@ import { loadDb, loadTasks, rate, record, runTask, saveDb } from "../evals/index
 import * as ann from "../annotations/index.ts";
 import { buildManifest, checkSource, defaultPolicy, drift, entryOf, loadIdentity, redact, scanText, verifyManifest, type DeletionRequest, type Manifest, type Policy } from "../governance/index.ts";
 import { generate } from "../inference/index.ts";
+import { bench, bottleneck, chromeTrace, matmulBench, opBench } from "../bench/index.ts";
 import { applyAdapter, getWeights, loadGPT2, mergeLora, readAdapter, saveAdapter, withLora, type GPT } from "../model/index.ts";
 import { compare, ensureTokenizers, get, list, register, saveBPE, trainBPE, unregister } from "../tokenizers/index.ts";
 import { loadCheckpoint, saveCheckpoint } from "../training/index.ts";
@@ -22,6 +23,27 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
   const policyOf = () => jsonOr<Policy>(join(govDir, "policy.json"), defaultPolicy), requestsOf = () => jsonOr<DeletionRequest[]>(join(govDir, "requests.json"), []);
   const manifestOf = (src: string) => jsonOr<Manifest | null>(join(govDir, "manifests", `${src}.json`), null);
   const annPath = join(root, "annotations", "db.json"), withAnn = async (fn: (db: ann.Db) => unknown) => { const db = await ann.loadDb(annPath), r = await fn(db); await ann.saveDb(annPath, db); return r; };
+  const perfPath = join(root, "perf", "runs.json");
+  /** Where time went, from what workers reported (their own phase totals) plus this process's coordinator-side spans. */
+  const perfLive = () => {
+    if (!job) return null;
+    const c = job.c, elapsed = (Date.now() - c.startedAt) / 1000, workers = [...c.workerStats].map(([id, st]) => ({ ...st, id }) as Record<string, number | string>);
+    const phases: Record<string, { sum: number }> = {};
+    for (const w of workers) for (const [k, v] of Object.entries(w)) if (k !== "id" && k !== "tokens") (phases[k] ??= { sum: 0 }).sum += Number(v);
+    const snap = bench.snapshot(), tokens = workers.reduce((n, w) => n + Number(w.tokens ?? 0), 0), pushes = snap.counters["net.pushes"] ?? 0;
+    return {
+      step: c.step, elapsed, tokensPerSec: tokens / Math.max(1e-9, elapsed), stepMs: c.step ? (elapsed * 1000) / c.step : 0,
+      workers, report: bottleneck(phases), coordinator: snap.phases, staleness: snap.stats.staleness ?? null,
+      bytes: { in: snap.counters["net.bytes.in"] ?? 0, out: snap.counters["net.bytes.out"] ?? 0 }, dropRate: pushes ? (snap.counters["net.dropped"] ?? 0) / pushes : 0, memory: snap.memory,
+    };
+  };
+  const recordPerf = async (label: string) => {
+    const p = perfLive();
+    if (!p || !job) return;
+    const runs = await jsonOr<unknown[]>(perfPath, []);
+    runs.push({ label, at: Date.now(), strategy: job.strategy, workers: p.workers.length, steps: p.step, tokensPerSec: p.tokensPerSec, stepMs: p.stepMs, verdict: p.report.verdict, share: p.report.share, dropRate: p.dropRate, bytes: p.bytes });
+    await Bun.write(perfPath, JSON.stringify(runs.slice(-50)));
+  };
   const names = (d: string) => { try { return readdirSync(d).filter((f) => f.endsWith(".ckpt")).map((f) => f.slice(0, -5)); } catch { return []; } };
   const adaptersDir = join(root, "adapters");
   const adapterNames = () => { try { return readdirSync(adaptersDir).filter((f) => f.endsWith(".adapter")).map((f) => ({ name: f.slice(0, -8), bytes: statSync(join(adaptersDir, f)).size })); } catch { return []; } };
@@ -49,6 +71,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
 
   const startJob = async (b: any) => {
     killWorkers();
+    bench.reset();
     const w = await loadWorkspace(workspacePath), mix = w.mixtures.find((m) => m.id === b.mixture);
     if (!mix) throw new Error(`unknown mixture ${b.mixture}`);
     await ensureTokenizers(w.tokenizers);
@@ -67,6 +90,7 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
     const tokenizer = mix.entries[0]!.tokenizer;
     c.onStep = async () => {
       if (!c.done) return;
+      await recordPerf(`${mix.id}${rank ? "+lora" : ""}`);
       const id = `${mix.id}-${Date.now().toString(36)}`;
       if (rank) { // adapters only: tiny file, base stays untouched
         await saveAdapter(join(adaptersDir, `${id}.adapter`), c.model, { step: c.step, tokenizer, base: `base:${b.init}` });
@@ -209,6 +233,9 @@ export const startStudio = ({ port = 3000, workspacePath = "data/workspace.json"
         if (!/^[\w.-]+$/.test(name)) throw new Error("bad name");
         return new Response(Bun.file(join(adaptersDir, `${name}.adapter`)), { headers: { "content-disposition": `attachment; filename="${name}.adapter"` } });
       }
+      case "GET /api/perf": return json({ live: perfLive(), runs: await jsonOr<unknown[]>(perfPath, []) });
+      case "POST /api/perf/micro": return json({ matmul: matmulBench(), ops: opBench() });
+      case "GET /api/perf/trace": return new Response(JSON.stringify(chromeTrace(bench.spans)), { headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="jabuti-trace.json"' } });
       case "POST /api/train": await startJob(body); return json({ ok: true });
       case "POST /api/stop": killWorkers(); job = null; return json({ ok: true });
       case "GET /api/job":

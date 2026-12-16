@@ -37,3 +37,14 @@ test("WebSocket transport with sync strategy ends in agreement", async () => {
   server.stop(true);
   expect(getWeights(a.model)).toEqual(getWeights(c.model));
 });
+
+test("workers report phase stats and the coordinator splits barrier wait from transfer", async () => {
+  const c = new Coordinator({ ...job, steps: 6 }, sync()), server = serveHttp(c), url = `http://localhost:${server.port}`;
+  await Promise.all([runWorker(httpLink(url)), runWorker(httpLink(url))]);
+  server.stop(true);
+  const [w] = [...c.workerStats.values()];
+  expect(c.workerStats.size).toBe(2);
+  expect(w!.forward).toBeGreaterThan(0);
+  expect(w!.tokens).toBeGreaterThan(0);
+  expect("net.wait" in w!).toBe(true);
+});

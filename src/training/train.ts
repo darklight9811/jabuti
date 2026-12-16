@@ -1,3 +1,4 @@
+import { bench } from "../bench/index.ts";
 import type { GPT } from "../model/index.ts";
 import type { Batch } from "./batch.ts";
 import { AdamW, lrAt } from "./optimizer.ts";
@@ -10,8 +11,11 @@ export const train = ({ model, next, steps, lr, onStep }: TrainOpts) => {
   const opt = new AdamW({ lr });
   let loss = NaN;
   for (let s = 0; s < steps; s++) {
-    const r = computeGrads(model, next());
-    applyGrads(model, opt, r.grads, lrAt(s, steps, lr));
+    const r = bench.span("step", () => {
+      const r = computeGrads(model, next());
+      applyGrads(model, opt, r.grads, lrAt(s, steps, lr));
+      return r;
+    });
     loss = r.loss;
     onStep?.(s, loss);
   }

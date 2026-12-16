@@ -1,0 +1,37 @@
+import { expect, test } from "bun:test";
+import { bench, bottleneck, chromeTrace, matmulBench, regressions } from "./index.ts";
+
+test("spans, counters, observations, trace export", async () => {
+  bench.reset();
+  expect(bench.span("a", () => 42)).toBe(42);
+  await bench.spanAsync("b", async () => { await Bun.sleep(5); });
+  bench.add("c", 7);
+  bench.count("tokens", 3); bench.count("tokens", 4);
+  bench.observe("staleness", 2); bench.observe("staleness", 4);
+  const s = bench.snapshot();
+  expect(s.phases.a!.n).toBe(1);
+  expect(s.phases.b!.sum).toBeGreaterThanOrEqual(4);
+  expect(s.phases.c!.sum).toBe(7);
+  expect(s.counters.tokens).toBe(7);
+  expect(s.stats.staleness).toMatchObject({ n: 2, min: 2, max: 4, last: 4 });
+  const t = chromeTrace(bench.spans);
+  expect(t.traceEvents.map((e) => e.name)).toEqual(["a", "b", "c"]);
+  expect(t.traceEvents[0]).toMatchObject({ ph: "X", pid: 1, tid: 1 });
+});
+
+test("bottleneck verdict", () => {
+  expect(bottleneck({ forward: { sum: 70 }, backward: { sum: 20 }, "net.wait": { sum: 10 } }).verdict).toBe("compute-bound");
+  expect(bottleneck({ forward: { sum: 10 }, "net.rtt": { sum: 40 }, "net.wait": { sum: 50 } }).verdict).toBe("network-bound");
+  expect(bottleneck({ forward: { sum: 40 }, "data.batch": { sum: 30 }, "net.wait": { sum: 30 } }).verdict).toBe("balanced");
+});
+
+test("regression check is direction-aware and tolerant", () => {
+  const base = { g: { value: 10, better: "higher" as const }, ms: { value: 10, better: "lower" as const } };
+  expect(regressions(base, { g: { value: 8, better: "higher" }, ms: { value: 12, better: "lower" } }, 0.3)).toEqual([]);
+  expect(regressions(base, { g: { value: 5, better: "higher" }, ms: { value: 20, better: "lower" } }, 0.3).map((r) => r.metric)).toEqual(["g", "ms"]);
+  expect(regressions(base, { g: { value: 50, better: "higher" }, ms: { value: 1, better: "lower" } })).toEqual([]); // faster is fine
+});
+
+test("matmul microbenchmark reports positive GFLOPS", () => {
+  expect(matmulBench(undefined, [32])[0]!.gflops).toBeGreaterThan(0);
+});

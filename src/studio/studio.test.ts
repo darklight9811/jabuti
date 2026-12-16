@@ -142,3 +142,20 @@ test("studio LoRA: train adapter on a base, share only the adapter, generate wit
   expect((await call("GET", "state")).bases.sort()).toEqual(["merged", "tiny"]);
   s.stop();
 }, 40_000);
+
+test("studio performance: live breakdown, run history, kernel benchmark, trace", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const url = `http://localhost:${s.server.port}`, call = (m: string, p: string, b?: unknown) => fetch(`${url}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  await call("PUT", "workspace", { sources: [{ id: "t", kind: "inline", modality: "text", text: "abcabcabc ".repeat(40) }], mixtures: [{ id: "m", entries: [{ source: "t", weight: 1, tokenizer: "text/bytes" }] }] });
+  await call("POST", "train", { mixture: "m", steps: 8, strategy: "sync", workers: 2, batch: 2, ctx: 8, dim: 16, heads: 2, layers: 1, lr: 0.003 });
+  let p: any;
+  for (let i = 0; i < 100 && !(p?.runs?.length); i++) { await Bun.sleep(200); p = await call("GET", "perf"); }
+  expect(p.runs[0]).toMatchObject({ label: "m", workers: 2, steps: 8 });
+  expect(p.runs[0].tokensPerSec).toBeGreaterThan(0);
+  expect(p.live.workers.length).toBe(2);
+  expect(p.live.report.verdict).toMatch(/-bound$|balanced/);
+  expect(p.live.coordinator.aggregate.n).toBeGreaterThan(0);
+  expect((await call("POST", "perf/micro", {})).matmul[0].gflops).toBeGreaterThan(0);
+  expect((await (await fetch(`${url}/api/perf/trace`)).json()).traceEvents.length).toBeGreaterThan(0);
+  s.stop();
+}, 30_000);

@@ -34,41 +34,48 @@ Implement `Tokenizer` (`src/tokenizers/tokenizer.ts`), call `register()`; it app
 CPU-only and slow (toy-scale models); text/bytes is the only shipped tokenizer; modalities share one id space; workers load data from their own disk; gradients travel uncompressed.
 
 ## Roadmap (one PR each)
-1. Skeleton + contracts
-2. tensor + autograd
-3. model
-4. training loop
-5. inference
-6. datasets
-7. distributed: coordinator/worker + HTTP transport, sync
-8. distributed: WebSocket transport + async strategy
-9. studio: web UI (data, tokenizers, training, generation)
+1. ✅ Skeleton + contracts
+2. ✅ tensor + autograd
+3. ✅ model
+4. ✅ training loop
+5. ✅ inference
+6. ✅ datasets
+7. ✅ distributed: coordinator/worker + HTTP transport, sync
+8. ✅ distributed: WebSocket transport + async strategy
+9. ✅ studio: web UI (data, tokenizers, training, generation)
 
 ### Goal: a Brazilian flagship model
 Not the biggest model, the best one for Brazil. Strategy: adapt a strong open base (continued pretraining, instruction tuning, adapters) to PT-BR, then decentralize who contributes compute and data. The from-scratch stack stays as the proof of concept and learning path.
 
-**Phase A: PT-BR path (first, after the MVP)**
+**Benchmarkability (cross-cutting, first):** the whole process must be measurable so bottlenecks are found with data, not guesses.
 
-10. open-checkpoint loader (safetensors) + matching base tokenizer, so we start from an open model (check its licence allows commercial use)
-11. PT-BR tokenizer training (fewer tokens per text: accents, cedilla, common words)
-12. evaluation suite + leaderboard in the studio, run on every checkpoint: ENEM/vestibular, OAB, BLUEX, ASSIN/ASSIN2, HateBR, plus a held-out human-rated set (legal, bureaucracy, health triage, support)
-13. data governance: provenance (hash + signer) and licence tracking per sample, PII filtering (LGPD), opt-out/deletion requests, source allow-lists (open gov data, Wikipedia pt, legislation, theses, licensed domain data)
-14. instruction + preference data collection in the web UI, with Brazilian reviewers and red-teaming for culture/safety (politics, religion, race, indigenous peoples)
-15. LoRA-style adapters: train and share only small adapters over a frozen base (10-100x less compute, memory and bandwidth)
+10. ✅ `bench` slice: spans/metrics API used by every slice. Tokens/s, step time and a per-phase breakdown (data load, tokenize, forward, backward, optimizer, serialize, network send, aggregate, idle/wait per worker), kernel microbenchmarks (matmul GFLOPS per backend, per-op time), memory use, network metrics (bytes, RTT, staleness, drop rate). Chrome-trace/Perfetto export, saved baselines and regression checks in CI, a bottleneck report (compute- vs communication- vs data-bound), and scaling curves from the simulator. Every later PR must add its own spans and benchmarks.
+
+**Phase A: PT-BR path (after benchmarking)**
+
+11. ✅ open-checkpoint loader (safetensors) + matching base tokenizer, so we start from an open model (check its licence allows commercial use)
+12. ✅ PT-BR tokenizer training (fewer tokens per text: accents, cedilla, common words)
+13. ✅ evaluation suite + leaderboard in the studio, run on every checkpoint: ENEM/vestibular, OAB, BLUEX, ASSIN/ASSIN2, HateBR, plus a held-out human-rated set (legal, bureaucracy, health triage, support)
+14. ✅ data governance: provenance (hash + signer) and licence tracking per sample, PII filtering (LGPD), opt-out/deletion requests, source allow-lists (open gov data, Wikipedia pt, legislation, theses, licensed domain data)
+15. ✅ instruction + preference data collection in the web UI, with Brazilian reviewers and red-teaming for culture/safety (politics, religion, race, indigenous peoples)
+16. ✅ LoRA-style adapters: train and share only small adapters over a frozen base (10-100x less compute, memory and bandwidth)
 
 **Phase B: decentralize** (order matters: cut communication first, data before control, test with a simulator)
 
-16. network simulator: 20+ in-process fake peers with injected latency, drops and bad actors (used by every later PR's tests)
-17. local steps + compressed weight deltas (DiLoCo-style, int8/top-k with error feedback)
-18. content-addressed chunk store: base checkpoints, adapters and datasets referenced by hash, fetched torrent-style from any peer
-19. aggregator hierarchy (senders -> aggregators -> root, sample-weighted merging) + robust aggregation (clipping, median/trimmed mean), duplicate-shard verification, signed hash-chained contribution ledger
-20. gossip averaging + peer-to-peer transport (WebRTC/libp2p), rotating signed-checkpoint publisher instead of a central coordinator
-21. differential privacy + secure aggregation, for sensitive domains (health, law)
-22. WebGPU backend so browser tabs can contribute with no install
-23. remaining cost reduction: mixed precision/quantized weights, activation checkpointing, curriculum + data deduplication, distillation from a larger model, inference-only/consumer role
+17. network simulator: 20+ in-process fake peers with injected latency, drops and bad actors (used by every later PR's tests)
+18. local steps + compressed weight deltas (DiLoCo-style, int8/top-k with error feedback)
+19. content-addressed chunk store: base checkpoints, adapters and datasets referenced by hash, fetched torrent-style from any peer
+20. aggregator hierarchy (senders -> aggregators -> root, sample-weighted merging) + robust aggregation (clipping, median/trimmed mean), duplicate-shard verification, signed hash-chained contribution ledger
+21. gossip averaging + peer-to-peer transport (WebRTC/libp2p), rotating signed-checkpoint publisher instead of a central coordinator
+22. differential privacy + secure aggregation, for sensitive domains (health, law)
+23. WebGPU backend so browser tabs can contribute with no install
+24. remaining cost reduction: mixed precision/quantized weights, activation checkpointing, curriculum + data deduplication, distillation from a larger model, inference-only/consumer role
 
 **Release governance:** who curates, who approves a checkpoint for release, how bad contributions are rolled back. Decentralized compute still needs a release process.
 
-**Web-first rule:** every capability must be operable from the studio, not only the CLI. Each PR from 9 onward ships its UI with it, e.g. 10: model/tokenizer import; 11: tokenizer trainer with tokens-per-text comparison; 12: leaderboard and per-checkpoint eval history; 13: data provenance browser, PII flags, deletion requests; 14: annotation and review queues; 15: adapter manager (train, publish, merge); 16: run simulated networks; 17: sync interval/compression controls and per-peer bandwidth; 18: dataset/checkpoint browser with seeders; 19: aggregator tree, reputation, rejected updates, ledger viewer; 20: peer map, join/leave, per-group vs global loss; 21: privacy budget; 22: backend picker; 23: precision/cost controls. The CLI stays a thin wrapper over the same HTTP API the studio uses.
+**Web-first rule:** every capability must be operable from the studio, not only the CLI. Each PR from 9 onward ships its UI with it, e.g. 10: performance tab (timeline, per-phase breakdown, bottleneck report, run comparison); 11: model/tokenizer import; 12: tokenizer trainer with tokens-per-text comparison; 13: leaderboard and per-checkpoint eval history; 14: data provenance browser, PII flags, deletion requests; 15: annotation and review queues; 16: adapter manager (train, publish, merge); 17: run simulated networks; 18: sync interval/compression controls and per-peer bandwidth; 19: dataset/checkpoint browser with seeders; 20: aggregator tree, reputation, rejected updates, ledger viewer; 21: peer map, join/leave, per-group vs global loss; 22: privacy budget; 23: backend picker; 24: precision/cost controls. The CLI stays a thin wrapper over the same HTTP API the studio uses.
 
 `bun install && bun test`
+
+## Performance
+`bun run bench` (kernel GFLOPS, per-op ms, tokens/s, step ms) compares against `bench/baseline.json` (`bun run bench:save` to create it on your machine; baselines are hardware-specific so it is git-ignored). The studio's Performance section shows the per-worker breakdown (forward / backward / data / transfer / barrier wait), bottleneck verdict, bytes, staleness, drop rate, run history and a Perfetto trace download.

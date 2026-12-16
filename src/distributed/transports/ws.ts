@@ -1,4 +1,5 @@
 import type { Server, ServerWebSocket } from "bun";
+import { bench } from "../../bench/index.ts";
 import type { Coordinator } from "../coordinator.ts";
 import type { Joined, Link, Update } from "../protocol.ts";
 import { decode, encode } from "./frame.ts";
@@ -13,8 +14,8 @@ export const wsRoutes = (c: Coordinator) => ({
         const { worker, shard, job, update } = c.join();
         ws.sendBinary(encode({ id, worker, shard, job, step: update.step, done: update.done }, update.weights));
       } else if (head.type === "push") {
-        const u = await c.push(head.worker, head.step, head.loss, payload);
-        ws.sendBinary(encode({ id, step: u.step, done: u.done }, u.weights));
+        const u = await c.push(head.worker, head.step, head.loss, payload, head.stats);
+        ws.sendBinary(encode({ id, step: u.step, done: u.done, wait: u.waitMs }, u.weights));
       }
     },
   },
@@ -31,13 +32,17 @@ export const wsLink = (url: string): Link => {
     const id = ++n;
     return new Promise<ReturnType<typeof decode>>((res) => { pending.set(id, res); ws.send(encode({ ...head, id }, payload)); });
   };
-  const upd = (r: ReturnType<typeof decode>): Update => ({ step: r.head.step, done: r.head.done, weights: r.payload });
+  const upd = (r: ReturnType<typeof decode>): Update => ({ step: r.head.step, done: r.head.done, weights: r.payload, waitMs: r.head.wait });
   return {
     async join() {
       const r = await call({ type: "join" });
       return { worker: r.head.worker, shard: r.head.shard, job: r.head.job, update: upd(r) } satisfies Joined;
     },
-    push: async (worker, step, loss, grads) => upd(await call({ type: "push", worker, step, loss }, grads)),
+    push: async (worker, step, loss, grads, stats) => {
+      const u = upd(await call({ type: "push", worker, step, loss, stats }, grads));
+      bench.count("net.bytes.out", grads.byteLength); bench.count("net.bytes.in", u.weights.byteLength);
+      return u;
+    },
     close: () => ws.close(),
   };
 };

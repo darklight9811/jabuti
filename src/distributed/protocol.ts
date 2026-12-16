@@ -13,7 +13,10 @@ export interface JobConfig {
 }
 
 /** Latest weights, and whether training is over. */
-export interface Update { step: number; done: boolean; weights: Float32Array }
+export interface Update { step: number; done: boolean; weights: Float32Array; /** time the coordinator held this push (barrier wait), so workers can split RTT from idle */ waitMs?: number }
+
+/** Cumulative per-worker phase totals (ms) and tokens, sent along with each push for the performance tab. */
+export type WorkerStats = Record<string, number>;
 
 export interface Joined { worker: string; shard: number; job: JobConfig; update: Update }
 
@@ -21,6 +24,6 @@ export interface Joined { worker: string; shard: number; job: JobConfig; update:
 export interface Link {
   join(): Promise<Joined>;
   /** Send grads computed at `step`; resolves with the weights to continue from (sync: after the round completes). */
-  push(worker: string, step: number, loss: number, grads: Float32Array): Promise<Update>;
+  push(worker: string, step: number, loss: number, grads: Float32Array, stats?: WorkerStats): Promise<Update>;
   close?(): void;
 }
