@@ -52,6 +52,7 @@ export const actionFor = (method: string, path: string): Action | "invite" | nul
   if (path === "/api/auth/policy") return "policy.set";
   if (/^\/api\/auth\/(grant|ungrant)$/.test(path)) return "node.reparent"; // root-only: capabilities change who may aggregate
   if (path === "/api/release/advance") return "checkpoint.publish";
+  if (/^\/api\/root\//.test(path)) return "policy.set";
   if (/^\/api\/(generate|safety\/try|ann\/pair)/.test(path)) return "inference.run";
   if (path === "/api/evals/rate") return "metrics.report";
   if (/^\/api\/ann\/(instruction|pref|redteam|review)/.test(path)) return "data.contribute";

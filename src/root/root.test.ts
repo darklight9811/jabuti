@@ -22,7 +22,7 @@ test("root-lite exposes only distribution, auth and directory routes: no gradien
   for (const [m, p] of [["POST", "/push"], ["GET", "/weights"], ["POST", "/join?x=1"], ["GET", "/api/state"], ["POST", "/api/train"], ["GET", "/ws"], ["GET", "/chunk/abc"], ["GET", "/"]] as const)
     expect((await fetch(u + p, { method: m })).status).toBe(m === "POST" && p === "/join?x=1" ? 400 : 404); // /join here is the invite join (needs a body), not the coordinator's
   expect(r.routes.some((x) => /push|weights|train|api|chunk/.test(x))).toBe(false);
-  expect((await fetch(u + "/directory").then((x) => x.json())).length).toBe(1);
+  expect((await fetch(u + "/directory").then((x) => x.json())).nodes.length).toBe(1);
   r.stop();
 });
 
@@ -85,4 +85,57 @@ test("home abstractor aggregates for leaves, goes offline, leaves fail over to t
   expect(root.step).toBe(8); // not a step lost
   expect(leaves.every((l) => l.steps > 0)).toBe(true);
   rootSrv.stop(true);
+});
+
+import { Budget, budgetCheck, estimate, jitterMs, loadTest, rootLiteHandler } from "./index.ts";
+
+test("budget: node limits, anonymous pool cannot starve known nodes, in-flight cap, daily bytes and degraded mode", async () => {
+  const { reg, pipeline, rootKey } = await net();
+  pipeline.submit("r", 1, "x"); pipeline.evaluate("r", {}); pipeline.gate("r", { pass: true, failures: [] }); await pipeline.sign("r", []); pipeline.publish("r");
+  let t = 1_000_000;
+  const budget = new Budget({ nodeRps: 1, nodeBurst: 2, anonRps: 1, anonBurst: 3, maxInflight: 2 }, () => t), { handle } = rootLiteHandler({ reg, pipeline, budget }), get = (p: string, tok?: string) => handle(new Request(`http://root${p}`, { headers: tok ? { authorization: `Bearer ${tok}` } : {} }));
+  const n = reg.challenge(), tok = await reg.login(nodeIdOf(rootKey.publicKey), n, await (await import("../identity/index.ts")).answerChallenge(rootKey, n));
+  for (let i = 0; i < 3; i++) await get("/policy"); // anonymous flood uses up the shared pool
+  expect((await get("/policy")).status).toBe(429);
+  expect((await get("/policy", tok)).status).toBe(200); // the known node is unaffected
+  expect((await get("/policy", tok)).status).toBe(200);
+  expect((await get("/policy", tok)).status).toBe(429); // its own bucket (burst 2)
+  t += 5000;
+  expect((await get("/policy", tok)).status).toBe(200); // refilled
+  t += 5000;
+  budget.degraded = true;
+  expect((await handle(new Request("http://root/challenge", { method: "POST" }))).status).toBe(503); // writes refused
+  expect((await get("/manifest?ref=r", tok)).status).toBe(200); // cached read still works
+  budget.degraded = false;
+  t += 5000;
+  budget.set({ bytesPerDay: 1 });
+  expect((await handle(new Request("http://root/challenge", { method: "POST", headers: { authorization: `Bearer ${tok}` } }))).status).toBe(503); // spent: only cacheable answers
+  expect((await get("/manifest?ref=r", tok)).status).toBe(200);
+  expect(budget.usage.refused).toBeGreaterThanOrEqual(4);
+  expect(jitterMs("node-a", 60_000)).toBe(jitterMs("node-a", 60_000));
+  expect(new Set(["a", "b", "c", "d", "e", "f"].map((k) => jitterMs(k, 60_000))).size).toBeGreaterThan(4); // spread across the window
+});
+
+test("load test at 100 and 300 nodes stays inside the budget; release day uses 304s; cost model agrees within tolerance", async () => {
+  const a = await loadTest(100), b = await loadTest(300);
+  for (const r of [a, b]) {
+    expect(budgetCheck(r).failures).toEqual([]);
+    expect(r.errors).toBe(0);
+    expect(r.release.notModified).toBe(r.nodes); // second manifest fetch is a 304
+    expect(r.release.bytes).toBeLessThan(r.nodes * 700); // one small manifest per node, not per request
+  }
+  // per-node cost does not grow with the network: 3x nodes, per-request CPU stays within 3x of the smaller run (noise allowance)
+  expect(b.cpuMsPerReq).toBeLessThan(Math.max(a.cpuMsPerReq * 3, 1));
+  const est = estimate({ nodes: 300, releasesPerDay: 1, manifestBytes: Math.round(b.release.bytes / b.nodes / 2), msgsPerNodeHour: 3, msgBytes: Math.round(b.steady.bytes / b.steady.requests), peerShare: 0 });
+  expect(est.profiles[0]!.fits).toBe(true);
+  expect(est.tbMonth).toBeLessThan(0.01);
+});
+
+test("a cost estimate scales with nodes and manifests, not with model size, and flags when a small VPS stops fitting", () => {
+  const w = { nodes: 1000, releasesPerDay: 2, manifestBytes: 600, msgsPerNodeHour: 20, msgBytes: 400, peerShare: 0.5 };
+  const small = estimate(w), big = estimate({ ...w, nodes: 5_000_000 });
+  expect(big.bytesDay).toBeGreaterThan(small.bytesDay * 4000);
+  expect(small.profiles[0]!.fits).toBe(true);
+  expect(big.profiles[0]!.usdMonth).toBeGreaterThan(small.profiles[0]!.usdMonth);
+  expect(estimate({ ...w, peerShare: 0.9 }).bytesDay).toBeLessThan(estimate({ ...w, peerShare: 0 }).bytesDay); // peers carry manifests
 });

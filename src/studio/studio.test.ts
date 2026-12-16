@@ -428,6 +428,17 @@ test("studio release pipeline: candidate cannot be published until evaluated, ga
   s.stop();
 });
 
+test("studio root cost estimate endpoint", async () => {
+  const { answerChallenge, loadKey, nodeIdOf } = await import("../identity/index.ts");
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, auth: true, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const u = `http://localhost:${s.server.port}/api/`, call = (m: string, p: string, b?: unknown, tok?: string) => fetch(u + p, { method: m, body: b ? JSON.stringify(b) : undefined, headers: tok ? { authorization: `Bearer ${tok}` } : {} }).then((r) => r.json()) as Promise<any>;
+  await Bun.sleep(100);
+  const key = await loadKey(join(dir, "identity", "key.json")), { nonce } = await call("POST", "auth/challenge", {}), tok = (await call("POST", "auth/login", { node: nodeIdOf(key.publicKey), nonce, sig: await answerChallenge(key, nonce) })).token;
+  const e = await call("POST", "root/estimate", { nodes: 1000, releasesPerDay: 2, manifestBytes: 600, msgsPerNodeHour: 20, msgBytes: 400, peerShare: 0.5 }, tok);
+  expect(e.profiles[0].fits).toBe(true);
+  s.stop();
+});
+
 test("studio tokenizer lab: weighted multi-source training, extending a base keeps ids, efficiency per PT/EN/code", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
