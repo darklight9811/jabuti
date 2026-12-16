@@ -325,3 +325,25 @@ test("studio eval report endpoint flags a regression against the base", async ()
   expect(r.regressions).toEqual(["en/qa"]);
   s.stop();
 });
+
+test("studio tokenizer lab: weighted multi-source training, extending a base keeps ids, efficiency per PT/EN/code", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  const inl = (id: string, text: string) => ({ id, kind: "inline", modality: "text", text: text.repeat(40) });
+  await call("PUT", "workspace", { sources: [inl("en", "The quick brown fox jumps over the lazy dog. "), inl("pt", "A informação e a educação chegam à população. ")], mixtures: [] });
+  const a = await call("POST", "tokenizer/train", { name: "enonly", sources: [{ source: "en", weight: 1 }], vocab: 300 });
+  const b = await call("POST", "tokenizer/train", { name: "both", sources: [{ source: "en", weight: 1 }, { source: "pt", weight: 3 }], extend: "bpe/enonly", vocab: 340 });
+  expect(b.vocab).toBeGreaterThan(a.vocab);
+  expect(b.tokensPerChar.new.pt).toBeLessThan(b.tokensPerChar.base.pt);
+  const e = await call("POST", "tokenizer/efficiency", { ids: ["bpe/enonly", "bpe/both"], texts: { pt: "A educação da população.", en: "The lazy dog.", code: "x = 1" } });
+  expect(e.length).toBe(2);
+  expect(e[1].tokensPerChar.pt).toBeLessThan(e[0].tokensPerChar.pt);
+  s.stop();
+});
+
+test("studio quality endpoint reports passing checks", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const c = await fetch(`http://localhost:${s.server.port}/api/quality`).then((r) => r.json()) as { ok: boolean }[];
+  expect(c.length).toBe(8); expect(c.every((x) => x.ok)).toBe(true);
+  s.stop();
+});

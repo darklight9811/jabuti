@@ -45,6 +45,9 @@ export class BPE implements Tokenizer<string> {
     return hit;
   }
 
+  /** The tokens (as vocab strings) a byte-mapped word splits into under this tokenizer; used to continue training from it. */
+  tokensOf(word: string) { return this.word(word).map((i) => this.inv[i]!); }
+
   encode(text: string) {
     const ids: number[] = [];
     for (const m of text.match(PRETOKENIZE) ?? []) ids.push(...this.word([...new TextEncoder().encode(m)].map((b) => b2u.get(b)!).join("")));
