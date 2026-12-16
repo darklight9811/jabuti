@@ -2,6 +2,8 @@
 import { parseArgs } from "node:util";
 import { loadWorkspace, makeBatcher, type Mixture, type SourceConfig } from "./datasets/index.ts";
 import { asynchronous, connect, Coordinator, runWorker, serve, sync } from "./distributed/index.ts";
+import { GossipNode, GossipPeer } from "./gossip/index.ts";
+import { newIdentity } from "./governance/index.ts";
 import { generate } from "./inference/index.ts";
 import { GPT } from "./model/index.ts";
 import { ensureTokenizers, get } from "./tokenizers/index.ts";
@@ -15,7 +17,7 @@ const { positionals: [cmd], values: a } = parseArgs({
     folder: { type: "string" }, workspace: { type: "string", default: "data/workspace.json" }, mixture: { type: "string" },
     steps: { type: "string", default: "500" }, lr: { type: "string", default: "3e-3" }, batch: { type: "string", default: "8" },
     ctx: { type: "string", default: "64" }, dim: { type: "string", default: "64" }, heads: { type: "string", default: "4" }, layers: { type: "string", default: "2" },
-    url: { type: "string" }, port: { type: "string" }, strategy: { type: "string", default: "sync" },
+    url: { type: "string" }, bootstrap: { type: "string" }, rounds: { type: "string", default: "200" }, port: { type: "string" }, strategy: { type: "string", default: "sync" },
   },
 });
 
@@ -58,6 +60,15 @@ if (cmd === "generate") {
 } else if (cmd === "worker") {
   const r = await runWorker(connect(a.url!), log(1e9));
   console.log(`worker ${r.worker} did ${r.steps} steps`);
+} else if (cmd === "gossip") { // serverless peer: trains on --folder, averages with whoever it knows (--bootstrap url,url), learns more peers from replies
+  const { sources, mix } = await dataArgs(), ctx = +a.ctx!, data = await makeBatcher(sources, mix, { ctx, B: +a.batch!, seed: 1 + Math.floor(Math.random() * 1e6) });
+  const model = new GPT({ vocab: data.vocab, ctx, dim: +a.dim!, heads: +a.heads!, layers: +a.layers! }, 1); // same seed everywhere = same starting weights
+  const node = new GossipNode(new GossipPeer(`peer-${Math.random().toString(36).slice(2, 7)}`, "cli", model, data, +a.lr!, await newIdentity()), (a.bootstrap ?? "").split(",").filter(Boolean));
+  node.start(+(a.port ?? 0));
+  console.log(`gossip peer on ${node.url}; join others with: bun src/cli.ts gossip --bootstrap ${node.url} --folder <dir>`);
+  await node.run(+a.rounds!, (n, l) => n % 10 === 0 && console.log(`round ${n} loss ${l.toFixed(3)} peers ${node.known.size}`));
+  await saveCheckpoint(a.out!, model, node.round, { tokenizer: a.tokenizer });
+  console.log(`saved ${a.out}`); node.stop();
 } else if (cmd === "studio") {
   const { startStudio } = await import("./studio/index.ts");
   console.log(`studio on http://localhost:${startStudio({ port: +(a.port ?? 3000), workspacePath: a.workspace }).server.port}`);
