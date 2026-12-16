@@ -291,6 +291,18 @@ test("studio cost levers: quantize a base to int8, then train a student with che
   s.stop();
 }, 40_000);
 
+test("studio mixture ratios: preset targets are saved, measured and close to realized", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  const inl = (id: string, text: string) => ({ id, kind: "inline", modality: "text", text: text.repeat(60) });
+  const st = await call("GET", "state");
+  expect(Object.keys(st.presets)).toContain("adapt-to-PT-BR");
+  await call("PUT", "workspace", { sources: [inl("pt", "A educação é um direito de todos e não pode esperar. "), inl("en", "The government said that it will not change the rules for the people. ")], mixtures: [{ id: "m", targets: { pt: 0.7, en: 0.3 }, entries: [{ source: "pt", weight: 1, tokenizer: "text/bytes" }, { source: "en", weight: 1, tokenizer: "text/bytes" }] }] });
+  const r = await call("GET", "ratios?mixture=m&batches=300");
+  expect(Math.abs(r.realized.pt - 0.7)).toBeLessThan(0.05);
+  s.stop();
+});
+
 test("studio tokenizer lab: weighted multi-source training, extending a base keeps ids, efficiency per PT/EN/code", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startStudio({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
