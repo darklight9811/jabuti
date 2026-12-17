@@ -33,11 +33,40 @@ export interface DeviceOps {
   crossEntropy(logits: Tensor, targets: Int32Array): Tensor;
 }
 
+type F = Float32Array;
+/** Native CPU kernels over `Float32Array`s (no copies). `y` arguments accumulate (`y += ...`), `out` ones are overwritten; sizes come from the arrays and `D` is the last dim. */
+export interface Kernels {
+  matmulBatch(out: F, a: F, b: F, M: number, K: number, N: number, ta: boolean, tb: boolean, acc: boolean, batch: number, sa: number, sb: number, so: number): void;
+  add(out: F, a: F, b: F): void;
+  mul(out: F, a: F, b: F): void;
+  scale(out: F, a: F, s: number): void;
+  axpy(y: F, x: F, s: number): void;
+  addmod(y: F, x: F): void;
+  mulga(y: F, g: F, b: F): void;
+  mulgb(y: F, g: F, a: F): void;
+  sum(a: F): number;
+  transpose(out: F, a: F, batch: number, R: number, C: number, acc: boolean): void;
+  softmax(out: F, a: F, D: number): void;
+  softmaxBack(y: F, g: F, o: F, D: number): void;
+  gelu(out: F, a: F): void;
+  geluBack(y: F, g: F, a: F): void;
+  layerNorm(out: F, xh: F, inv: F, x: F, gam: F, be: F, D: number, eps: number): void;
+  layerNormBackX(y: F, xh: F, inv: F, g: F, gam: F, D: number): void;
+  layerNormBackP(gg: F | null, gb: F | null, xh: F, g: F, D: number): void;
+  embedding(out: F, table: F, ids: Int32Array, D: number): void;
+  embeddingBack(y: F, ids: Int32Array, g: F, D: number): void;
+  xent(p: F, logits: F, targets: Int32Array, V: number): number;
+  xentBack(y: F, p: F, targets: Int32Array, s: number, V: number): void;
+  adamw(w: F, g: F, m: F, v: F, o: AdamStep): void;
+}
+
 /** The only hot kernel. Swap this (WebGPU, native FFI) without touching ops or models. */
 export interface Backend {
   readonly id: string;
   /** Present when tensors can live on the device (see `DeviceOps`). */
   readonly dev?: DeviceOps;
+  /** Present on the native CPU backend: whole ops in Rust, not just `matmul`. */
+  readonly kernels?: Kernels;
   /** out (+)= op(a) · op(b); op(a) is MxK (a stored KxM if ta), op(b) is KxN (b stored NxK if tb). */
   matmul(out: Float32Array, a: Float32Array, b: Float32Array, M: number, K: number, N: number, ta: boolean, tb: boolean, acc: boolean): void;
 }

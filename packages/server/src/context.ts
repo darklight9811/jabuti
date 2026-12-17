@@ -15,7 +15,7 @@ import { mcpPool, type McpServer } from "./features/mcp/io/client.ts";
 import { bench, bottleneck } from "./features/bench/index.ts";
 import { applyAdapter, getWeights, readAdapter, saveAdapter, type GPT } from "./features/model/index.ts";
 import { ensureTokenizers, get } from "./features/tokenizers/index.ts";
-import { backends, registerCuda } from "./features/tensor/index.ts";
+import { backends, registerCuda, registerNative } from "./features/tensor/index.ts";
 import { loadCheckpoint, saveCheckpoint } from "./features/training/index.ts";
 
 const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
@@ -27,6 +27,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
   const st = { job: null as { c: Coordinator; http: ReturnType<typeof httpHandler>; ws: ReturnType<typeof wsRoutes>; procs: Bun.Subprocess[]; tokenizer: string; strategy: string } | null, swarm: null as Swarm | null, seenPub: 0, server: undefined as Bun.Server<undefined> | undefined };
   const root = dirname(ckptPath), baseDir = join(root, "base"), runsDir = join(root, "runs"), evalsDir = join(root, "evals"), dbPath = join(evalsDir, "results.json");
   registerCuda(); // lists the NVIDIA GPU as a backend when there is one
+  registerNative(); // and the Rust CPU kernels, when built
   process.env.JABUTI_TOKENS ??= join(root, "token-cache"); // tokenized sources are cached here, and the worker processes spawned later inherit it
   let sqlite: ReturnType<typeof openDb> | undefined;
   const hfJobs = new Map<string, HfJob>();
@@ -107,7 +108,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
   });
   const killWorkers = () => st.job?.procs.forEach((p) => p.kill());
   const startJob = async (b: any) => {
-    if (b.backend && !backends().some((x) => x.id === b.backend)) throw new Error(b.backend === "cuda" ? "no NVIDIA GPU with a CUDA driver was found on this machine" : `unknown backend ${b.backend}`);
+    if (b.backend && !backends().some((x) => x.id === b.backend)) throw new Error(b.backend === "cuda" ? "no NVIDIA GPU with a CUDA driver was found on this machine" : b.backend === "native" ? "the native kernels are not built (run `bun run build:native`)" : `unknown backend ${b.backend}`);
     killWorkers();
     bench.reset();
     const w = await loadWorkspace(workspacePath), mix = w.mixtures.find((m) => m.id === b.mixture);
