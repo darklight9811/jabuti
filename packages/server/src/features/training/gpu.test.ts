@@ -31,3 +31,15 @@ test.skipIf(!cudaAvailable())("AdamW on the device follows the cpu over several 
   const want = run("cpu"), got = run("cuda");
   want.forEach((w, k) => w.forEach((v, i) => expect(Math.abs(v - got[k]![i]!)).toBeLessThan(1e-4)));
 });
+
+test.skipIf(!cudaAvailable())("the wide matmul kernel and batched launches match the cpu on shapes that are not multiples of the tile", () => {
+  const m = new GPT({ vocab: 97, ctx: 40, dim: 72, heads: 2, layers: 1 }, 5), B = 3, T = 37;
+  const x = Int32Array.from({ length: B * T }, (_, i) => (i * 7) % 97), y = Int32Array.from({ length: B * T }, (_, i) => (i * 5 + 1) % 97);
+  setBackend(cpu);
+  const want = computeGrads(m, { x, y, B, T });
+  useBackend("cuda");
+  const got = computeGrads(m, { x, y, B, T });
+  setBackend(cpu);
+  expect(Math.abs(got.loss - want.loss)).toBeLessThan(1e-4);
+  want.grads.forEach((v, i) => expect(Math.abs(v - got.grads[i]!)).toBeLessThan(2e-4));
+});
