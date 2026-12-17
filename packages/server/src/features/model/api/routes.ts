@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_GATE, gateCheck, loadDb } from "../../evals/index.ts";
 import { mergeLora, readAdapter } from "../index.ts";
@@ -36,6 +36,18 @@ export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: 
         const name = String(q.get("name") ?? ""), file = join(baseDir, `${name}.ckpt`);
         if (!/^[\w.-]+$/.test(name) || !existsSync(file)) throw new Error("no such base model");
         unlinkSync(file); return json({ ok: true });
+      }
+    case "POST /api/model/rename": { // same file, new name; evaluation results recorded under the old name are not carried over
+        const { kind, name, to } = body, dir = kind === "adapter" ? adaptersDir : kind === "base" ? baseDir : kind === "run" ? runsDir : null, ext = kind === "adapter" ? ".adapter" : ".ckpt";
+        if (!dir || !/^[\w.-]+$/.test(name) || !/^[\w.-]+$/.test(to)) throw new Error("name: letters, digits, . _ -");
+        const from = join(dir, name + ext), dest = join(dir, to + ext);
+        if (!existsSync(from)) throw new Error("no such model");
+        if (existsSync(dest)) throw new Error(`a ${kind === "adapter" ? "adapter" : "model"} named "${to}" already exists`);
+        if (kind === "base") for (const f of existsSync(adaptersDir) ? readdirSync(adaptersDir) : []) { // adapters point at their base by name
+          const text = await Bun.file(join(adaptersDir, f)).slice(0, 16384).text();
+          try { if (JSON.parse(text.slice(0, text.indexOf("\n"))).base === `base:${name}`) throw new Error(`adapter "${f.replace(/\.adapter$/, "")}" is built on this base model: rename or delete it first`); } catch (e) { if (String((e as Error).message).startsWith("adapter ")) throw e; }
+        }
+        renameSync(from, dest); return json({ ok: true });
       }
     case "POST /api/adapter/merge": {
         if (await Bun.file(join(evalsDir, "safety", "gate.json")).exists()) { // gate configured = promotion needs a passing safety result

@@ -10,6 +10,8 @@ import { ensureTokenizers, get, list, register } from "../../tokenizers/index.ts
 import { saveCheckpoint } from "../../training/index.ts";
 import { json, type Ctx } from "../../../context.ts";
 
+let hfQueue: Promise<void> = Promise.resolve(); // tail of the Hugging Face import queue; one process serves one workspace
+
 /** HTTP routes of the datasets feature; `undefined` means "not mine". */
 export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: any): Promise<Response | undefined> => {
   const { workspacePath, baseDir, runsDir, hfJobs, kv, openrouter, names, adapterNames } = c;
@@ -64,17 +66,20 @@ export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: 
         if (w.sources.some((x) => x.id === name) || existsSync(dir)) throw new Error(`a dataset named "${name}" already exists: pick another name`);
         const info = await hfInfo(id), sp = info.splits.find((x) => x.config === (body.config ?? x.config) && x.split === (body.split ?? "train")) ?? info.splits.find((x) => x.config === (body.config ?? x.config));
         if (!sp) throw new Error("no such config or split");
-        const hjob: HfJob = { id: crypto.randomUUID().slice(0, 8), name, dataset: id, state: "running", rows: 0, shards: 0, bytes: 0, filesDone: 0, filesTotal: sp.files.length, column: String(body.column ?? ""), startedAt: Date.now(), cancel: false };
+        const hjob: HfJob = { id: crypto.randomUUID().slice(0, 8), name, dataset: id, state: "queued", rows: 0, shards: 0, bytes: 0, filesDone: 0, filesTotal: sp.files.length, column: String(body.column ?? ""), startedAt: Date.now(), cancel: false };
         hfJobs.set(hjob.id, hjob);
-        void runImport(hjob, { files: sp.files, dir, column: hjob.column || undefined, maxRows: +body.maxRows || undefined }).then(async () => {
+        hfQueue = hfQueue.then(async () => { // one import at a time, in the order they were started
+          if (hjob.cancel) return; // cancelled while waiting
+          hjob.state = "running";
+          await runImport(hjob, { files: sp.files, dir, column: hjob.column || undefined, maxRows: +body.maxRows || undefined });
           if (!hjob.shards) return; // nothing written (failed early or cancelled at once): no dataset to register
           const cur = await loadWorkspace(workspacePath);
           await saveWorkspace(workspacePath, { ...cur, sources: [...cur.sources.filter((x) => x.id !== name), { ...source, origin: `huggingface:${id} (${sp.config}/${sp.split}, column ${hjob.column})` }] });
-        });
+        }).catch(() => {}); // runImport records its own failure; this keeps one bad job from stalling the queue
         return json({ id: hjob.id, bytes: sp.bytes, files: sp.files.length });
       }
     case "GET /api/jobs": return json([...hfJobs.values()].map(({ cancel: _c, ...j }) => j).sort((a, b) => b.startedAt - a.startedAt).slice(0, 20));
-    case "DELETE /api/jobs": { const j = hfJobs.get(String(q.get("id"))); if (!j) throw new Error("no such job"); if (j.state === "running") j.cancel = true; else hfJobs.delete(j.id); return json({ ok: true }); }
+    case "DELETE /api/jobs": { const j = hfJobs.get(String(q.get("id"))); if (!j) throw new Error("no such job"); if (j.state === "queued") { j.cancel = true; j.state = "cancelled"; } else if (j.state === "running") j.cancel = true; else hfJobs.delete(j.id); return json({ ok: true }); }
     case "POST /api/datasets/scrape":
     case "POST /api/datasets/text":
     case "POST /api/datasets/git": { // generate a dataset: files under storage/datasets/<name>, registered as a folder source

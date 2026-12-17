@@ -4,7 +4,7 @@ import { ImportAdapter } from "@/features/models/ui/import-adapter";
 import { Namer } from "@/features/models/ui/rename-dialog";
 import { Details } from "@/features/models/ui/model-details";
 import { useNavigate } from "@tanstack/react-router";
-import { Download, Eye, FolderInput, MessageSquare, MoreHorizontal, Share2, Shrink, Trash2, Merge } from "lucide-react";
+import { Download, Eye, FolderInput, MessageSquare, MoreHorizontal, Pencil, Share2, Shrink, Trash2, Merge } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { CopyButton } from "@/shared/components/copy-button";
 import { PageHeader } from "@/features/shell/ui/page-header";
@@ -19,7 +19,7 @@ import { getServerUrl } from "@/shared/lib/server-url";
 import { Err } from "@/shared/components/bits";
 import { mb } from "@/shared/lib/format";
 import { Model, Models } from "@/features/models/domain/schemas";
-import { useModels, useDeleteModel } from "@/features/models/io/hooks";
+import { useModels, useDeleteModel, useRenameModel } from "@/features/models/io/hooks";
 import { quantize } from "@/features/models/io/query";
 import { count, deleteWarning } from "@/features/models/helpers/format";
 import { chatWith } from "@/features/models/app/chat-with";
@@ -30,7 +30,8 @@ export function ModelsPage() {
   const models = useModels();
   const nav = useNavigate();
   const [dlg, setDlg] = useState<"base" | "adapter" | null>(null), [viewing, setViewing] = useState<Model | null>(null), [namer, setNamer] = useState<{ kind: "quantize" | "merge"; m: Model } | null>(null), [notice, setNotice] = useState<ReactNode>(null);
-  const del = useDeleteModel();
+  const del = useDeleteModel(), ren = useRenameModel();
+  const rename = (m: Model) => { const to = prompt(`Rename ${m.name} (letters, digits, . _ -)`, m.name)?.trim(); if (to && to !== m.name) ren.mutate({ kind: m.kind, name: m.name, to }); };
   const share = usePublish();
   const list = models.data ?? [], total = list.reduce((n, m) => n + m.bytes, 0), of = (k: Model["kind"]) => list.filter((m) => m.kind === k).length;
   const chat = (m: Model) => { chatWith(m); void nav({ to: "/chat" }); };
@@ -52,7 +53,7 @@ export function ModelsPage() {
           </section>
           {notice && <p className="text-sm text-primary">{notice}</p>}
           {models.error && <p className="text-sm text-destructive">{models.error.message}</p>}
-          <Err m={del} /><Err m={share} />
+          <Err m={del} /><Err m={share} /><Err m={ren} />
           {models.isSuccess && !list.length && <div className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">No models yet. Train one on the Training page, or import a GPT-2 style base model.</div>}
           {!!list.length && (
             <Table>
@@ -70,6 +71,7 @@ export function ModelsPage() {
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild><Button size="sm" variant="ghost" className="h-7 px-2" aria-label={`More actions for ${m.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent>
+                        <DropdownMenuItem onSelect={() => rename(m)}><Pencil /> Rename…</DropdownMenuItem>
                         {m.kind !== "adapter" && <DropdownMenuItem onSelect={() => setNamer({ kind: "quantize", m })}><Shrink /> Shrink to int8…</DropdownMenuItem>}
                         {m.kind === "adapter" && <DropdownMenuItem onSelect={() => setNamer({ kind: "merge", m })}><Merge /> Merge into a base model…</DropdownMenuItem>}
                         {m.kind !== "run" && <DropdownMenuItem onSelect={() => publish(m)}><Share2 /> Share with peers</DropdownMenuItem>}

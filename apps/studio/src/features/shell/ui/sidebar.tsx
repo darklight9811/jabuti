@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { MessageSquare, Plus } from "lucide-react";
+import { Activity, MessageSquare, Plus } from "lucide-react";
 import { mb } from "@/shared/lib/format";
 import { NAV_GROUPS } from "@/features/shell/domain/nav";
+import { useOperations } from "@/features/operations/io/hooks";
 import { useServerState } from "@/features/workspace/io/hooks";
 
 /** First thing in the sidebar. Off until there is a model to talk to. */
@@ -14,10 +15,23 @@ function ChatButton() {
     : <span aria-disabled="true" title="Train or import a model first" className={`${cls} cursor-not-allowed bg-muted text-muted-foreground opacity-60`}><MessageSquare className="size-4" /> Chat</span>;
 }
 
+/** Bottom of the sidebar, with how many operations are running. */
+function OperationsLink() {
+  const n = useOperations().ops.length;
+  return (
+    <div className="mt-auto border-t pt-3">
+      <Link to="/operations" className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent" activeProps={{ className: "bg-accent font-medium" }}>
+        <Activity className={`size-4 ${n > 0 ? "animate-pulse text-primary" : "text-muted-foreground"}`} /> <span className="flex-1">Operations</span>
+        {n > 0 && <span className="rounded-full bg-primary px-2 text-xs text-primary-foreground">{n}</span>}
+      </Link>
+    </div>
+  );
+}
+
 /** The sidebar: chat first, then the pages in the order of the process. Its width is resizable and remembered. */
 export function Sidebar({ open, onNavigate, width }: { open: boolean; onNavigate: () => void; width: number }) {
   return (
-        <nav onClick={onNavigate} className={`${open ? "block" : "hidden"} min-h-0 flex-1 overflow-y-auto border-r bg-card p-4 md:block md:w-[var(--nav)] md:flex-none md:shrink-0`} style={{ "--nav": `${width}px` } as React.CSSProperties}>
+        <nav onClick={onNavigate} className={`${open ? "flex" : "hidden"} min-h-0 flex-1 flex-col overflow-y-auto border-r bg-card p-4 md:flex md:w-[var(--nav)] md:flex-none md:shrink-0`} style={{ "--nav": `${width}px` } as React.CSSProperties}>
           <h1 className="mb-3 hidden text-lg font-semibold text-primary md:block">🐢 jabuti</h1>
           <div className="mb-2"><ChatButton /></div>
           {NAV_GROUPS.map(([group, links]) => (
@@ -29,6 +43,7 @@ export function Sidebar({ open, onNavigate, width }: { open: boolean; onNavigate
               })}
             </div>
           ))}
+          <OperationsLink />
         </nav>
   );
 }

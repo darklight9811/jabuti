@@ -18,6 +18,6 @@ export type HfHit = (typeof HfList.infer)[number];
 export const HfInfo = type({ partial: "boolean", splits: type({ config: "string", split: "string", bytes: "number", files: "unknown[]" }).array() });
 export type HfSplit = (typeof HfInfo.infer)["splits"][number];
 export const HfStarted = type({ id: "string", bytes: "number", files: "number" });
-export const HfJobList = type({ id: "string", name: "string", dataset: "string", state: "'running' | 'done' | 'failed' | 'cancelled'", rows: "number", shards: "number", bytes: "number", filesDone: "number", filesTotal: "number", column: "string", "error?": "string" }).array();
+export const HfJobList = type({ id: "string", name: "string", dataset: "string", state: "'queued' | 'running' | 'done' | 'failed' | 'cancelled'", rows: "number", shards: "number", bytes: "number", filesDone: "number", filesTotal: "number", column: "string", "error?": "string" }).array();
 
 export const MODALITIES = [["text", "text"], ["image", "images"], ["audio", "audio"], ["video", "video"]] as const;

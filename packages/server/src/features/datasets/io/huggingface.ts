@@ -54,7 +54,7 @@ export const openParquet = async (f: ParquetFile): Promise<OpenedFile> => {
 };
 
 /** Progress of one import, polled by the studio. */
-export interface HfJob { id: string; name: string; dataset: string; state: "running" | "done" | "failed" | "cancelled"; rows: number; shards: number; bytes: number; filesDone: number; filesTotal: number; column: string; error?: string; startedAt: number; cancel: boolean }
+export interface HfJob { id: string; name: string; dataset: string; state: "queued" | "running" | "done" | "failed" | "cancelled"; rows: number; shards: number; bytes: number; filesDone: number; filesTotal: number; column: string; error?: string; startedAt: number; cancel: boolean }
 
 /** Copy a split's text column into <dir>/shard-NNNNN.txt files of about `shardChars` characters (documents separated by a blank line), reading one row group at a time so memory stays small. */
 export const runImport = async (job: HfJob, o: { files: ParquetFile[]; dir: string; column?: string; maxRows?: number; shardChars?: number; open?: typeof openParquet }) => {

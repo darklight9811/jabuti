@@ -44,7 +44,7 @@ export function HfImport({ pick }: { pick: HfHit }) {
             <div className="flex flex-wrap items-center gap-3">
               <Button disabled={!f.v.name.trim() || start.isPending} onClick={go}>{start.isPending && <Loader2 className="animate-spin" />}Start import</Button>
               {start.error && <span className="text-sm text-destructive">{start.error.message}</span>}
-              {start.data && <span className="flex items-center gap-1.5 text-sm text-primary"><Check className="size-4" />Started. Progress is below.</span>}
+              {start.data && <span className="flex items-center gap-1.5 text-sm text-primary"><Check className="size-4" />Added to the import queue. Pick another dataset to queue more; progress is below.</span>}
             </div>
           </>
         )}
