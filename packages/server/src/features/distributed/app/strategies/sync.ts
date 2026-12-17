@@ -1,11 +1,12 @@
 import { bench } from "../../../bench/index.ts";
+import { vec } from "../../../native/vec.ts";
 import { sumMasked } from "../../../privacy/index.ts";
 import type { Payload } from "../../helpers/codecs.ts";
 import type { Hub, Strategy } from "../../domain/strategy.ts";
 
 type Waiter = [() => void, (e: unknown) => void];
 
-const mean = (gs: Float32Array[]) => { const out = new Float32Array(gs[0]!.length); for (const g of gs) for (let i = 0; i < out.length; i++) out[i]! += g[i]! / gs.length; return out; };
+const mean = (gs: Float32Array[]) => { const out = new Float32Array(gs[0]!.length), r = vec(); for (const g of gs) { if (r) r.axpy(out, g, 1 / gs.length); else for (let i = 0; i < out.length; i++) out[i]! += g[i]! / gs.length; } return out; };
 
 /** Barrier + plain average: every live worker contributes to each step and every gradient counts (all nodes are trusted). Workers silent for `staleMs` stop being waited for.
  *  Secure jobs (hub.roster) take the masked path instead: only the sum is ever visible. */
@@ -36,7 +37,7 @@ export const sync = ({ staleMs = 20_000 } = {}): Strategy => {
     const release = (f: (w: Waiter) => void) => { const all = [...sec.values()]; sec = new Map(); stop(); all.forEach((e) => f(e.w)); };
     if (pushed.length === members.length) {
       const parts = pushed.map((w) => sec.get(w)!.bytes!), sum = bench.span("aggregate", () => sumMasked(parts, hub.clip!));
-      for (let i = 0; i < sum.length; i++) sum[i]! /= members.length;
+      const r = vec(); if (r) r.scale(sum, 1 / members.length); else for (let i = 0; i < sum.length; i++) sum[i]! /= members.length;
       Promise.resolve(hub.apply(sum, members.length)).then(() => release(([res]) => res()), (e) => release(([, rej]) => rej(e)));
       return;
     }

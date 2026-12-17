@@ -6,6 +6,7 @@ import { copyBase, getWeights, GPT, setWeights } from "../../model/index.ts";
 import { loadCheckpoint } from "../../training/index.ts";
 import { ensureTokenizers } from "../../tokenizers/index.ts";
 import { AdamW, applyGrads, computeGrads, type Distill } from "../../training/index.ts";
+import { vec } from "../../native/vec.ts";
 import { Compressor } from "../helpers/codecs.ts";
 import { addNoise, clipL2, maskUpdate, newKeyPair, rosterTag } from "../../privacy/index.ts";
 import type { Link, WorkerStats } from "../domain/protocol.ts";
@@ -41,7 +42,7 @@ export const runWorker = async (link: Link, onStep?: (step: number, loss: number
       loss = 0;
       for (let h = 0; h < job.diloco!.localSteps; h++) { const r = computeGrads(model, data.next(u.step / job.steps), kd); loss = r.loss; applyGrads(model, inner, r.grads, job.lr); }
       out = getWeights(model, true);
-      for (let i = 0; i < out.length; i++) out[i] = start[i]! - out[i]!;
+      const r = vec(); if (r) { r.scale(out, -1); r.axpy(out, start, 1); } else for (let i = 0; i < out.length; i++) out[i] = start[i]! - out[i]!;
     } else ({ loss, grads: out } = computeGrads(model, data.next(u.step / job.steps), kd));
     const pv = job.privacy;
     if (pv?.clip) clipL2(out, pv.clip); // bound what one worker can contribute

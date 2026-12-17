@@ -1,3 +1,5 @@
+import { vec } from "../../native/vec.ts";
+
 export interface RawTensor { shape: number[]; data: Float32Array }
 
 const f16 = (h: number) => {
@@ -13,10 +15,11 @@ export const parseSafetensors = (buf: Uint8Array): Map<string, RawTensor> => {
   for (const [name, t] of Object.entries(header)) {
     if (name === "__metadata__") continue;
     const [a, b] = t.data_offsets, bytes = buf.subarray(base + a, base + b), size = t.shape.reduce((x, y) => x * y, 1);
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), data = new Float32Array(size);
-    if (t.dtype === "F32") for (let i = 0; i < size; i++) data[i] = view.getFloat32(i * 4, true);
-    else if (t.dtype === "F16") for (let i = 0; i < size; i++) data[i] = f16(view.getUint16(i * 2, true));
-    else if (t.dtype === "BF16") for (let i = 0; i < size; i++) data[i] = new Float32Array(Uint32Array.of(view.getUint16(i * 2, true) << 16).buffer)[0]!;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), r = vec();
+    let data = new Float32Array(size);
+    if (t.dtype === "F32") data = new Float32Array(bytes.slice().buffer, 0, size); // little-endian host: the bytes already are the floats
+    else if (t.dtype === "F16") { if (r) data = r.f16Dec(bytes, size); else for (let i = 0; i < size; i++) data[i] = f16(view.getUint16(i * 2, true)); }
+    else if (t.dtype === "BF16") { if (r) data = r.bf16Dec(bytes, size); else for (let i = 0; i < size; i++) data[i] = new Float32Array(Uint32Array.of(view.getUint16(i * 2, true) << 16).buffer)[0]!; }
     else throw new Error(`unsupported dtype ${t.dtype} for ${name}`);
     out.set(name, { shape: t.shape, data });
   }
