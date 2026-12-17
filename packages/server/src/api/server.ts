@@ -648,8 +648,8 @@ export const startServer = ({
         const pieces: Int32Array[] = Array.isArray(body.parts) ? body.parts.slice(0, 64).map((p: any) => (typeof p.text === "string" ? t.encode(p.text) : media(String(p.kind), p.data))) : [t.encode(body.prompt)];
         const ids = new Int32Array(pieces.reduce((n, p) => n + p.length, 0));
         pieces.reduce((o, p) => (ids.set(p, o), o + p.length), 0);
-        const out = generate(model, ids, { n: +body.n, temperature: +body.temperature, topK: 40 });
-        return json({ text: t.decode(out), promptTokens: ids.length, ctx: model.cfg.ctx });
+        const t0 = performance.now(), out = generate(model, ids, { n: +body.n, temperature: +body.temperature, topK: body.topK == null ? 40 : Math.max(0, Math.floor(+body.topK)), ...(body.seed != null && { seed: Math.floor(+body.seed) }) });
+        return json({ text: t.decode(out), promptTokens: ids.length, ctx: model.cfg.ctx, ms: Math.round(performance.now() - t0) });
       }
     }
     return json({ error: "not found" }, 404);
