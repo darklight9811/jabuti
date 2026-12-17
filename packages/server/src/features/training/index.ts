@@ -1,0 +1,6 @@
+export type { Batch } from "./domain/batch.ts";
+export { AdamW, NesterovSGD, lrAt } from "./helpers/optimizer.ts";
+export type { Distill } from "./app/step.ts";
+export { computeGrads, applyGrads, applyOuter } from "./app/step.ts";
+export { saveCheckpoint, loadCheckpoint, quantizeCheckpoint } from "./io/checkpoint.ts";
+export { train, type TrainOpts } from "./app/train.ts";

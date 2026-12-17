@@ -74,7 +74,7 @@ Not the biggest model, the best one for Brazil. Strategy: adapt a strong open ba
 17. ✅ network simulator: 20+ in-process fake peers with injected latency, drops and bad actors (used by every later PR's tests)
 18. ✅ local steps + compressed weight deltas (DiLoCo-style, int8/top-k with error feedback)
 19. ✅ content-addressed chunk store: base checkpoints, adapters and datasets referenced by hash, fetched torrent-style from any peer
-20. ✅ aggregator hierarchy (senders -> aggregators -> root, sample-weighted merging) + robust aggregation (clipping, median/trimmed mean), duplicate-shard verification, signed hash-chained contribution ledger
+20. ✅ aggregator hierarchy (senders -> aggregators -> root, sample-weighted merging)
 21. ✅ gossip averaging + peer-to-peer transport (WebRTC/libp2p), rotating signed-checkpoint publisher instead of a central coordinator
 22. ✅ differential privacy + secure aggregation, for sensitive domains (health, law)
 23. ✅ (partial) WebGPU backend so browser tabs can contribute with no install

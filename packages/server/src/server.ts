@@ -1,0 +1,63 @@
+import { fileURLToPath } from "node:url";
+import { json, makeContext } from "./context.ts";
+import { routes as annotationsRoutes } from "./features/annotations/api/routes.ts";
+import { routes as benchRoutes } from "./features/bench/api/routes.ts";
+import { routes as bilingualRoutes } from "./features/bilingual/api/routes.ts";
+import { routes as cardsRoutes } from "./features/cards/api/routes.ts";
+import { routes as charterRoutes } from "./features/charter/api/routes.ts";
+import { routes as chunksRoutes } from "./features/chunks/api/routes.ts";
+import { routes as datasetsRoutes } from "./features/datasets/api/routes.ts";
+import { routes as evalsRoutes } from "./features/evals/api/routes.ts";
+import { routes as gossipRoutes } from "./features/gossip/api/routes.ts";
+import { routes as governanceRoutes } from "./features/governance/api/routes.ts";
+import { routes as inferenceRoutes } from "./features/inference/api/routes.ts";
+import { routes as mcpRoutes } from "./features/mcp/api/routes.ts";
+import { routes as modelRoutes } from "./features/model/api/routes.ts";
+import { routes as networkRoutes } from "./features/network/api/routes.ts";
+import { routes as onboardingRoutes } from "./features/onboarding/api/routes.ts";
+import { routes as qualityRoutes } from "./features/quality/api/routes.ts";
+import { routes as ragRoutes } from "./features/rag/api/routes.ts";
+import { routes as simulatorRoutes } from "./features/simulator/api/routes.ts";
+import { routes as tokenizersRoutes } from "./features/tokenizers/api/routes.ts";
+import { routes as trainingRoutes } from "./features/training/api/routes.ts";
+
+/** JSON API. Also hosts the coordinator of the running job, so external workers can join the same port. */
+export const startServer = ({
+  port = 3000,
+  workspacePath = "data/workspace.json",
+  ckptPath = "data/model.ckpt",
+  host,
+}: {
+  port?: number;
+  workspacePath?: string;
+  ckptPath?: string;
+  /** bind address; default 127.0.0.1 (every node that can reach the port is trusted, so expose it deliberately) */
+  host?: string;
+} = {}) => {
+  const bindHost = host ?? "127.0.0.1", c = makeContext({ workspacePath, ckptPath }), { st, seed, killWorkers } = c;
+  const handlers = [annotationsRoutes(c), benchRoutes(c), bilingualRoutes(c), cardsRoutes(c), charterRoutes(c), chunksRoutes(c), datasetsRoutes(c), evalsRoutes(c), gossipRoutes(c), governanceRoutes(c), inferenceRoutes(c), mcpRoutes(c), modelRoutes(c), networkRoutes(c), onboardingRoutes(c), qualityRoutes(c), ragRoutes(c), simulatorRoutes(c), tokenizersRoutes(c), trainingRoutes(c)];
+
+  const api = async (req: Request, path: string): Promise<Response> => {
+    const q = new URL(req.url).searchParams, body = req.method === "GET" ? null : await req.json().catch(() => ({})), key = `${req.method} ${path}`;
+    for (const h of handlers) { const r = await h(key, q, body); if (r) return r; }
+    return json({ error: "not found" }, 404);
+  };
+
+  const websocket = { message: (ws: Bun.ServerWebSocket<undefined>, d: string | Buffer) => st.job?.ws.websocket.message(ws, d) };
+  /** The whole HTTP surface. `s` (the listening server) is needed only for the /ws upgrade; hosts like apps/server pass their own. */
+  const handle = async (req: Request, s?: Bun.Server<undefined>) => {
+    {
+      const path = new URL(req.url).pathname;
+      if (s && st.job?.ws.upgrade(req, s)) return undefined;
+      const r = await st.job?.http(req);
+      if (r) return r;
+      const sr = await seed(req);
+      if (sr) return sr;
+      if (path.startsWith("/api/")) return api(req, path).catch((e) => json({ error: String(e.message ?? e) }, 400));
+      return json({ error: "not found" }, 404); // API only: the UI lives in apps/studio
+    }
+  };
+  const server: Bun.Server<undefined> = Bun.serve({ port, hostname: bindHost, websocket, fetch: handle }); // loopback unless you pass host
+  st.server = server;
+  return { server, handle, websocket, stop: () => { killWorkers(); server.stop(true); } };
+};

@@ -1,0 +1,154 @@
+import { addPath, chunkRoutes, ChunkStore, type Kind } from "./features/chunks/index.ts";
+import { readdirSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadWorkspace, makeBatcher } from "./features/datasets/index.ts";
+import { T } from "./features/onboarding/index.ts";
+import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig } from "./features/distributed/index.ts";
+import { loadDb, loadTasks, record, runCodeTask, runTask, saveDb } from "./features/evals/index.ts";
+import * as ann from "./features/annotations/index.ts";
+import { Swarm } from "./features/gossip/index.ts";
+import { checkSource, defaultPolicy, type DeletionRequest, type Manifest, type Policy } from "./features/governance/index.ts";
+import { type HfJob } from "./features/datasets/io/huggingface.ts";
+import { openDb } from "./features/db/index.ts";
+import { mcpPool, type McpServer } from "./features/mcp/io/client.ts";
+import { bench, bottleneck } from "./features/bench/index.ts";
+import { applyAdapter, getWeights, readAdapter, saveAdapter, type GPT } from "./features/model/index.ts";
+import { ensureTokenizers, get } from "./features/tokenizers/index.ts";
+import { loadCheckpoint, saveCheckpoint } from "./features/training/index.ts";
+
+const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
+export const json = (x: unknown, status = 200) => Response.json(x, { status });
+
+/** JSON API. Also hosts the coordinator of the running job, so external workers can join the same port. */
+
+export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string; ckptPath: string }) => {
+  const st = { job: null as { c: Coordinator; http: ReturnType<typeof httpHandler>; ws: ReturnType<typeof wsRoutes>; procs: Bun.Subprocess[]; tokenizer: string; strategy: string } | null, swarm: null as Swarm | null, seenPub: 0, server: undefined as Bun.Server<undefined> | undefined };
+  const root = dirname(ckptPath), baseDir = join(root, "base"), runsDir = join(root, "runs"), evalsDir = join(root, "evals"), dbPath = join(evalsDir, "results.json");
+  let sqlite: ReturnType<typeof openDb> | undefined;
+  const hfJobs = new Map<string, HfJob>();
+  const kv = () => (sqlite ??= openDb(join(root, "jabuti.db")));
+  const pool = mcpPool(), MASK = "•••";
+  const mcpServers = (): McpServer[] => { try { return JSON.parse(kv().get("mcp.servers") ?? "[]"); } catch { return []; } };
+  const masked = (o?: Record<string, string>) => (o ? Object.fromEntries(Object.keys(o).map((k) => [k, MASK])) : undefined);
+  const keepSecrets = (now: Record<string, string> | undefined, was: Record<string, string> | undefined) => (now ? Object.fromEntries(Object.entries(now).map(([k, v]) => [k, v === MASK ? (was?.[k] ?? "") : String(v)])) : undefined);
+  const openrouter = () => ({ apiKey: kv().get("openrouter.key") ?? "", model: kv().get("openrouter.model") ?? "" });
+  const govDir = join(root, "governance"), jsonOr = async <T,>(p: string, d: T): Promise<T> => ((await Bun.file(p).exists()) ? await Bun.file(p).json() : d);
+  const policyOf = () => jsonOr<Policy>(join(govDir, "policy.json"), defaultPolicy), requestsOf = () => jsonOr<DeletionRequest[]>(join(govDir, "requests.json"), []);
+  const manifestOf = (src: string) => jsonOr<Manifest | null>(join(govDir, "manifests", `${src}.json`), null);
+  const annPath = join(root, "annotations", "db.json"), withAnn = async (fn: (db: ann.Db) => unknown) => { const db = await ann.loadDb(annPath), r = await fn(db); await ann.saveDb(annPath, db); return r; };
+  const syncOpts = (b: any) => ({ ...(b.backend && b.backend !== "cpu" ? { backend: String(b.backend) } : {}), ...(+b.clip > 0 || b.secure ? { privacy: { clip: +b.clip || 1, ...(+b.noise > 0 ? { noise: +b.noise, expected: Math.max(1, +b.workers || +b.peers || 1) } : {}), ...(+b.maxEps > 0 ? { maxEpsilon: +b.maxEps } : {}), ...(b.secure ? { secure: true } : {}) } } : {}), ...(b.aggregator && b.aggregator !== "mean" ? { aggregator: String(b.aggregator) } : {}), ...(+b.replicas > 1 ? { replicas: +b.replicas } : {}), ...(b.codec && b.codec !== "f32" ? { codec: String(b.codec) } : {}), ...(+b.localSteps > 1 ? { diloco: { localSteps: +b.localSteps, outerLr: +b.outerLr || 0.7, outerMomentum: b.outerMomentum === undefined ? 0.9 : +b.outerMomentum } } : {}) });
+  const store = new ChunkStore(join(root, "chunks")), seed = chunkRoutes(store), refsPath = join(root, "chunks-refs.json"), peersPath = join(root, "peers.json");
+  const downloads = new Map<string, { ref: string; status: string; done: number; total: number; bytes: number; fromPeer: Record<string, number>; error?: string }>();
+  const registry = async (ref?: string, meta?: { name: string; kind: Kind }) => {
+    const r = await jsonOr<Record<string, { name: string; kind: Kind }>>(refsPath, {});
+    if (ref && meta) { r[ref] = meta; await Bun.write(refsPath, JSON.stringify(r)); }
+    return r;
+  };
+  const self = () => `http://localhost:${st.server!.port}`;
+  const GROUP_TEXT: Record<string, string> = { abc: "abcabcabc ", xyz: "xyzxyzxyz ", hello: "hello hello " };
+  const swarmState = () => st.swarm && ({
+    round: st.swarm.round, groups: st.swarm.o.groups.map((g) => g.name), history: st.swarm.history.slice(-300),
+    peers: [...st.swarm.peers.values()].map((p) => ({ id: p.id, group: p.group, loss: Number.isFinite(p.loss) ? p.loss : null, alive: p.alive, partner: p.partner })),
+    edges: st.swarm.edges, published: st.swarm.published,
+  });
+  const perfPath = join(root, "perf", "runs.json");
+  const perfLive = () => {
+    if (!st.job) return null;
+    const c = st.job.c, elapsed = (Date.now() - c.startedAt) / 1000, workers = [...c.workerStats].map(([id, st]) => ({ ...st, id }) as Record<string, number | string>);
+    const phases: Record<string, { sum: number }> = {};
+    for (const w of workers) for (const [k, v] of Object.entries(w)) if (k !== "id" && k !== "tokens") (phases[k] ??= { sum: 0 }).sum += Number(v);
+    const snap = bench.snapshot(), tokens = workers.reduce((n, w) => n + Number(w.tokens ?? 0), 0), pushes = snap.counters["net.pushes"] ?? 0;
+    return {
+      step: c.step, elapsed, tokensPerSec: tokens / Math.max(1e-9, elapsed), stepMs: c.step ? (elapsed * 1000) / c.step : 0,
+      workers, report: bottleneck(phases), coordinator: snap.phases, staleness: snap.stats.staleness ?? null, compression: snap.stats.compression ?? null,
+      bytes: { in: snap.counters["net.bytes.in"] ?? 0, out: snap.counters["net.bytes.out"] ?? 0 }, dropRate: pushes ? (snap.counters["net.dropped"] ?? 0) / pushes : 0, memory: snap.memory,
+    };
+  };
+  const recordPerf = async (label: string) => {
+    const p = perfLive();
+    if (!p || !st.job) return;
+    const runs = await jsonOr<unknown[]>(perfPath, []);
+    runs.push({ label, at: Date.now(), strategy: st.job.strategy, workers: p.workers.length, steps: p.step, tokensPerSec: p.tokensPerSec, stepMs: p.stepMs, verdict: p.report.verdict, share: p.report.share, dropRate: p.dropRate, bytes: p.bytes });
+    await Bun.write(perfPath, JSON.stringify(runs.slice(-50)));
+  };
+  const names = (d: string) => { try { return readdirSync(d).filter((f) => f.endsWith(".ckpt")).map((f) => f.slice(0, -5)); } catch { return []; } };
+  const adaptersDir = join(root, "adapters");
+  const adapterNames = () => { try { return readdirSync(adaptersDir).filter((f) => f.endsWith(".adapter")).map((f) => ({ name: f.slice(0, -8), bytes: statSync(join(adaptersDir, f)).size })); } catch { return []; } };
+  const ckptFile = (n: string) => (n === "latest" ? ckptPath : n.startsWith("base:") ? join(baseDir, `${n.slice(5)}.ckpt`) : join(runsDir, `${n.slice(4)}.ckpt`));
+  const modelFor = async (name: string): Promise<{ model: GPT; tokenizer: string }> => {
+    if (name?.startsWith("adapter:")) {
+      const p = join(adaptersDir, `${name.slice(8)}.adapter`), { head } = await readAdapter(p), base = await loadCheckpoint(ckptFile(String(head.base)));
+      return { model: await applyAdapter(p, base.model), tokenizer: String(head.tokenizer ?? "text/bytes") };
+    }
+    const c = (await loadCheckpoint(ckptFile(name || "latest"))) as Awaited<ReturnType<typeof loadCheckpoint>> & Record<string, unknown>;
+    return { model: c.model, tokenizer: String(c.tokenizer ?? "text/bytes") };
+  };
+  const evalCkpt = async (name: string, limit = 200, heldout = false) => {
+    const tasks = await loadTasks(evalsDir);
+    if (!tasks.length) return 0;
+    const m = await modelFor(name);
+    await ensureTokenizers((await loadWorkspace(workspacePath)).tokenizers);
+    const tok = get(m.tokenizer), db = await loadDb(dbPath);
+    const hash = new Bun.CryptoHasher("sha256").update(await Bun.file(ckptFile(name || "latest")).bytes()).digest("hex").slice(0, 16); // results are tied to the exact weights
+    for (const t of tasks) record(db, name, t.kind === "code" ? await runCodeTask(m.model, tok, t, Math.min(limit, 50), { heldout }) : runTask(m.model, tok, t, limit, { heldout }), hash);
+    await saveDb(dbPath, db);
+    return tasks.length;
+  };
+  const killWorkers = () => st.job?.procs.forEach((p) => p.kill());
+  const startJob = async (b: any) => {
+    killWorkers();
+    bench.reset();
+    const w = await loadWorkspace(workspacePath), mix = w.mixtures.find((m) => m.id === b.mixture);
+    if (!mix) throw new Error(`unknown mixture ${b.mixture}`);
+    await ensureTokenizers(w.tokenizers);
+    const policy = await policyOf(), reqs = (await requestsOf()).filter((r) => r.status === "approved");
+    const bad = mix.entries.filter((e) => e.weight > 0).flatMap((e) => { const src = w.sources.find((x) => x.id === e.source)!; return checkSource(policy, src).map((m) => `${src.id}: ${m}`); });
+    if (bad.length) throw new Error(`blocked by data policy: ${bad.join("; ")}`);
+    w.sources = w.sources.map((x) => ({ ...x, pii: x.pii ?? policy.pii, exclude: reqs.filter((r) => r.source === x.id).map((r) => r.hash) }));
+    const ctx = +b.ctx, probe = await makeBatcher(w.sources, mix, { ctx, B: 1, seed: 1 });
+    const base = b.init ? await loadCheckpoint(join(baseDir, `${b.init}.ckpt`)) : null;
+    const rank = +b.rank || 0;
+    if (rank && !base) throw new Error("LoRA needs a base model to adapt");
+    const model = base ? { ...base.model.cfg, ...(rank ? { lora: { rank, alpha: +b.alpha || rank * 2, targets: ["q", "v", "w1", "w2"] as ("q" | "v" | "w1" | "w2")[] } } : {}) } : { vocab: probe.vocab, ctx, dim: +b.dim, heads: +b.heads, layers: +b.layers };
+    if (b.checkpointing) (model as { checkpoint?: boolean }).checkpoint = true;
+    if (base && ctx > model.ctx) throw new Error(`window ${ctx} > base model ctx ${model.ctx}`);
+    const spec: JobConfig = { model, window: ctx, seed: 1, lr: +b.lr, steps: +b.steps, batch: +b.batch, sources: w.sources, mixture: mix, tokenizers: w.tokenizers, ...(rank ? { base: ckptFile(`base:${b.init}`) } : {}), ...syncOpts(b) };
+    if (b.teacher) {
+      const tp = ckptFile(`base:${b.teacher}`);
+      if ((await loadCheckpoint(tp)).model.cfg.vocab !== model.vocab) throw new Error("teacher and student must share the vocabulary");
+      spec.distill = { teacher: tp, alpha: Math.min(1, Math.max(0, b.alpha === undefined ? 0.5 : +b.alpha)), temp: +b.temp || 2 };
+    }
+    if (b.viaChunks) {
+      if (spec.distill) { const { ref } = await addPath(store, spec.distill.teacher, `${b.teacher}.ckpt`, "base"); spec.distill.teacher = `ref:${ref}`; } // workers get the base and the datasets by hash from this node instead of from a shared disk
+      spec.peers = [self()];
+      if (rank) { const { ref } = await addPath(store, ckptFile(`base:${b.init}`), `${b.init}.ckpt`, "base"); spec.base = `ref:${ref}`; }
+      const used = new Set(mix.entries.filter((e) => e.weight > 0).map((e) => e.source));
+      spec.sources = await Promise.all(spec.sources.map(async (x) => {
+        if (x.kind !== "folder" || !used.has(x.id)) return x;
+        const { path: _p, kind: _k, ...rest } = x, { ref } = await addPath(store, x.path, x.id, "dataset");
+        return { ...rest, kind: "ref" as const, ref, peers: [self()] };
+      }));
+    }
+    const c = new Coordinator(spec, b.strategy === "async" ? asynchronous() : sync(), base && !rank ? getWeights(base.model) : undefined, rank ? base!.model : undefined);
+    const tokenizer = mix.entries[0]!.tokenizer;
+    c.onStep = async () => {
+      if (!c.done) return;
+      await recordPerf(`${mix.id}${rank ? "+lora" : ""}`);
+      const id = `${mix.id}-${Date.now().toString(36)}`;
+      if (rank) { // adapters only: tiny file, base stays untouched
+        await saveAdapter(join(adaptersDir, `${id}.adapter`), c.model, { step: c.step, tokenizer, base: `base:${b.init}` });
+        await evalCkpt(`adapter:${id}`).catch((e) => console.error("auto-eval failed:", e));
+        return;
+      }
+      await saveCheckpoint(ckptPath, c.model, c.step, { tokenizer });
+      await saveCheckpoint(join(runsDir, `${id}.ckpt`), c.model, c.step, { tokenizer });
+      await evalCkpt(`run:${id}`).catch((e) => console.error("auto-eval failed:", e));
+    };
+    const env = { ...process.env, JABUTI_CHUNKS: join(root, "worker-chunks"), JABUTI_CACHE: join(root, "worker-cache") }; // workers keep their own store: assets reach them over the network
+    const procs = Array.from({ length: +b.workers }, () => Bun.spawn([process.execPath, cli, "worker", "--url", self()], { stdout: "ignore", stderr: "ignore", env }));
+    st.job = { c, http: httpHandler(c), ws: wsRoutes(c), procs, tokenizer, strategy: b.strategy };
+  };
+  return { workspacePath, ckptPath, st, root, baseDir, runsDir, evalsDir, dbPath, sqlite, hfJobs, kv, pool, MASK, mcpServers, masked, keepSecrets, openrouter, govDir, jsonOr, policyOf, requestsOf, manifestOf, annPath, withAnn, syncOpts, store, seed, refsPath, peersPath, downloads, registry, self, GROUP_TEXT, swarmState, perfPath, perfLive, recordPerf, names, adaptersDir, adapterNames, ckptFile, modelFor, evalCkpt, killWorkers, startJob };
+};
+export type Ctx = ReturnType<typeof makeContext>;

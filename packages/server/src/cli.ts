@@ -1,13 +1,13 @@
 #!/usr/bin/env bun
 import { parseArgs } from "node:util";
-import { loadWorkspace, makeBatcher, type Mixture, type SourceConfig } from "./datasets/index.ts";
-import { asynchronous, connect, Coordinator, runWorker, serve, sync } from "./distributed/index.ts";
-import { GossipNode, GossipPeer } from "./gossip/index.ts";
-import { generate } from "./inference/index.ts";
-import { startInferenceNode } from "./inference/node.ts";
-import { GPT } from "./model/index.ts";
-import { ensureTokenizers, get } from "./tokenizers/index.ts";
-import { loadCheckpoint, saveCheckpoint, train } from "./training/index.ts";
+import { loadWorkspace, makeBatcher, type Mixture, type SourceConfig } from "./features/datasets/index.ts";
+import { asynchronous, connect, Coordinator, runWorker, serve, sync } from "./features/distributed/index.ts";
+import { GossipNode, GossipPeer } from "./features/gossip/index.ts";
+import { generate } from "./features/inference/index.ts";
+import { startInferenceNode } from "./features/inference/app/node.ts";
+import { GPT } from "./features/model/index.ts";
+import { ensureTokenizers, get } from "./features/tokenizers/index.ts";
+import { loadCheckpoint, saveCheckpoint, train } from "./features/training/index.ts";
 
 const { positionals: [cmd], values: a } = parseArgs({
   allowPositionals: true,
@@ -78,6 +78,6 @@ if (cmd === "generate") {
   console.log(r.pass ? `pass (${r.rows.length} tasks)` : `REGRESSION: ${r.regressions.join(", ")}`);
   process.exit(r.pass ? 0 : 1);
 } else if (cmd === "serve" || cmd === "studio") { // model server (HTTP API + coordinator); the UI is apps/studio
-  const { startServer } = await import("./api/index.ts");
+  const { startServer } = await import("./server.ts");
   console.log(`jabuti server on http://localhost:${startServer({ port: +(a.port ?? 3000), workspacePath: a.workspace, host: a.host }).server.port}`);
 } else console.log("usage: bun packages/server/src/cli.ts evals-gate --ckpt X --base Y [--threshold 0.05] [--url http://localhost:3000] | serve [--port 3000] | train|coordinate --folder <dir> | worker --url <http://host:8787 | ws://host:8787/ws> | generate --ckpt <file> --prompt ..");
