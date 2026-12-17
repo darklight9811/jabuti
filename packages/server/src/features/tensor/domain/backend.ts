@@ -15,6 +15,8 @@ export interface DeviceOps {
   end(): void;
   /** AdamW on the device: grads and weights go up, the weights come back, the moments stay (freed when the state is collected). */
   adam(sizes: number[]): AdamState;
+  /** Backward is done with `t`: give its activation grad back to the pool so the next ones reuse it (parameter grads stay for `end`). */
+  spent(t: Tensor): void;
   download(t: Tensor): Float32Array;
   seed(t: Tensor): void;
   add(a: Tensor, b: Tensor): Tensor;

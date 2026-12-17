@@ -15,6 +15,8 @@ const stg = (f: string, base: string, ix: string, d = "%d1") => `${ad(d, base, i
 const red = (f: string, base: string, ix: string, d = "%d1") => `${ad(d, base, ix)} red.global.add.f32 [${d}], ${f};`;
 let lbl = 0;
 const loop = (v: string, lim: string, body: string) => { const l = `L${lbl++}`; return `mov.u32 ${v}, 0; ${l}: setp.ge.u32 %q7, ${v}, ${lim}; @%q7 bra ${l}E; ${body} add.u32 ${v}, ${v}, 1; bra ${l}; ${l}E:`; };
+/** Like `loop` but starts at `from` and steps by 32 (a warp's lanes). */
+const loopS = (v: string, from: string, lim: string, body: string) => { const l = `L${lbl++}`; return `mov.u32 ${v}, ${from}; ${l}: setp.ge.u32 %q7, ${v}, ${lim}; @%q7 bra ${l}E; ${body} add.u32 ${v}, ${v}, 32; bra ${l}; ${l}E:`; };
 /** %f4/%f5 are scratch: t = tanh(sqrt(2/pi) * (x + 0.044715 x^3)), with tanh(u) = 1 - 2 / (e^2u + 1). */
 const tanhG = (x: string, t: string) => `mul.f32 %f4, ${x}, ${x}; mul.f32 %f4, %f4, ${x}; fma.rn.f32 %f4, %f4, ${G3}, ${x}; mul.f32 %f4, %f4, ${GC}; mul.f32 %f4, %f4, ${hex(2 * Math.LOG2E)}; ex2.approx.f32 %f4, %f4; add.f32 %f4, %f4, ${ONE}; div.rn.f32 %f5, ${hex(2)}, %f4; mov.f32 ${t}, ${ONE}; sub.f32 ${t}, ${t}, %f5;`;
 
@@ -63,13 +65,17 @@ const defs: Record<string, [string, string]> = {
     setp.ne.u64 %q2, %gb, 0; @%q2 ld.global.f32 %f5, [%d5]; @%q2 add.f32 %f5, %f5, %f1; @%q2 st.global.f32 [%d5], %f5;`],
   emb: ["o:p t:p ids:p n:u D:u", `div.u32 %r3, %i, %D; rem.u32 %r4, %i, %D; ${ad("%d0", "%ids", "%r3")} ld.global.u32 %r5, [%d0]; mad.lo.u32 %r6, %r5, %D, %r4; ${ldg("%f0", "%t", "%r6", "%d2")} ${stg("%f0", "%o", "%i")}`],
   embb: ["y:p ids:p g:p n:u D:u", `div.u32 %r3, %i, %D; rem.u32 %r4, %i, %D; ${ad("%d0", "%ids", "%r3")} ld.global.u32 %r5, [%d0]; mad.lo.u32 %r6, %r5, %D, %r4; ${ldg("%f0", "%g", "%i", "%d2")} ${red("%f0", "%y", "%r6")}`],
-  xent: ["p:p loss:p lg:p tg:p n:u V:u invN:f", `mul.lo.u32 %r3, %i, %V; mov.f32 %f0, ${hex(-Infinity)}; mov.f32 %f2, 0f00000000;
-    ${loop("%r4", "%V", `add.u32 %r5, %r3, %r4; ${ldg("%f1", "%lg", "%r5")} max.f32 %f0, %f0, %f1;`)}
-    ${loop("%r4", "%V", `add.u32 %r5, %r3, %r4; ${ldg("%f1", "%lg", "%r5")} sub.f32 %f1, %f1, %f0; mul.f32 %f1, %f1, ${LOG2E}; ex2.approx.f32 %f1, %f1; add.f32 %f2, %f2, %f1; ${stg("%f1", "%p", "%r5")}`)}
+  // one warp per row: lanes stride over the vocab (coalesced) and combine max and sum with shuffles. `n` = rows * 32.
+  xent: ["p:p loss:p lg:p tg:p n:u V:u invN:f", `shr.u32 %r10, %i, 5; and.b32 %r11, %i, 31; mul.lo.u32 %r3, %r10, %V; mov.f32 %f0, ${hex(-Infinity)}; mov.f32 %f2, 0f00000000;
+    ${loopS("%r4", "%r11", "%V", `add.u32 %r5, %r3, %r4; ${ldg("%f1", "%lg", "%r5")} max.f32 %f0, %f0, %f1;`)}
+    ${[16, 8, 4, 2, 1].map((o) => `shfl.sync.bfly.b32 %f8, %f0, ${o}, 31, 0xffffffff; max.f32 %f0, %f0, %f8;`).join(" ")}
+    ${loopS("%r4", "%r11", "%V", `add.u32 %r5, %r3, %r4; ${ldg("%f1", "%lg", "%r5")} sub.f32 %f1, %f1, %f0; mul.f32 %f1, %f1, ${LOG2E}; ex2.approx.f32 %f1, %f1; add.f32 %f2, %f2, %f1; ${stg("%f1", "%p", "%r5")}`)}
+    ${[16, 8, 4, 2, 1].map((o) => `shfl.sync.bfly.b32 %f8, %f2, ${o}, 31, 0xffffffff; add.f32 %f2, %f2, %f8;`).join(" ")}
     rcp.rn.f32 %f3, %f2;
-    ${loop("%r4", "%V", `add.u32 %r5, %r3, %r4; ${ldg("%f1", "%p", "%r5")} mul.f32 %f1, %f1, %f3; ${stg("%f1", "%p", "%r5")}`)}
-    ${ad("%d0", "%tg", "%i")} ld.global.u32 %r6, [%d0]; add.u32 %r6, %r3, %r6; ${ldg("%f4", "%lg", "%r6", "%d2")}
-    sub.f32 %f4, %f4, %f0; lg2.approx.f32 %f5, %f2; mul.f32 %f5, %f5, ${LN2}; sub.f32 %f4, %f4, %f5; neg.f32 %f4, %f4; mul.f32 %f4, %f4, %invN; red.global.add.f32 [%loss], %f4;`],
+    ${loopS("%r4", "%r11", "%V", `add.u32 %r5, %r3, %r4; ${ldg("%f1", "%p", "%r5")} mul.f32 %f1, %f1, %f3; ${stg("%f1", "%p", "%r5")}`)}
+    ${ad("%d0", "%tg", "%r10")} ld.global.u32 %r6, [%d0]; add.u32 %r6, %r3, %r6; ${ldg("%f4", "%lg", "%r6", "%d2")}
+    sub.f32 %f4, %f4, %f0; lg2.approx.f32 %f5, %f2; mul.f32 %f5, %f5, ${LN2}; sub.f32 %f4, %f4, %f5; neg.f32 %f4, %f4; mul.f32 %f4, %f4, %invN;
+    setp.eq.u32 %q1, %r11, 0; @%q1 red.global.add.f32 [%loss], %f4;`],
   adamw: ["w:p g:p m:p v:p n:u lr:f b1:f b2:f eps:f wd:f k:f c1:f c2:f", `${ldg("%f0", "%g", "%i")} mul.f32 %f0, %f0, %k;
     ${ldg("%f1", "%m", "%i", "%d2")} sub.f32 %f6, ${ONE}, %b1; mul.f32 %f1, %f1, %b1; fma.rn.f32 %f1, %f6, %f0, %f1; ${stg("%f1", "%m", "%i", "%d3")}
     ${ldg("%f2", "%v", "%i", "%d4")} sub.f32 %f6, ${ONE}, %b2; mul.f32 %f2, %f2, %b2; mul.f32 %f7, %f0, %f0; fma.rn.f32 %f2, %f6, %f7, %f2; ${stg("%f2", "%v", "%i", "%d5")}
@@ -100,15 +106,19 @@ export const KERNEL_NAMES = Object.keys(defs);
 /** Device-resident tensors on top of a loaded module. `c` is the driver, `fns` the kernel handles (including `matmul`), `ck` throws on a CUDA error. */
 export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, what: string) => void): DeviceOps => {
   const pool = new Map<number, bigint[]>(), live = new Set<Dev>(), attached: Tensor[] = [];
-  let pooled = 0, params: Tensor[] = [];
+  let params: Tensor[] = [];
   const cell = new BigUint64Array(1), slots = new BigUint64Array(16), u32 = new Uint32Array(slots.buffer), f32 = new Float32Array(slots.buffer);
   const slotPtrs = new BigUint64Array(16);
   for (let i = 0; i < 16; i++) slotPtrs[i] = BigInt(ptr(slots, i * 8));
 
+  const flush = () => { for (const [, ps] of pool) for (const p of ps) c.cuMemFree_v2(p); pool.clear(); };
   const alloc = (bytes: number): Dev => {
     bytes = Math.max(4, bytes);
     let p = pool.get(bytes)?.pop();
-    if (p === undefined) { ck(c.cuMemAlloc_v2(cell, bytes), "alloc"); p = cell[0]!; } else pooled -= bytes;
+    if (p === undefined) {
+      if (c.cuMemAlloc_v2(cell, bytes) !== 0) { flush(); ck(c.cuMemAlloc_v2(cell, bytes), "alloc"); } // out of memory: the pool is what we can give back
+      p = cell[0]!;
+    }
     const d = { p, bytes }; live.add(d); return d;
   };
   const zeros = (bytes: number) => { const d = alloc(bytes); ck(c.cuMemsetD32_v2(d.p, 0, d.bytes / 4), "memset"); return d; };
@@ -117,14 +127,18 @@ export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, wha
   const gd = (t: Tensor) => (t.gdev ??= zeros(t.size * 4));
   const mk = (d: Dev, shape: number[], parents: Tensor[], back: (g: Dev) => void) => { const t = opDev(d, shape, parents, back); attached.push(t); return t; };
 
-  const run = (name: string, grid: [number, number], block: [number, number], args: (bigint | number)[]) => {
+  const run = (name: string, grid: [number, number, number], block: [number, number], args: (bigint | number)[]) => {
     const sig = sigs[name] ?? "pppuuuuuu";
     args.forEach((v, i) => { slots[i] = 0n; if (typeof v === "bigint") slots[i] = v; else if (sig[i] === "f") f32[2 * i] = v; else u32[2 * i] = v; });
-    ck(c.cuLaunchKernel(fns[name]!, grid[0], grid[1], 1, block[0], block[1], 1, 0, null, slotPtrs, null), name);
+    ck(c.cuLaunchKernel(fns[name]!, grid[0], grid[1], grid[2], block[0], block[1], 1, 0, null, slotPtrs, null), name);
   };
-  const L = (name: string, n: number, ...args: (bigint | number)[]) => { if (n > 0) run(name, [Math.ceil(n / 256), 1], [256, 1], args); };
-  const mm = (o: bigint, a: bigint, b: bigint, M: number, K: number, N: number, ta: number, tb: number, acc: number) => run("matmul", [Math.ceil(N / 16), Math.ceil(M / 16)], [16, 16], [o, a, b, M, K, N, ta, tb, acc]);
-  const release = (d: Dev) => { live.delete(d); (pool.get(d.bytes) ?? pool.set(d.bytes, []).get(d.bytes)!).push(d.p); pooled += d.bytes; };
+  const L = (name: string, n: number, ...args: (bigint | number)[]) => { if (n > 0) run(name, [Math.ceil(n / 256), 1, 1], [256, 1], args); };
+  /** `batch` matmuls in one launch, `sa`/`sb`/`so` elements apart. Wide shapes use the 4x4-per-thread kernel, narrow ones (the attention heads) the small one. */
+  const mm = (o: bigint, a: bigint, b: bigint, M: number, K: number, N: number, ta: number, tb: number, acc: number, batch = 1, sa = 0, sb = 0, so = 0) => {
+    const big = M >= 64 && N >= 64, t = big ? 64 : 16;
+    run(big ? "matmulbig" : "matmul", [Math.ceil(N / t), Math.ceil(M / t), batch], [16, 16], [o, a, b, M, K, N, ta, tb, acc, sa, sb, so]);
+  };
+  const release = (d: Dev) => { live.delete(d); (pool.get(d.bytes) ?? pool.set(d.bytes, []).get(d.bytes)!).push(d.p); };
   const moments = new FinalizationRegistry<bigint[]>((ps) => ps.forEach((p) => c.cuMemFree_v2(p)));
   const at = (d: Dev, elems: number) => d.p + BigInt(elems * 4);
 
@@ -133,9 +147,8 @@ export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, wha
     end() {
       for (const t of params) if (t.gdev) { t.grad = new Float32Array(t.size); ck(c.cuMemcpyDtoH_v2(t.grad, t.gdev.p, t.size * 4), "download"); }
       for (const t of attached) { t.dev = null; t.gdev = null; }
-      for (const d of live) { (pool.get(d.bytes) ?? pool.set(d.bytes, []).get(d.bytes)!).push(d.p); pooled += d.bytes; }
+      for (const d of live) { (pool.get(d.bytes) ?? pool.set(d.bytes, []).get(d.bytes)!).push(d.p); }
       live.clear(); attached.length = 0; params = [];
-      if (pooled > 3e9) { for (const [, ps] of pool) for (const p of ps) c.cuMemFree_v2(p); pool.clear(); pooled = 0; } // shapes changed: give the memory back
     },
     adam(sizes) {
       const total = sizes.reduce((x, y) => x + y, 0), offs = sizes.map((_, i) => sizes.slice(0, i).reduce((x, y) => x + y, 0));
@@ -154,6 +167,7 @@ export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, wha
       moments.register(state, [m, v]);
       return state;
     },
+    spent(t) { if (t.gdev && t.backFn) { release(t.gdev); t.gdev = null; } }, // leaves (parameters) have no backFn and keep their grad
     download(t) { const h = new Float32Array(t.size); ck(c.cuMemcpyDtoH_v2(h, t.dev!.p, t.size * 4), "download"); return h; },
     seed(t) { t.gdev = put(Float32Array.of(1)); },
 
@@ -197,14 +211,11 @@ export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, wha
       const prod = (s: number[]) => s.reduce((x, y) => x * y, 1);
       if (!shared && prod(a.shape.slice(0, -2)) !== prod(b.shape.slice(0, -2))) throw new Error(`matmul batch ${a.shape} x ${b.shape}`);
       const batch = shared ? 1 : a.size / (M * K), Mt = shared ? a.size / K : M, da = dev(a), db = dev(b), out = alloc((shared ? Mt : batch * M) * N * 4);
-      for (let i = 0; i < batch; i++) mm(at(out, i * Mt * N), at(da, i * Mt * K), at(db, i * K * N), Mt, K, N, 0, 0, 0);
+      mm(out.p, da.p, db.p, Mt, K, N, 0, 0, 0, batch, Mt * K, K * N, Mt * N);
       return mk(out, [...a.shape.slice(0, -1), N], [a, b], (g) => {
         const ga = a.requiresGrad ? gd(a) : null, gb = b.requiresGrad ? gd(b) : null;
-        for (let i = 0; i < batch; i++) {
-          const gi = at(g, i * Mt * N);
-          if (ga) mm(at(ga, i * Mt * K), gi, at(db, i * K * N), Mt, N, K, 0, 1, 1);
-          if (gb) mm(at(gb, i * K * N), at(da, i * Mt * K), gi, K, Mt, N, 1, 0, 1);
-        }
+        if (ga) mm(ga.p, g.p, db.p, Mt, N, K, 0, 1, 1, batch, Mt * N, K * N, Mt * K);
+        if (gb) mm(gb.p, da.p, g.p, K, Mt, N, 1, 0, 1, batch, Mt * K, Mt * N, K * N);
       });
     },
     softmax(a) {
@@ -232,7 +243,7 @@ export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, wha
     },
     crossEntropy(logits, targets) {
       const V = logits.shape[1]!, N = targets.length, dl = dev(logits), dt = put(targets), p = alloc(logits.size * 4), loss = zeros(4);
-      L("xent", N, p.p, loss.p, dl.p, dt.p, N, V, 1 / N);
+      L("xent", N * 32, p.p, loss.p, dl.p, dt.p, N * 32, V, 1 / N);
       return mk(loss, [1], [logits], (g) => L("xentb", logits.size, gd(logits).p, p.p, dt.p, g.p, logits.size, V, 1 / N));
     },
   };

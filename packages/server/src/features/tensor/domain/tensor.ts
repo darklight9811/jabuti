@@ -34,7 +34,7 @@ export class Tensor {
     visit(this);
     if (this.dev) backend().dev!.seed(this);
     else if (seed) this.ensureGrad().set(seed); else this.ensureGrad()[0] = 1;
-    for (let i = order.length - 1; i >= 0; i--) order[i]!.backFn?.();
+    for (let i = order.length - 1; i >= 0; i--) { const t = order[i]!; t.backFn?.(); if (t.gdev) backend().dev!.spent(t); }
   }
 }
 
