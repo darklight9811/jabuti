@@ -140,14 +140,14 @@ export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, wha
   };
   /** FP8 matmul on the tensor cores: quantize both operands (per row of the contracted dimension, into zero-padded buffers), multiply, scale. `fa`/`fb`: 0 = E4M3, 1 = E5M2. */
   const mm8 = (o: bigint, a: bigint, b: bigint, M: number, K: number, N: number, ta: number, tb: number, acc: number, fa: 0 | 1, fb: 0 | 1) => {
-    const Kp = Math.ceil(K / 32) * 32, Rm = Math.ceil(M / 16) * 16, Rn = Math.ceil(N / 32) * 32; // the GEMM reads four 8-row n-tiles per warp
+    const Kp = Math.ceil(K / 64) * 64, Rm = Math.ceil(M / 64) * 64, Rn = Math.ceil(N / 64) * 64; // the GEMM works on 64 x 64 tiles, 64 bytes of K at a time: padding is zeros
     const qa = alloc(Rm * Kp), sa = alloc(Rm * 4), qb = alloc(Rn * Kp), sb = alloc(Rn * 4);
     const quant = (f: 0 | 1, q: bigint, s: bigint, src: bigint, rows: number, padded: number, sr: number, sk: number) => sk === 1 // contiguous rows: a warp per row coalesces, a thread per row would not
       ? run(`q8w_${f}`, [Math.ceil(padded / 4), 1, 1], [128, 1], [q, s, src, rows, K, sr, sk, Kp, padded])
       : run(`q8t_${f}`, [Math.ceil(padded / 32), 1, 1], [32, 8], [q, s, src, rows, K, sr, sk, Kp, padded]);
     quant(fa, qa.p, sa.p, a, M, Rm, ta ? 1 : K, ta ? M : 1); // A[m, k]
     quant(fb, qb.p, sb.p, b, N, Rn, tb ? K : 1, tb ? 1 : N); // Bt[n, k]
-    run(`g8_${fa}${fb}`, [Math.ceil(N / 128), Math.ceil(M / 16), 1], [128, 1], [o, qa.p, sa.p, qb.p, sb.p, M, N, Kp, acc]);
+    run(`g8_${fa}${fb}`, [Math.ceil(N / 64), Math.ceil(M / 64), 1], [128, 1], [o, qa.p, sa.p, qb.p, sb.p, M, N, Kp, acc]);
     [qa, sa, qb, sb].forEach(release); // the stream is in order, so the next op may reuse them straight away
   };
   const release = (d: Dev) => { live.delete(d); (pool.get(d.bytes) ?? pool.set(d.bytes, []).get(d.bytes)!).push(d.p); };

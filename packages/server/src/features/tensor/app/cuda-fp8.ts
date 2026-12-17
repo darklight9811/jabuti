@@ -140,53 +140,83 @@ DONE:
 }
 `;
 
-/** One warp per 16 x 32 output tile (four m16n8 tiles sharing each A fragment), four warps per block along N: fragments are read straight from global memory, K walked 32 at a time. */
-const gemm = (a: (typeof FMT)[number], b: (typeof FMT)[number], i: number, j: number) => `
+/** 64 x 64 output tile per block of four warps (each warp 32 x 32: two m16 by four n8 MMA tiles), K walked 64 bytes at a time. Both operand tiles are staged in shared memory
+ *  (row stride 80 bytes, so the fragment loads hit 32 different banks) and the next K step is fetched into registers while the current one multiplies. */
+const gemm = (a: (typeof FMT)[number], b: (typeof FMT)[number], i: number, j: number) => {
+  const ld = (q: number, dst: string, ptr: string) => `ld.global.v4.b32 {${dst}}, [${ptr}];`;
+  const pf = (r: number) => `%pf${r * 4}, %pf${r * 4 + 1}, %pf${r * 4 + 2}, %pf${r * 4 + 3}`;
+  const loads = (guard: string) => [0, 1, 2, 3].map((r) => `@${guard} ${ld(r, pf(r), `%g${r}`)}`).join(" ");
+  let mma = "";
+  for (let ks = 0; ks < 2; ks++) {
+    for (let im = 0; im < 2; im++) {
+      const o = im * 1280 + ks * 32;
+      mma += `
+  ld.shared.b32 %fa${im * 4}, [%ra+${o}]; ld.shared.b32 %fa${im * 4 + 1}, [%ra+${o + 640}]; ld.shared.b32 %fa${im * 4 + 2}, [%ra+${o + 16}]; ld.shared.b32 %fa${im * 4 + 3}, [%ra+${o + 656}];`;
+    }
+    for (let jn = 0; jn < 4; jn++) {
+      mma += `
+  ld.shared.b32 %fb0, [%rb+${jn * 640 + ks * 32}]; ld.shared.b32 %fb1, [%rb+${jn * 640 + ks * 32 + 16}];`;
+      for (let im = 0; im < 2; im++) {
+        const c = (im * 4 + jn) * 4;
+        mma += `
+  mma.sync.aligned.m16n8k32.row.col.f32.${a.n}.${b.n}.f32 {%f${c}, %f${c + 1}, %f${c + 2}, %f${c + 3}}, {%fa${im * 4}, %fa${im * 4 + 1}, %fa${im * 4 + 2}, %fa${im * 4 + 3}}, {%fb0, %fb1}, {%f${c}, %f${c + 1}, %f${c + 2}, %f${c + 3}};`;
+      }
+    }
+  }
+  let out = "";
+  for (let im = 0; im < 2; im++) for (let jn = 0; jn < 4; jn++) for (let ri = 0; ri < 2; ri++) for (let cj = 0; cj < 2; cj++) {
+    const acc = `%f${(im * 4 + jn) * 4 + ri * 2 + cj}`;
+    out += `
+  add.u32 %r40, %rowb, ${im * 16 + ri * 8}; add.u32 %r41, %colb, ${jn * 8 + cj};
+  setp.lt.u32 %p2, %r40, %r1; setp.lt.u32 %p3, %r41, %r2; and.pred %p4, %p2, %p3;
+  mul.wide.u32 %d13, %r40, 4; add.u64 %d13, %d13, %d3; mov.f32 %f40, 0f00000000; @%p4 ld.global.f32 %f40, [%d13];
+  mul.wide.u32 %d13, %r41, 4; add.u64 %d13, %d13, %d5; mov.f32 %f41, 0f00000000; @%p4 ld.global.f32 %f41, [%d13];
+  mul.f32 %f42, ${acc}, %f40; mul.f32 %f42, %f42, %f41;
+  mad.lo.u32 %r42, %r40, %r2, %r41; mul.wide.u32 %d13, %r42, 4; add.u64 %d13, %d13, %d1;
+  setp.ne.u32 %p5, %r4, 0; and.pred %p6, %p5, %p4; mov.f32 %f43, 0f00000000; @%p6 ld.global.f32 %f43, [%d13]; add.f32 %f42, %f42, %f43;
+  @%p4 st.global.f32 [%d13], %f42;`;
+  }
+  return `
 .visible .entry g8_${i}${j}(.param .u64 po, .param .u64 pa, .param .u64 psa, .param .u64 pb, .param .u64 psb, .param .u32 pM, .param .u32 pN, .param .u32 pKp, .param .u32 pacc)
 {
-  .reg .pred %p<8>; .reg .b32 %r<48>; .reg .b64 %d<16>; .reg .f32 %f<32>;
+  .reg .pred %p<8>; .reg .b32 %r<48>; .reg .b64 %d<16>; .reg .f32 %f<48>; .reg .b32 %pf<16>; .reg .b32 %fa<8>; .reg .b32 %fb<2>; .reg .b32 %ra; .reg .b32 %rb; .reg .b32 %rowb; .reg .b32 %colb; .reg .b64 %g<4>;
+  .shared .align 16 .b8 sA[5120];
+  .shared .align 16 .b8 sB[5120];
   ld.param.u64 %d1, [po]; ld.param.u64 %d2, [pa]; ld.param.u64 %d3, [psa]; ld.param.u64 %d4, [pb]; ld.param.u64 %d5, [psb];
   ld.param.u32 %r1, [pM]; ld.param.u32 %r2, [pN]; ld.param.u32 %r3, [pKp]; ld.param.u32 %r4, [pacc];
   mov.u32 %r5, %tid.x; and.b32 %r6, %r5, 31; shr.u32 %r7, %r5, 5; shr.u32 %r8, %r6, 2; and.b32 %r9, %r6, 3;  // lane, warp, group id, thread in group
-  mov.u32 %r10, %ctaid.x; mad.lo.u32 %r10, %r10, 4, %r7; shl.b32 %r10, %r10, 5;                       // n0
-  mov.u32 %r11, %ctaid.y; shl.b32 %r11, %r11, 4;                                                       // m0
-  setp.ge.u32 %p0, %r10, %r2; @%p0 bra DONE;
-  add.u32 %r12, %r11, %r8; mul.lo.u32 %r13, %r12, %r3; mad.lo.u32 %r13, %r9, 4, %r13;                // A row (m0 + gid) + tig * 4
-  cvt.u64.u32 %d6, %r13; add.u64 %d6, %d6, %d2;
-  mul.wide.u32 %d7, %r3, 8; add.u64 %d7, %d6, %d7;                                                     // the same 8 rows lower
-  add.u32 %r14, %r10, %r8; mul.lo.u32 %r15, %r14, %r3; mad.lo.u32 %r15, %r9, 4, %r15;                // Bt row (n0 + gid) + tig * 4
-  cvt.u64.u32 %d8, %r15; add.u64 %d8, %d8, %d4;
-  mul.wide.u32 %d11, %r3, 8;                                                                           // 8 Bt rows = the next n-tile
-  ${Array.from({ length: 16 }, (_, k) => `mov.f32 %f${k}, 0f00000000;`).join(" ")}
-  mov.u32 %r17, 0;
+  mov.u32 %r10, %ctaid.x; shl.b32 %r10, %r10, 6;                                                       // n0 of the block
+  mov.u32 %r11, %ctaid.y; shl.b32 %r11, %r11, 6;                                                       // m0
+  // cooperative loads: chunk c = tid + 128 q (16 bytes each), row c >> 2, 16-byte column c & 3
+  shr.u32 %r12, %r5, 2; and.b32 %r13, %r5, 3; shl.b32 %r13, %r13, 4;                                   // row (q = 0), byte column
+  add.u32 %r14, %r11, %r12; mad.lo.u32 %r14, %r14, %r3, %r13; cvt.u64.u32 %g0, %r14; add.u64 %g0, %g0, %d2;
+  mul.wide.u32 %d6, %r3, 32; add.u64 %g1, %g0, %d6;                                                    // q = 1: 32 rows lower
+  add.u32 %r14, %r10, %r12; mad.lo.u32 %r14, %r14, %r3, %r13; cvt.u64.u32 %g2, %r14; add.u64 %g2, %g2, %d4; add.u64 %g3, %g2, %d6;
+  mad.lo.u32 %r15, %r12, 80, %r13; mov.u32 %r16, sA; add.u32 %r16, %r16, %r15; mov.u32 %r17, sB; add.u32 %r17, %r17, %r15; // this thread's smem slot (q = 0); q = 1 is 32 rows on
+  // fragment bases: warp (wm = w >> 1, wn = w & 1) owns rows wm*32.., columns wn*32..
+  shr.u32 %r18, %r7, 1; and.b32 %r19, %r7, 1; shl.b32 %r18, %r18, 5; shl.b32 %r19, %r19, 5;           // wm*32, wn*32
+  add.u32 %r20, %r18, %r8; mad.lo.u32 %r20, %r20, 80, 0; mad.lo.u32 %r21, %r9, 4, %r20; mov.u32 %ra, sA; add.u32 %ra, %ra, %r21;
+  add.u32 %r20, %r19, %r8; mad.lo.u32 %r20, %r20, 80, 0; mad.lo.u32 %r21, %r9, 4, %r20; mov.u32 %rb, sB; add.u32 %rb, %rb, %r21;
+  add.u32 %rowb, %r11, %r18; add.u32 %rowb, %rowb, %r8;                                                  // output row of this thread's first fragment row
+  add.u32 %colb, %r10, %r19; mad.lo.u32 %colb, %r9, 2, %colb;
+  ${Array.from({ length: 32 }, (_, k) => `mov.f32 %f${k}, 0f00000000;`).join(" ")}
+  mov.u32 %r22, 0; setp.lt.u32 %p1, %r22, %r3;
+  ${loads("%p1")}
 LOOP:
-  setp.ge.u32 %p1, %r17, %r3; @%p1 bra OUT;
-  cvt.u64.u32 %d9, %r17;
-  add.u64 %d10, %d6, %d9; ld.global.b32 %r20, [%d10]; ld.global.b32 %r22, [%d10+16];
-  add.u64 %d10, %d7, %d9; ld.global.b32 %r21, [%d10]; ld.global.b32 %r23, [%d10+16];
-  add.u64 %d12, %d8, %d9;
-  ${[0, 1, 2, 3].map((t) => `${t ? `add.u64 %d12, %d12, %d11;` : ""} ld.global.b32 %r${24 + 2 * t}, [%d12]; ld.global.b32 %r${25 + 2 * t}, [%d12+16];`).join("\n  ")}
-  ${[0, 1, 2, 3].map((t) => `mma.sync.aligned.m16n8k32.row.col.f32.${a.n}.${b.n}.f32 {%f${4 * t}, %f${4 * t + 1}, %f${4 * t + 2}, %f${4 * t + 3}}, {%r20, %r21, %r22, %r23}, {%r${24 + 2 * t}, %r${25 + 2 * t}}, {%f${4 * t}, %f${4 * t + 1}, %f${4 * t + 2}, %f${4 * t + 3}};`).join("\n  ")}
-  add.u32 %r17, %r17, 32; bra LOOP;
-OUT:
-  // per n-tile: c0,c1: row m0+gid, columns n0+8t+2*tig+{0,1}; c2,c3: row m0+gid+8
-  add.u32 %r19, %r12, 8;                                                                               // second row
-  ${[0, 1, 2, 3].map((t) => [0, 1].map((cj) => [0, 1].map((ri) => {
-    const row = ri ? "%r19" : "%r12", acc = `%f${4 * t + ri * 2 + cj}`;
-    return `
-  mad.lo.u32 %r40, %r9, 2, %r10; add.u32 %r40, %r40, ${8 * t + cj};
-  setp.lt.u32 %p2, ${row}, %r1; setp.lt.u32 %p3, %r40, %r2; and.pred %p4, %p2, %p3;
-  mul.wide.u32 %d13, ${row}, 4; add.u64 %d13, %d13, %d3; mov.f32 %f20, 0f00000000; @%p4 ld.global.f32 %f20, [%d13];      // row scale
-  mul.wide.u32 %d13, %r40, 4; add.u64 %d13, %d13, %d5; mov.f32 %f21, 0f00000000; @%p4 ld.global.f32 %f21, [%d13];       // column scale
-  mul.f32 %f22, ${acc}, %f20; mul.f32 %f22, %f22, %f21;
-  mad.lo.u32 %r41, ${row}, %r2, %r40; mul.wide.u32 %d13, %r41, 4; add.u64 %d13, %d13, %d1;
-  setp.ne.u32 %p5, %r4, 0; and.pred %p6, %p5, %p4; mov.f32 %f23, 0f00000000; @%p6 ld.global.f32 %f23, [%d13]; add.f32 %f22, %f22, %f23;
-  @%p4 st.global.f32 [%d13], %f22;`;
-  }).join("")).join("")).join("")}
-DONE:
+  st.shared.v4.b32 [%r16], {${pf(0)}}; st.shared.v4.b32 [%r16+2560], {${pf(1)}};
+  st.shared.v4.b32 [%r17], {${pf(2)}}; st.shared.v4.b32 [%r17+2560], {${pf(3)}};
+  bar.sync 0;
+  add.u32 %r22, %r22, 64; setp.lt.u32 %p1, %r22, %r3;
+  @%p1 add.u64 %g0, %g0, 64; @%p1 add.u64 %g1, %g1, 64; @%p1 add.u64 %g2, %g2, 64; @%p1 add.u64 %g3, %g3, 64;
+  ${loads("%p1")}
+  ${mma}
+  bar.sync 0;
+  @%p1 bra LOOP;
+OUT:${out}
   ret;
 }
 `;
+};
 
 export const FP8_PTX = `
 .version 8.4
