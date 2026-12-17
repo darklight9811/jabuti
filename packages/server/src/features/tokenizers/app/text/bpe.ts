@@ -15,16 +15,22 @@ function range(a: number, b: number) { return Array.from({ length: b - a + 1 }, 
 export const PRETOKENIZE = /'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+/gu;
 
 /** The Rust encoder (`native/src/bpe.rs`), when the library is built. Same output as the TypeScript below, which stays as the fallback and the reference. */
-const rust = (() => {
+let off = false;
+/** Tests flip this to compare the Rust and TypeScript paths in one process. */
+export const setNativeBpe = (on: boolean) => void (off = !on);
+export const rust = (() => {
   let lib: ReturnType<typeof open> | null | undefined;
   function open() {
     return dlopen(libPath(), {
       jb_bpe_new: { args: ["ptr", "u32", "ptr", "u32", "ptr"], returns: "ptr" },
       jb_bpe_free: { args: ["ptr"], returns: "void" },
       jb_bpe_encode: { args: ["ptr", "ptr", "u32", "ptr"], returns: "u32" },
+      jb_bpe_train: { args: ["ptr", "u32", "u32"], returns: "ptr" },
+      jb_buf_len: { args: ["ptr"], returns: "u32" },
+      jb_buf_take: { args: ["ptr", "ptr"], returns: "void" },
     }).symbols;
   }
-  return () => (lib === undefined ? (lib = process.env.JABUTI_NATIVE_BPE === "0" || !libBuilt() ? null : (() => { try { return open(); } catch { return null; } })()) : lib);
+  return () => (off ? null : lib === undefined ? (lib = process.env.JABUTI_NATIVE_BPE === "0" || !libBuilt() ? null : (() => { try { return open(); } catch { return null; } })()) : lib);
 })();
 const handles = new FinalizationRegistry<number>((h) => rust()?.jb_bpe_free(h as never));
 
