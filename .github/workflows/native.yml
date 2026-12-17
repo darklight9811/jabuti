@@ -1,0 +1,43 @@
+name: native
+# Builds the Rust library on every OS/CPU we ship for and runs the native parity tests against it. A `v*` tag also attaches each build to the release as `<platform>-<arch>-<file>`, which `bun run fetch:native` downloads.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: ["native/**", "packages/server/src/features/**", ".github/workflows/native.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux, arch: x64, file: libjabuti_native.so }
+          - { os: ubuntu-24.04-arm, platform: linux, arch: arm64, file: libjabuti_native.so }
+          - { os: macos-15-intel, platform: darwin, arch: x64, file: libjabuti_native.dylib }
+          - { os: macos-14, platform: darwin, arch: arm64, file: libjabuti_native.dylib }
+          - { os: windows-latest, platform: win32, arch: x64, file: jabuti_native.dll }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run build:native
+      - run: bun test packages/server/src/features
+      - name: name the artifact
+        shell: bash
+        run: cp native/target/release/${{ matrix.file }} ${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.file }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.platform }}-${{ matrix.arch }}
+          path: ${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.file }}
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, pattern: native-*, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with: { files: dist/* }
