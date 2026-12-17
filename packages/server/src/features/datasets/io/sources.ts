@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { vec } from "../../native/vec.ts";
 import { refDir } from "../../chunks/index.ts";
 import { filterPairs, loadPairs, pairTexts } from "../../bilingual/index.ts";
 import { scanRedact, sha256 } from "../../governance/index.ts";
@@ -23,8 +24,9 @@ export const openSource = (c: SourceConfig): DataSource => (guard(c), {
   id: c.id,
   modality: c.modality,
   async *samples() {
-    const seen = new Set<string>(), uniq = (s: Sample | null): Sample | null => {
+    const seen = new Set<string>(), fast = c.dedup ? vec()?.dedup() : undefined, uniq = (s: Sample | null): Sample | null => {
       if (!s || !c.dedup || typeof s.raw !== "string") return s;
+      if (fast) { const raw = fast(s.raw); return raw === null ? null : { ...s, raw }; } // the same pass in Rust (native/src/dedup.rs)
       const kept = s.raw.split(/\n\s*\n/).filter((p) => { const k = norm(p); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; });
       return kept.length ? { ...s, raw: kept.join("\n\n") } : null;
     };

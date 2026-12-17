@@ -13,7 +13,7 @@ pub struct Bpe {
 }
 
 /// JavaScript's `\s`, spelled out: it differs from Unicode White_Space (it has U+FEFF, lacks U+0085), and the TypeScript tokenizer is the reference.
-fn is_ws(c: char) -> bool {
+pub(crate) fn is_ws(c: char) -> bool {
     matches!(c, '\t' | '\n' | '\x0B' | '\x0C' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
 }
 

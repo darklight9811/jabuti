@@ -23,10 +23,14 @@ const sym = {
   jb_pii: { args: ["ptr", "u32"], returns: "ptr" },
   jb_buf_len: { args: ["ptr"], returns: "u32" },
   jb_buf_take: { args: ["ptr", "ptr"], returns: "void" },
+  jb_dedup_new: { args: [], returns: "ptr" },
+  jb_dedup_free: { args: ["ptr"], returns: "void" },
+  jb_dedup: { args: ["ptr", "ptr", "u32"], returns: "ptr" },
   jb_unfix: { args: ["ptr", "ptr", "f64", "u32"], returns: "void" },
 } as const;
 
 let on = true, lib: ReturnType<typeof open> | null | undefined;
+const freeDedup = new FinalizationRegistry<never>((h) => void lib?.jb_dedup_free(h));
 function open() { return dlopen(libPath(), sym).symbols; }
 /** Tests flip this to compare the Rust and TypeScript paths in one process. */
 export const setNativeVec = (v: boolean) => void (on = v);
@@ -57,6 +61,17 @@ export const vec = () => {
       s.jb_buf_take(h, out);
       const n = new DataView(out.buffer).getUint32(0, true);
       return { n, text: n ? new TextDecoder("utf-8", { ignoreBOM: true }).decode(out.subarray(4)) : text };
+    },
+    /** Paragraph dedup with its own memory of what it has seen: returns the text without repeated paragraphs, or null when nothing is left. */
+    dedup: () => {
+      const h = s.jb_dedup_new() as never;
+      const f = (text: string) => {
+        const b = new TextEncoder().encode(text), r = s.jb_dedup(h, b, b.length) as never, out = new Uint8Array(s.jb_buf_len(r));
+        s.jb_buf_take(r, out);
+        return out[0] ? new TextDecoder("utf-8", { ignoreBOM: true }).decode(out.subarray(1)) : null;
+      };
+      freeDedup.register(f, h);
+      return f;
     },
     unfix: (acc: Uint32Array, scale: number) => { const o = new Float32Array(acc.length); s.jb_unfix(o, acc, scale, acc.length); return o; },
   };
