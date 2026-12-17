@@ -1,0 +1,16 @@
+import { type } from "arktype";
+
+// What the model server sends, checked at the boundary. Unlisted keys pass through untouched.
+export const Source = type({ id: "string", kind: "string", modality: "string", "path?": "string", "text?": "string", "license?": "string", "dedup?": "boolean" });
+export const Entry = type({ source: "string", weight: "number", "weightEnd?": "number", tokenizer: "string", "lang?": "string" });
+export const Mixture = type({ id: "string", entries: Entry.array(), "targets?": "Record<string, number>" });
+export const Workspace = type({ sources: Source.array(), mixtures: Mixture.array() });
+export const Tokenizer = type({ id: "string", modality: "string", vocabSize: "number" });
+/** Everything the studio needs to know at once: the workspace plus the models and tokenizers on the server. */
+export const State = type({
+  workspace: Workspace, bases: "string[]", runs: "string[]", adapters: type({ name: "string", bytes: "number" }).array(),
+  tokenizers: Tokenizer.array(), presets: "Record<string, Record<string, number>>",
+});
+export type Workspace = typeof Workspace.infer;
+export type Source = typeof Source.infer;
+export type Mixture = typeof Mixture.infer;

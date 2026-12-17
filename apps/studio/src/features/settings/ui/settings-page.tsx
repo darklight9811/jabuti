@@ -1,0 +1,37 @@
+import { PageHeader } from "@/features/shell/ui/page-header";
+import { MessageSquare, Plug, Server, ShieldCheck, Sparkles, UserRound } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
+import { Annotator } from "@/features/settings/ui/annotator";
+import { BasePrompt } from "@/features/settings/ui/base-prompt";
+import { Connection } from "@/features/settings/ui/connection";
+import { WebMcp } from "@/features/settings/ui/webmcp-panel";
+import { PiiTest } from "@/features/governance/ui/pii-test";
+import { Policy } from "@/features/governance/ui/policy";
+import { OpenRouter } from "@/features/openrouter/ui/openrouter-panel";
+import { McpSettings } from "@/features/mcp/ui/mcp-settings";
+import { Chat } from "@/features/chat/domain/types";
+
+/** Studio settings: the connection and this browser's data, and the data policy the model server enforces. */
+export function Settings() {
+  return (
+    <div className="space-y-6">
+      <PageHeader crumbs={[{ label: "Settings" }]} title="Settings" description={"Connection, data policy, how the chat behaves, who you annotate as, and the services the studio can use."} />
+      <Tabs defaultValue="general">
+        <TabsList>
+          <TabsTrigger value="general"><Server />General</TabsTrigger>
+          <TabsTrigger value="policy"><ShieldCheck />Data policy</TabsTrigger>
+          <TabsTrigger value="chat"><MessageSquare />Chat</TabsTrigger>
+          <TabsTrigger value="annotator"><UserRound />Annotator</TabsTrigger>
+          <TabsTrigger value="openrouter"><Sparkles />OpenRouter</TabsTrigger>
+          <TabsTrigger value="mcp"><Plug />MCP</TabsTrigger>
+        </TabsList>
+        <TabsContent value="general" className="grid gap-5"><Connection /><WebMcp /></TabsContent>
+        <TabsContent value="policy" className="grid gap-5"><Policy /><PiiTest /></TabsContent>
+        <TabsContent value="chat"><BasePrompt /></TabsContent>
+        <TabsContent value="annotator"><Annotator /></TabsContent>
+        <TabsContent value="openrouter"><OpenRouter /></TabsContent>
+        <TabsContent value="mcp"><McpSettings /></TabsContent>
+      </Tabs>
+    </div>
+  );
+}
