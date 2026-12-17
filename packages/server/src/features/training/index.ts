@@ -4,3 +4,4 @@ export type { Distill } from "./app/step.ts";
 export { computeGrads, applyGrads, applyOuter } from "./app/step.ts";
 export { saveCheckpoint, loadCheckpoint, quantizeCheckpoint } from "./io/checkpoint.ts";
 export { train, type TrainOpts } from "./app/train.ts";
+export { Grpo, type GrpoConfig, type Reward } from "./app/grpo.ts";
