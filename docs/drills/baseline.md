@@ -1,6 +1,6 @@
 # Baseline drill report (ruleset abuse/1, seeds 1-3)
 
-Generated with `bun src/cli.ts drill report --seeds 1,2,3`. Virtual-time results from the simulator; time resolution is one virtual hour for the first two days, then one day (so 1.0 h means 'at the first checkpoint').
+Generated with `bun packages/server/src/cli.ts drill report --seeds 1,2,3`. Virtual-time results from the simulator; time resolution is one virtual hour for the first two days, then one day (so 1.0 h means 'at the first checkpoint').
 
 
 scenario | grade | precision | recall | detect (h) | contain (h) | collateral

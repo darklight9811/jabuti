@@ -7,7 +7,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      - run: bunx tsc --noEmit
-      - run: bun test
+      - run: bun run typecheck
+      - run: bun run test
       # fails on >60% regression vs bench/baseline.json when one is committed (generate with `bun run bench:save` on comparable hardware)
-      - run: bun src/bench/run.ts --tolerance 0.6
+      - run: bun run bench -- --tolerance 0.6

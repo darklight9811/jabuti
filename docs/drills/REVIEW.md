@@ -1,5 +1,5 @@
 # Drill review checklist (v1.0.0)
-> Draft. Linked from AUTHORING.md. Automated items run with `bun src/cli.ts drill review <id>`; blockers prevent merge, waivers are recorded, expire and are reported. Portuguese: REVIEW.pt-BR.md.
+> Draft. Linked from AUTHORING.md. Automated items run with `bun packages/server/src/cli.ts drill review <id>`; blockers prevent merge, waivers are recorded, expire and are reported. Portuguese: REVIEW.pt-BR.md.
 
 | id | severity | method | criteria |
 |---|---|---|---|

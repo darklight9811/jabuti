@@ -1,5 +1,5 @@
 # Checklist de revisão de drills (v1.0.0)
-> Rascunho. Itens automáticos: `bun src/cli.ts drill review <id>`; bloqueadores impedem o merge, dispensas (waivers) são registradas, expiram e aparecem no relatório.
+> Rascunho. Itens automáticos: `bun packages/server/src/cli.ts drill review <id>`; bloqueadores impedem o merge, dispensas (waivers) são registradas, expiram e aparecem no relatório.
 
 | id | gravidade | método | critério |
 |---|---|---|---|

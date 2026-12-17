@@ -10,7 +10,7 @@ Signed model updates and metrics you opted into; connectivity records (NAT class
 - **NAT symmetric / CGNAT / UDP blocked**: you will connect through a volunteer relay; nothing to configure (`src/network/README.md`).
 - **Firewall**: outbound TLS on 443 is enough.
 - **GPU**: no GPU or unsupported drivers means CPU/adapters mode or receiver-only; WebGPU is async-only today (limitation #26).
-- **Lost key**: without a recovery key (`bun src/cli.ts recovery`) the identity cannot be recovered; join again with a new invite.
+- **Lost key**: without a recovery key (`bun packages/server/src/cli.ts recovery`) the identity cannot be recovered; join again with a new invite.
 
 ## Measured walkthrough / Medição
 Not measured: the "under 10 minutes on a fresh machine" target needs a real walkthrough; the flow itself is exercised end to end in `src/onboarding/onboarding.test.ts` (invite -> flow -> tree -> first task, weak hardware, symmetric NAT, declined data, declined terms, spent and expired invites). No screenshots are included yet.

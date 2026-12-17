@@ -8,7 +8,7 @@ A deterministic rehearsal of an attack (or a harmless look-alike) on a virtual c
 One paragraph: who attacks, with what goal, what normal behaviour looks like it. Example: "A sponsor invites 40 people who all run on one machine and do nothing, within ten minutes; a school class also joins quickly through one router."
 
 ## 3. Scaffold
-`bun src/cli.ts drill new burst-one-box --kind attack` prints a template (schema version 1), to paste in `CATALOG`:
+`bun packages/server/src/cli.ts drill new burst-one-box --kind attack` prints a template (schema version 1), to paste in `CATALOG`:
 ```
 { id: "burst-one-box", version: 1, title: "TODO English title", titlePt: "TODO título em português", twin: "TODO-benign-twin-id", covers: ["TODO-rule-id"], kind: "attack", params: { n: 10 },
 ```

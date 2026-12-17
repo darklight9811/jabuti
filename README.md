@@ -10,21 +10,30 @@ An LLM from scratch in Bun. Directories are features (vertical slices), not laye
 | `training` | AdamW, checkpoints |
 | `distributed` | multi-instance training: HTTP or WebSocket, sync or async |
 | `inference` | generation |
-| `studio` | web UI to orchestrate it all |
+| `api` | JSON API of the model server (training, generation, evals, governance...) |
 
 Rule: slices talk through each other's `index.ts` only.
 
+## Layout (monorepo, bun workspaces)
+| path | what |
+|---|---|
+| `packages/server` | the model server: all slices above, the CLI and the HTTP API. No UI. |
+| `apps/studio` | the web UI: TanStack Start + Query + Table + Charts + DB, arktype validating every API response. Talks to the server through `/api` (set `JABUTI_URL`, default `http://localhost:3000`). |
+
+Run everything from the repo root (`data/`, `docs/` and `bench/` paths are relative to it).
+
 ## Quick start
 ```
-bun install && bun test
-bun src/cli.ts studio                       # UI at http://localhost:3000
-bun src/cli.ts train --folder ./corpus --steps 500 --out model.ckpt
-bun src/cli.ts generate --ckpt model.ckpt --prompt "the "
+bun install && bun run test
+bun run serve                                              # model server + API on :3000
+bun run studio                                             # UI on http://localhost:3001
+bun packages/server/src/cli.ts train --folder ./corpus --steps 500 --out model.ckpt
+bun packages/server/src/cli.ts generate --ckpt model.ckpt --prompt "the "
 ```
 Parallel, across machines:
 ```
-bun src/cli.ts coordinate --folder ./corpus --port 8787 --strategy sync   # or async
-bun src/cli.ts worker --url http://host:8787        # or ws://host:8787/ws, as many as you like
+bun packages/server/src/cli.ts coordinate --folder ./corpus --port 8787 --strategy sync   # or async
+bun packages/server/src/cli.ts worker --url http://host:8787        # or ws://host:8787/ws, as many as you like
 ```
 
 ## Add your own tokenizer (image, audio, ...)
@@ -42,7 +51,7 @@ CPU-only and slow (toy-scale models); text/bytes is the only shipped tokenizer; 
 6. ✅ datasets
 7. ✅ distributed: coordinator/worker + HTTP transport, sync
 8. ✅ distributed: WebSocket transport + async strategy
-9. ✅ studio: web UI (data, tokenizers, training, generation)
+9. ✅ studio: web UI (data, tokenizers, training, generation); now `apps/studio`
 
 ### Goal: a Brazilian flagship model
 Not the biggest model, the best one for Brazil. Strategy: adapt a strong open base (continued pretraining, instruction tuning, adapters) to PT-BR, then decentralize who contributes compute and data. The from-scratch stack stays as the proof of concept and learning path.

@@ -8,7 +8,7 @@ Ensaio determinístico de um ataque (ou de algo inofensivo parecido) em relógio
 Um parágrafo: quem ataca, com qual objetivo, e como o comportamento normal se parece. Exemplo: "Um patrocinador convida 40 pessoas que rodam na mesma máquina e não fazem nada, em dez minutos; uma turma de escola também entra rápido pelo mesmo roteador."
 
 ## 3. Gerar o esqueleto
-`bun src/cli.ts drill new burst-one-box --kind attack` imprime um modelo para colar em `CATALOG`. Preencha: nomes neutros (nunca `attacker1`: as regras não podem ler a resposta), `labels` para todos os atores, `build` usando só o `r()` recebido, `expect`, `gaps` honestos.
+`bun packages/server/src/cli.ts drill new burst-one-box --kind attack` imprime um modelo para colar em `CATALOG`. Preencha: nomes neutros (nunca `attacker1`: as regras não podem ler a resposta), `labels` para todos os atores, `build` usando só o `r()` recebido, `expect`, `gaps` honestos.
 
 ## 4. Rótulos e gêmeo benigno
 Rotule cada ator `honest | attacker | victim | benign-anomaly`. O gêmeo é um cenário benigno parecido; deve ficar em atrito ou menos.
