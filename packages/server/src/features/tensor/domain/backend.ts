@@ -58,6 +58,13 @@ export interface Kernels {
   xent(p: F, logits: F, targets: Int32Array, V: number): number;
   xentBack(y: F, p: F, targets: Int32Array, s: number, V: number): void;
   adamw(w: F, g: F, m: F, v: F, o: AdamStep): void;
+  /** Mixture-of-experts routing (see `helpers/moe-ops.ts`). */
+  topkGate(logits: F, idx: Int32Array, gates: F, N: number, E: number, k: number): void;
+  topkGateBack(gl: F, g: F, gates: F, idx: Int32Array, N: number, E: number, k: number): void;
+  gather(out: F, src: F, rows: Int32Array, D: number): void;
+  scatterAdd(y: F, g: F, rows: Int32Array, D: number): void;
+  combine(out: F, y: F, rows: Int32Array, w: F, D: number): void;
+  combineBack(gy: F, gw: F, g: F, y: F, rows: Int32Array, w: F, D: number): void;
 }
 
 /** The only hot kernel. Swap this (WebGPU, native FFI) without touching ops or models. */

@@ -22,19 +22,21 @@ const softTargets = (teacher: GPT, b: Batch, temp: number) => {
 /** Forward + backward on one batch. Workers call this and ship the flat grads. */
 export const computeGrads = (model: GPT, b: Batch, kd?: Distill) => {
   model.params.forEach((p) => p.t.zeroGrad());
-  const dev = !kd && !model.cfg.checkpoint ? backend().dev : undefined; // distillation and checkpointing stay on the host path
+  const dev = !kd && !model.cfg.checkpoint && !model.cfg.moe ? backend().dev : undefined; // distillation, checkpointing and expert routing stay on the host path
   dev?.begin(model.params.map((p) => p.t));
-  let value: number;
+  let value: number, ce = NaN; // ce: the loss without the MoE balance term, which is what gets reported
   try {
     const loss = bench.span("forward", () => {
       const logits = model.forward(b.x, b.B, b.T), hard = crossEntropy(logits, b.y);
-      if (!kd) return hard;
+      if (model.aux) ce = hard.data[0]!;
+      const total = model.aux ? add(hard, scale(model.aux, model.cfg.moe!.aux ?? 0.01)) : hard; // MoE: keep the experts evenly used
+      if (!kd) return total;
       const soft = scale(softCrossEntropy(scale(logits, 1 / kd.temp), softTargets(kd.teacher, b, kd.temp)), kd.temp ** 2);
-      return add(scale(hard, kd.alpha), scale(soft, 1 - kd.alpha));
+      return add(scale(total, kd.alpha), scale(soft, 1 - kd.alpha));
     });
     bench.span("backward", () => loss.backward());
     bench.count("tokens", b.B * b.T);
-    value = loss.data[0]!;
+    value = model.aux ? ce : loss.data[0]!;
   } finally { dev?.end(); } // copies the grads back
   return { loss: value, grads: getGrads(model) };
 };
