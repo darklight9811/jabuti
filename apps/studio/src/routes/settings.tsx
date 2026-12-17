@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "../lib/api";
 import { queryClient } from "../lib/db";
+import { TOOLS, hasWebMcp } from "../lib/webmcp";
 import { openrouterQuery } from "../lib/openrouter";
 import { Any } from "../lib/schemas";
 import { getServerUrl, setServerUrl } from "../lib/server-url";
@@ -46,7 +47,7 @@ function Settings() {
           <TabsTrigger value="openrouter"><Sparkles />OpenRouter</TabsTrigger>
           <TabsTrigger value="mcp"><Plug />MCP</TabsTrigger>
         </TabsList>
-        <TabsContent value="general" className="grid gap-5"><Connection /></TabsContent>
+        <TabsContent value="general" className="grid gap-5"><Connection /><WebMcp /></TabsContent>
         <TabsContent value="policy" className="grid gap-5"><Policy /><PiiTest /></TabsContent>
         <TabsContent value="chat"><BasePrompt /></TabsContent>
         <TabsContent value="annotator"><Annotator /></TabsContent>
@@ -139,6 +140,17 @@ function BasePrompt() {
         {saved && <Button variant="ghost" className="text-destructive hover:bg-destructive/15" onClick={() => { saveBase(""); setSaved(""); setText(""); setOk(false); }}><Trash2 />Remove</Button>}
         {ok && <span className="flex items-center gap-1.5 text-sm text-primary"><Check className="size-4" />Saved</span>}
       </div>
+    </Panel>
+  );
+}
+
+/** Whether this browser lets an agent use the studio's WebMCP tools. */
+function WebMcp() {
+  const on = hasWebMcp();
+  return (
+    <Panel title="WebMCP" note="The studio offers its features as tools to an AI agent built into your browser, such as datasets, training, models, generation, chat, evaluation and annotation. The agent acts through this page, with your server and your data.">
+      <p className="text-sm">{on ? <span className="text-primary">Active: {TOOLS.length} tools are offered while this page is open.</span> : <span className="text-muted-foreground">Not available in this browser. It needs a browser with WebMCP (Chrome with the feature enabled).</span>}</p>
+      <p className="text-xs text-muted-foreground">Tools that delete or start long jobs are marked as consequential, so the agent asks you first. API keys are never handled by the tools.</p>
     </Panel>
   );
 }
