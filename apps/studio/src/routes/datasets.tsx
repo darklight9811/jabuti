@@ -49,19 +49,22 @@ const Panel = ({ icon, title, note, m, go, label, ready, children }: { icon: Rea
 
 /** Point at a folder that already holds text files: no copying, it becomes a folder source as is. */
 function Register() {
-  const f = useFields({ name: "", path: "", lic: "" }), [done, setDone] = useState("");
+  const f = useFields({ name: "", path: "", lic: "", mod: "text" }), [done, setDone] = useState("");
   const ok = !!f.v.name.trim() && !!f.v.path.trim();
   return (
     <Card>
-      <CardHeader><CardTitle className="flex items-center gap-2 text-primary [&_svg]:size-4"><FolderOpen />Existing folder</CardTitle><CardDescription>Register a folder on the model server's machine. Every file inside becomes one entry; nothing is copied.</CardDescription></CardHeader>
+      <CardHeader><CardTitle className="flex items-center gap-2 text-primary [&_svg]:size-4"><FolderOpen />Existing folder</CardTitle><CardDescription>Register a folder on the model server's machine. Every file inside becomes one entry; nothing is copied. Images, audio and video are tokenized by the built-in image/patch, audio/mulaw and video/frames tokenizers (JPEG, MP3 and video need ffmpeg installed).</CardDescription></CardHeader>
       <CardContent className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Name"><Input placeholder="my-folder" {...f.bind("name")} /></Field>
           <Field label="Licence"><Input placeholder="e.g. CC-BY-4.0" {...f.bind("lic")} /></Field>
         </div>
-        <Field label="Folder path"><Input placeholder="C:/data/corpus or /srv/corpus" {...f.bind("path")} /></Field>
+        <div className="grid gap-4 sm:grid-cols-[1fr_12rem]">
+          <Field label="Folder path"><Input placeholder="C:/data/corpus or /srv/corpus" {...f.bind("path")} /></Field>
+          <Field label="Contains"><NativeSelect className="h-9" {...f.bind("mod")}><option value="text">text</option><option value="image">images</option><option value="audio">audio</option><option value="video">video</option></NativeSelect></Field>
+        </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button disabled={!ok} onClick={() => { const id = f.v.name.trim(); sources.insert({ id, kind: "folder", modality: "text", path: f.v.path.trim(), license: f.v.lic.trim() || undefined } as never); f.set({ name: "", path: "", lic: "" }); setDone(id); }}>Register</Button>
+          <Button disabled={!ok} onClick={() => { const id = f.v.name.trim(); sources.insert({ id, kind: "folder", modality: f.v.mod, path: f.v.path.trim(), license: f.v.lic.trim() || undefined } as never); f.set({ name: "", path: "", lic: "", mod: "text" }); setDone(id); }}>Register</Button>
           {done && <span className="flex items-center gap-2 text-sm text-primary"><Check className="size-4" />Added <b>{done}</b>. <Link to="/entries/$id" params={{ id: done }} className="underline">View entries</Link></span>}
         </div>
       </CardContent>

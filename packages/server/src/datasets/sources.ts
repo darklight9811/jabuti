@@ -14,6 +14,7 @@ const govern = (c: SourceConfig, s: Sample): Sample | null => {
   return s;
 };
 
+const EXT: Record<string, RegExp> = { image: /\.(png|jpe?g|webp|gif|bmp)$/i, audio: /\.(wav|mp3|flac|ogg|opus|m4a|aac)$/i, video: /\.(mp4|webm|mkv|mov|avi)$/i };
 const norm = (p: string) => p.toLowerCase().replace(/\s+/g, " ").trim();
 
 /** Benchmark folders (evals/…) are held out: they must never feed a training mixture (contamination, and the safety items are sensitive). */
@@ -36,6 +37,7 @@ export const openSource = (c: SourceConfig): DataSource => (guard(c), {
     const dir = c.kind === "ref" ? await refDir(c.ref, c.peers) : c.path;
     const files = [...new Bun.Glob("**/*").scanSync({ cwd: dir, onlyFiles: true })].sort();
     for (const f of files) {
+      if (EXT[c.modality] && !EXT[c.modality]!.test(f)) continue; // a media folder may hold labels and other files
       const file = Bun.file(join(dir, f));
       const g = uniq(govern(c, { id: `${c.id}:${f}`, modality: c.modality, raw: c.modality === "text" ? await file.text() : new Uint8Array(await file.arrayBuffer()) }));
       if (g) yield g;

@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { PageHeader } from "@/components/page-header";
+import { GossipSwarm } from "@/components/gossip-swarm";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { createFileRoute } from "@tanstack/react-router";
 import { type } from "arktype";
 import { Plus, Square, Trash2 } from "lucide-react";
@@ -35,9 +37,12 @@ function Training() {
   const running = !!job && !job.done;
   return (
     <div className="space-y-6">
-      <PageHeader crumbs={[{ label: "Training" }]} title="Training" description={"Train a model on a mixture. Finished runs are kept here."}>
+      <PageHeader crumbs={[{ label: "Training" }]} title="Training" description={"Train a model on a mixture and keep the finished runs, or try decentralized training with a gossip swarm."}>
         <Button disabled={running} title={running ? "A run is already in progress" : undefined} onClick={() => setStarting(true)}><Plus /> New run</Button>
       </PageHeader>
+      <Tabs defaultValue="runs">
+        <TabsList><TabsTrigger value="runs">Runs</TabsTrigger><TabsTrigger value="gossip">Gossip swarm</TabsTrigger></TabsList>
+        <TabsContent value="runs" className="space-y-6">
       {job && (
         <Card>
           <CardHeader>
@@ -72,6 +77,9 @@ function Training() {
         </Table></section>
       )}
       <Err m={del} />
+        </TabsContent>
+        <TabsContent value="gossip"><GossipSwarm /></TabsContent>
+      </Tabs>
       <NewRun open={starting} onClose={() => setStarting(false)} />
     </div>
   );
