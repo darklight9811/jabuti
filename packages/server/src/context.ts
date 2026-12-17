@@ -108,7 +108,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
   });
   const killWorkers = () => st.job?.procs.forEach((p) => p.kill());
   const startJob = async (b: any) => {
-    if (b.backend && !backends().some((x) => x.id === b.backend)) throw new Error(b.backend === "cuda" ? "no NVIDIA GPU with a CUDA driver was found on this machine" : b.backend === "native" ? "the native kernels are not built (run `bun run build:native`)" : `unknown backend ${b.backend}`);
+    if (b.backend && !backends().some((x) => x.id === b.backend)) throw new Error(b.backend === "cuda" ? "no NVIDIA GPU with a CUDA driver was found on this machine" : b.backend === "native" || b.backend === "native-fp8" ? "the native kernels are not built (run `bun run build:native`)" : `unknown backend ${b.backend}`);
     killWorkers();
     bench.reset();
     const w = await loadWorkspace(workspacePath), mix = w.mixtures.find((m) => m.id === b.mixture);
