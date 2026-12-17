@@ -59,7 +59,7 @@ test("built-ins are registered per modality", () => {
   expect(get("audio/mulaw").vocabSize).toBe(256);
 });
 
-const hasFfmpeg = Bun.spawnSync(["ffmpeg", "-version"], { stdout: "ignore", stderr: "ignore" }).exitCode === 0;
+const hasFfmpeg = (() => { try { return Bun.spawnSync(["ffmpeg", "-version"], { stdout: "ignore", stderr: "ignore" }).exitCode === 0; } catch { return false; } })(); // Bun throws when the executable is missing
 test.skipIf(!hasFfmpeg)("video/frames reads a real mp4 through ffmpeg", () => {
   const f = `${process.env.TMPDIR ?? process.env.TEMP ?? "/tmp"}/jabuti-test.mp4`;
   Bun.spawnSync(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=128x96:rate=10:duration=2", "-pix_fmt", "yuv420p", f]);

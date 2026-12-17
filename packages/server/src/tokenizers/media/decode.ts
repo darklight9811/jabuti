@@ -17,7 +17,7 @@ const ffmpeg = (file: Uint8Array, args: string[]): Uint8Array => {
     if (!p.success) throw new Error(`ffmpeg could not decode this file (is ffmpeg installed and on PATH?): ${p.stderr.toString().trim().slice(0, 200)}`);
     return new Uint8Array(p.stdout);
   } catch (e) {
-    if ((e as { code?: string }).code === "ENOENT") throw new Error("decoding this format needs ffmpeg on PATH");
+    if ((e as { code?: string }).code === "ENOENT" || /not found/i.test(String(e))) throw new Error("decoding this format needs ffmpeg on PATH");
     throw e;
   } finally { rmSync(dir, { recursive: true, force: true }); }
 };
