@@ -22,7 +22,7 @@ const softTargets = (teacher: GPT, b: Batch, temp: number) => {
 /** Forward + backward on one batch. Workers call this and ship the flat grads. */
 export const computeGrads = (model: GPT, b: Batch, kd?: Distill) => {
   model.params.forEach((p) => p.t.zeroGrad());
-  const dev = !kd && !model.cfg.checkpoint && !model.cfg.moe ? backend().dev : undefined; // distillation, checkpointing and expert routing stay on the host path
+  const dev = !kd && !model.cfg.moe ? backend().dev : undefined; // distillation and expert routing stay on the host path
   dev?.begin(model.params.map((p) => p.t));
   let value: number, ce = NaN; // ce: the loss without the MoE balance term, which is what gets reported
   try {

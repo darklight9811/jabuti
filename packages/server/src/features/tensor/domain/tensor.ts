@@ -23,7 +23,7 @@ export class Tensor {
 
   /** Reverse-mode autograd from a scalar. */
   backward(seed?: Float32Array) {
-    if (!seed && this.size !== 1) throw new Error("backward() needs a scalar (or a seed gradient)");
+    if (!seed && !this.gdev && this.size !== 1) throw new Error("backward() needs a scalar (or a seed gradient)");
     const order: Tensor[] = [], seen = new Set<Tensor>();
     const visit = (t: Tensor) => {
       if (seen.has(t)) return;
@@ -32,7 +32,7 @@ export class Tensor {
       order.push(t);
     };
     visit(this);
-    if (this.dev) backend().dev!.seed(this);
+    if (this.dev) { if (!this.gdev) backend().dev!.seed(this); } // a device checkpoint replay arrives with its gradient already in place
     else if (seed) this.ensureGrad().set(seed); else this.ensureGrad()[0] = 1;
     for (let i = order.length - 1; i >= 0; i--) { const t = order[i]!; t.backFn?.(); if (t.gdev) backend().dev!.spent(t); }
   }
@@ -48,6 +48,9 @@ export const op = (data: Float32Array, shape: number[], parents: Tensor[], back:
   if (rg) out.backFn = () => back(out.grad!);
   return out;
 };
+
+/** A leaf that views a buffer already on the device (the input of a checkpointed block being replayed). */
+export const deviceLeaf = (dev: Dev, shape: number[], requiresGrad: boolean) => { const t = new Tensor(EMPTY, shape, requiresGrad); t.dev = dev; return t; };
 
 /** Like `op`, for a result that lives on the device. Its `.data` is downloaded the first time someone reads it. */
 export const opDev = (dev: Dev, shape: number[], parents: Tensor[], back: (g: Dev) => void) => {
