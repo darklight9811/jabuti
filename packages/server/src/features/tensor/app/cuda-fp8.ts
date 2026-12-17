@@ -86,18 +86,17 @@ DONE:
  *  (row stride 80 bytes, so the fragment loads hit 32 different banks) and the next K step is fetched into registers while the current one multiplies. Every 128 of K (two steps)
  *  the partial sums are scaled by the row and column chunk scales and added to the f32 accumulators, then cleared. */
 const gemm = (a: (typeof FMT)[number], b: (typeof FMT)[number], i: number, j: number) => {
-  const pf = (r: number) => `%pf${r * 4}, %pf${r * 4 + 1}, %pf${r * 4 + 2}, %pf${r * 4 + 3}`;
-  const loads = (guard: string) => [0, 1, 2, 3].map((r) => `@${guard} ld.global.v4.b32 {${pf(r)}}, [%g${r}];`).join(" ");
+  const mmaOf = (buf: number) => {
   let mma = "";
   for (let ks = 0; ks < 2; ks++) {
     for (let im = 0; im < 2; im++) {
-      const o = im * 1280 + ks * 32;
+      const o = im * 1280 + ks * 32 + buf * 5120;
       mma += `
   ld.shared.b32 %fa${im * 4}, [%ra+${o}]; ld.shared.b32 %fa${im * 4 + 1}, [%ra+${o + 640}]; ld.shared.b32 %fa${im * 4 + 2}, [%ra+${o + 16}]; ld.shared.b32 %fa${im * 4 + 3}, [%ra+${o + 656}];`;
     }
     for (let jn = 0; jn < 4; jn++) {
       mma += `
-  ld.shared.b32 %fb0, [%rb+${jn * 640 + ks * 32}]; ld.shared.b32 %fb1, [%rb+${jn * 640 + ks * 32 + 16}];`;
+  ld.shared.b32 %fb0, [%rb+${jn * 640 + ks * 32 + buf * 5120}]; ld.shared.b32 %fb1, [%rb+${jn * 640 + ks * 32 + 16 + buf * 5120}];`;
       for (let im = 0; im < 2; im++) {
         const c = (im * 4 + jn) * 4;
         mma += `
@@ -105,15 +104,20 @@ const gemm = (a: (typeof FMT)[number], b: (typeof FMT)[number], i: number, j: nu
       }
     }
   }
-  const step = `
-  st.shared.v4.b32 [%r16], {${pf(0)}}; st.shared.v4.b32 [%r16+2560], {${pf(1)}};
-  st.shared.v4.b32 [%r17], {${pf(2)}}; st.shared.v4.b32 [%r17+2560], {${pf(3)}};
+  return mma;
+  };
+  /** One 64-byte K step: wait for its tile, barrier (also proves every warp is done with the buffer the next copy will overwrite), start the copy of the following step, multiply. */
+  const step = (buf: number, more: string) => `
+  cp.async.wait_group 0;
   bar.sync 0;
-  add.u32 %r22, %r22, 64; setp.lt.u32 %p1, %r22, %r3;
-  @%p1 add.u64 %g0, %g0, 64; @%p1 add.u64 %g1, %g1, 64; @%p1 add.u64 %g2, %g2, 64; @%p1 add.u64 %g3, %g3, 64;
-  ${loads("%p1")}
-  ${mma}
-  bar.sync 0;`;
+  ${more}
+  ${mmaOf(buf)}`;
+  /** Copy the next 64 bytes of K of both operand tiles into buffer `buf`, straight from global to shared memory (no register round trip). */
+  const issue = (buf: number, guard: string) => `
+  @${guard} cp.async.cg.shared.global [%r16+${buf * 5120}], [%g0], 16; @${guard} cp.async.cg.shared.global [%r16+${buf * 5120 + 2560}], [%g1], 16;
+  @${guard} cp.async.cg.shared.global [%r17+${buf * 5120}], [%g2], 16; @${guard} cp.async.cg.shared.global [%r17+${buf * 5120 + 2560}], [%g3], 16;
+  @${guard} add.u64 %g0, %g0, 64; @${guard} add.u64 %g1, %g1, 64; @${guard} add.u64 %g2, %g2, 64; @${guard} add.u64 %g3, %g3, 64;
+  cp.async.commit_group;`;
   let promote = "";
   for (let k = 0; k < 4; k++) promote += `
   add.u32 %r31, %rowb, ${(k >> 1) * 16 + (k & 1) * 8}; mad.lo.u32 %r30, %r31, %r24, %r23; mul.wide.u32 %d13, %r30, 4; add.u64 %d13, %d13, %d3; ld.global.f32 %srv${k}, [%d13];`;
@@ -137,9 +141,9 @@ const gemm = (a: (typeof FMT)[number], b: (typeof FMT)[number], i: number, j: nu
   return `
 .visible .entry g8_${i}${j}(.param .u64 po, .param .u64 pa, .param .u64 psa, .param .u64 pb, .param .u64 psb, .param .u32 pM, .param .u32 pN, .param .u32 pKp, .param .u32 pacc)
 {
-  .reg .pred %p<8>; .reg .b32 %r<48>; .reg .b64 %d<16>; .reg .f32 %f<48>; .reg .f32 %q<32>; .reg .f32 %srv<4>; .reg .f32 %scv<8>; .reg .b32 %pf<16>; .reg .b32 %fa<8>; .reg .b32 %fb<2>; .reg .b32 %ra; .reg .b32 %rb; .reg .b32 %rowb; .reg .b32 %colb; .reg .b64 %g<4>;
-  .shared .align 16 .b8 sA[5120];
-  .shared .align 16 .b8 sB[5120];
+  .reg .pred %p<8>; .reg .b32 %r<48>; .reg .b64 %d<16>; .reg .f32 %f<48>; .reg .f32 %q<32>; .reg .f32 %srv<4>; .reg .f32 %scv<8>; .reg .b32 %fa<8>; .reg .b32 %fb<2>; .reg .b32 %ra; .reg .b32 %rb; .reg .b32 %rowb; .reg .b32 %colb; .reg .b64 %g<4>;
+  .shared .align 16 .b8 sA[10240];
+  .shared .align 16 .b8 sB[10240];
   ld.param.u64 %d1, [po]; ld.param.u64 %d2, [pa]; ld.param.u64 %d3, [psa]; ld.param.u64 %d4, [pb]; ld.param.u64 %d5, [psb];
   ld.param.u32 %r1, [pM]; ld.param.u32 %r2, [pN]; ld.param.u32 %r3, [pKp]; ld.param.u32 %r4, [pacc];
   shr.u32 %r24, %r3, 7;                                                                                // chunks per row
@@ -159,14 +163,15 @@ const gemm = (a: (typeof FMT)[number], b: (typeof FMT)[number], i: number, j: nu
   add.u32 %rowb, %r11, %r18; add.u32 %rowb, %rowb, %r8;                                                  // output row of this thread's first fragment row
   add.u32 %colb, %r10, %r19; mad.lo.u32 %colb, %r9, 2, %colb;
   ${Array.from({ length: 32 }, (_, k) => `mov.f32 %f${k}, 0f00000000;`).join(" ")}
-  mov.u32 %r22, 0; mov.u32 %r23, 0; setp.lt.u32 %p1, %r22, %r3;
-  ${loads("%p1")}
+  mov.u32 %r22, 0; mov.u32 %r23, 0; setp.ne.u32 %p7, %r3, 0;
+  ${issue(0, "%p7")}
 LOOP:
   ${Array.from({ length: 32 }, (_, k) => `mov.f32 %q${k}, 0f00000000;`).join(" ")}
-  ${step}
-  ${step}
+  ${step(0, issue(1, "%p7"))}
+  add.u32 %r25, %r22, 128; setp.lt.u32 %p1, %r25, %r3;
+  ${step(1, issue(0, "%p1"))}
   ${promote}
-  add.u32 %r23, %r23, 1;
+  add.u32 %r23, %r23, 1; mov.u32 %r22, %r25;
   @%p1 bra LOOP;
 OUT:${out}
   ret;
