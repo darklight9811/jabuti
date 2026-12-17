@@ -1,7 +1,6 @@
+import { hex, unhex } from "../../governance/index.ts";
 /** End-to-end encrypted relay circuits. The relay only ever sees ciphertext frames and metadata (who, when, how many bytes) and enforces quotas; it cannot read or alter payloads without detection (AES-GCM authentication). */
 
-const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b instanceof Uint8Array ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) : b)].map((x) => x.toString(16).padStart(2, "0")).join("");
-const unhex = (h: string) => Uint8Array.from(h.match(/../g)!.map((x) => parseInt(x, 16)));
 
 /** One end's key material for a circuit: X25519 keypair; the shared secret is turned into an AES-GCM key bound to the circuit id. */
 export const newEnd = async () => {

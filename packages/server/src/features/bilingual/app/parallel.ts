@@ -1,11 +1,11 @@
 import { join } from "node:path";
 import { rng } from "../../tensor/index.ts";
+import { norm } from "../../datasets/io/sources.ts";
 import { langOf } from "../helpers/langid.ts";
 
 export interface Pair { id: string; pt: string; en: string; license?: string; origin?: string }
 export interface Dropped { id: string; reason: string }
 
-const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
 /** Read every *.jsonl under `dir`: one `{id?, pt, en, license?, origin?}` per line. Pair ids default to file:line so they stay stable. */
 export const loadPairs = async (dir: string): Promise<Pair[]> => {

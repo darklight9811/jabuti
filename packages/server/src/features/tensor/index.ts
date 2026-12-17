@@ -1,4 +1,4 @@
-export { Tensor, tensor, zeros } from "./domain/tensor.ts";
+export { Tensor, tensor } from "./domain/tensor.ts";
 export * from "./helpers/ops.ts";
 export { backend, setBackend, cpu, type Backend } from "./domain/backend.ts";
 export { checkpoint } from "./io/checkpoint.ts";
