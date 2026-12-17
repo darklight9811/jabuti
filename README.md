@@ -10,6 +10,7 @@ Pure TypeScript, no ML dependencies. Optional Rust and NVIDIA GPU backends make 
 [![native](https://github.com/darklight9811/jabuti/actions/workflows/native.yml/badge.svg)](https://github.com/darklight9811/jabuti/actions/workflows/native.yml)
 ![runtime](https://img.shields.io/badge/runtime-Bun-f9f1e1?logo=bun&logoColor=black)
 ![language](https://img.shields.io/badge/TypeScript-Rust-3178c6?logo=typescript&logoColor=white)
+[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)
 
 [Quick start](#-quick-start) · [Backends](#-backends) · [Contributing](CONTRIBUTING.md) · [Onboarding](docs/onboarding.md)
@@ -89,3 +90,6 @@ toy-scale models (fast only with the `native` or `cuda` backend); text/bytes is 
 
 ## 🤝 Contributing
 Contributions are welcome: code, benchmarks, PT-BR evals, data governance, docs. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Good first steps are in [docs/onboarding.md](docs/onboarding.md).
+
+## 📄 License
+[MIT](LICENSE)
