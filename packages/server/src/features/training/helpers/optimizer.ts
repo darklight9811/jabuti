@@ -22,9 +22,11 @@ export class AdamW {
     const c1 = 1 - b1 ** this.t, c2 = 1 - b2 ** this.t;
     const dev = this.dev ?? backend().dev;
     if (dev) { (this.gpu ??= dev.adam(params.map((p) => p.size))).step(params, { lr, b1, b2, eps, wd, k, c1, c2 }); return norm; }
+    const nat = backend().kernels;
     params.forEach((p, i) => {
       const g = p.grad;
       if (!g) return;
+      if (nat) return nat.adamw(p.data, g, (this.m[i] ??= new Float32Array(p.size)), (this.v[i] ??= new Float32Array(p.size)), { lr, b1, b2, eps, wd: p.shape.length >= 2 ? wd : 0, k, c1, c2 });
       const m = (this.m[i] ??= new Float32Array(p.size)), v = (this.v[i] ??= new Float32Array(p.size));
       const decay = p.shape.length >= 2 ? wd : 0;
       for (let j = 0; j < g.length; j++) {

@@ -1,5 +1,6 @@
 import { cpu, setBackend, type Backend } from "../domain/backend.ts";
 import { cuda, cudaAvailable } from "./cuda.ts";
+import { native, nativeAvailable } from "./native.ts";
 
 const transpose = (x: Float32Array, rows: number, cols: number) => { // x is rows x cols -> cols x rows
   const t = new Float32Array(x.length);
@@ -31,9 +32,12 @@ const registry = new Map<string, Backend>([[cpu.id, cpu], [blocked.id, blocked]]
 export const registerBackend = (b: Backend) => void registry.set(b.id, b);
 /** Add the NVIDIA GPU backend when a CUDA driver and device are present. Done by the server, not on import, so a machine without one (and the tests) see only the CPU backends. */
 export const registerCuda = () => { if (!registry.has("cuda") && cudaAvailable()) registerBackend(cuda()); return registry.has("cuda"); };
+/** Add the Rust CPU backend when `native/` has been built (`bun run build:native`). */
+export const registerNative = () => { if (!registry.has("native") && nativeAvailable()) registerBackend(native()); return registry.has("native"); };
 export const backends = () => [...registry.values()];
 export const useBackend = (id: string) => {
   if (id === "cuda") registerCuda(); // a worker process starts empty: find the GPU on demand
+  if (id === "native") registerNative();
   const b = registry.get(id);
   if (!b) throw new Error(`unknown backend ${id} (have: ${[...registry.keys()].join(", ")})`);
   setBackend(b);
