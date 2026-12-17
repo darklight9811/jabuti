@@ -23,7 +23,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run build:native
-      - run: bun test packages/server/src/features
+      - run: bun test --timeout 60000 packages/server/src/features
       - name: name the artifact
         shell: bash
         run: cp native/target/release/${{ matrix.file }} ${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.file }}

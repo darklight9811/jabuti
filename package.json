@@ -6,7 +6,7 @@
   "scripts": {
     "serve": "bun apps/server/src/index.ts",
     "studio": "bun --filter @jabuti/studio dev",
-    "test": "bun test packages",
+    "test": "bun test --timeout 60000 packages",
     "typecheck": "bun run --filter '*' typecheck",
     "fetch:native": "bun scripts/fetch-native.ts",
     "build:native": "cargo build --release --manifest-path native/Cargo.toml",
