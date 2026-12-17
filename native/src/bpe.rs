@@ -130,3 +130,75 @@ pub unsafe extern "C" fn jb_bpe_encode(h: *const Bpe, text: *const u8, len: u32,
     for p in &parts { std::ptr::copy_nonoverlapping(p.as_ptr(), o.ptr().add(n), p.len()); n += p.len(); }
     n as u32
 }
+
+/// Multiply-shift hash for u64 keys: the pair counts are rebuilt on every merge, so SipHash dominated the loop.
+#[derive(Default)]
+struct Fx(u64);
+impl std::hash::Hasher for Fx {
+    fn finish(&self) -> u64 { self.0 ^ (self.0 >> 32) }
+    fn write(&mut self, _: &[u8]) { unreachable!() }
+    fn write_u64(&mut self, v: u64) { self.0 = (v ^ (v >> 29)).wrapping_mul(0x9E3779B97F4A7C15); }
+}
+
+/// Greedy BPE merge loop, exactly as the TypeScript trainer runs it: count adjacent pairs over all words (summed in word order, so float weights add up the same), take the most frequent pair above 1
+/// (ties: smallest `a b` text), skip pairs whose merged string is already a token, merge it everywhere.
+/// Input text: line 1 = every existing token, space separated; then one word per line, `count tok tok ...`. Output: the merges in order, `a b` per line.
+/// Token strings are byte-level alphabet characters, never whitespace, and all in the BMP, so comparing UTF-8 bytes orders them like JavaScript's UTF-16 compare.
+///
+/// # Safety
+/// `inp` holds `len` bytes of UTF-8.
+#[no_mangle]
+pub unsafe extern "C" fn jb_bpe_train(inp: *const u8, len: u32, target: u32) -> *mut Vec<u8> {
+    let text = std::str::from_utf8(std::slice::from_raw_parts(inp, len as usize)).expect("utf-8");
+    let mut lines = text.split('\n');
+    let mut toks: Vec<&str> = Vec::new();
+    let mut id: HashMap<String, u32> = HashMap::new();
+    for t in lines.next().unwrap_or("").split(' ').filter(|t| !t.is_empty()) { id.insert(t.to_string(), toks.len() as u32); toks.push(t); }
+    let mut name: Vec<String> = toks.iter().map(|t| t.to_string()).collect();
+    let mut words: Vec<(Vec<u32>, f64)> = lines
+        .filter(|l| !l.is_empty())
+        .map(|l| { let mut p = l.split(' '); let n: f64 = p.next().unwrap().parse().unwrap(); (p.map(|t| id[t]).collect(), n) })
+        .collect();
+    let mut banned: std::collections::HashSet<(u32, u32)> = Default::default();
+    let mut out = Vec::new();
+    while name.len() < target as usize {
+        let mut pairs: HashMap<u64, f64, std::hash::BuildHasherDefault<Fx>> = Default::default();
+        for (s, n) in &words { for w in s.windows(2) { *pairs.entry((w[0] as u64) << 32 | w[1] as u64).or_insert(0.0) += n; } }
+        let mut best: Option<(u32, u32)> = None;
+        let mut bn = 1.0;
+        for (&k, &n) in &pairs {
+            let k = ((k >> 32) as u32, k as u32);
+            if banned.contains(&k) { continue; }
+            if n > bn || (n == bn && best.is_some_and(|b| (&name[k.0 as usize], &name[k.1 as usize]) < (&name[b.0 as usize], &name[b.1 as usize]))) { best = Some(k); bn = n; }
+        }
+        let Some((a, b)) = best else { break };
+        let m = format!("{}{}", name[a as usize], name[b as usize]);
+        if id.contains_key(&m) { banned.insert((a, b)); continue; }
+        out.extend_from_slice(format!("{} {}\n", name[a as usize], name[b as usize]).as_bytes());
+        let mid = name.len() as u32;
+        id.insert(m.clone(), mid);
+        name.push(m);
+        for (s, _) in words.iter_mut() {
+            if s.len() < 2 { continue; }
+            let (mut r, mut i) = (0, 0);
+            while i < s.len() { if i + 1 < s.len() && s[i] == a && s[i + 1] == b { s[r] = mid; i += 2 } else { s[r] = s[i]; i += 1 } r += 1; }
+            s.truncate(r);
+        }
+    }
+    Box::into_raw(Box::new(out))
+}
+
+/// # Safety
+/// `h` came from `jb_bpe_train` and is not yet freed.
+#[no_mangle]
+pub unsafe extern "C" fn jb_buf_len(h: *const Vec<u8>) -> u32 { (*h).len() as u32 }
+
+/// Copy the buffer out and free it.
+///
+/// # Safety
+/// `h` came from `jb_bpe_train`; `out` holds `jb_buf_len` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn jb_buf_take(h: *mut Vec<u8>, out: *mut u8) {
+    let b = Box::from_raw(h);
+    std::ptr::copy_nonoverlapping(b.as_ptr(), out, b.len());
+}
