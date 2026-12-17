@@ -160,16 +160,15 @@ test("api performance: live breakdown, run history, kernel benchmark, trace", as
   s.stop();
 }, 30_000);
 
-test("api simulator: faulty run is compared with an ideal control; NaN attacker is reported as destroyed", async () => {
+test("api simulator: faulty run is compared with an ideal control", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const url = `http://localhost:${s.server.port}`, call = (m: string, p: string, b?: unknown) => fetch(`${url}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
   const ok = await call("POST", "sim", { peers: 4, steps: 5, strategy: "sync", latency: 1 });
   expect(ok.control).toBeNull();
   expect(ok.report.steps).toBe(5);
-  const bad = await call("POST", "sim", { peers: 4, steps: 5, strategy: "sync", bad: 0.25, behavior: "nan", aggregator: "plain" });
-  expect(bad.report.damaged).toBe(true);
-  expect(bad.report.finalLoss).toBeNull();
-  expect(bad.control.damaged).toBe(false);
+  const lossy = await call("POST", "sim", { peers: 4, steps: 5, strategy: "sync", drop: 0.2, timeout: 50 });
+  expect(lossy.report.damaged).toBe(false);
+  expect(lossy.control.steps).toBe(5); // the ideal control run is reported next to the faulty one
   const sc = await call("POST", "sim/scaling", { counts: [1, 2], steps: 3, strategy: "sync", latency: 1 });
   expect(sc.map((r: any) => r.peers)).toEqual([1, 2]);
   s.stop();
@@ -225,24 +224,7 @@ test("api: LoRA job whose workers get the base and the dataset by hash, not from
   s.stop();
 }, 40_000);
 
-test("api trust: a real run writes a signed ledger that verifies, and tampering with a downloaded copy is caught", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
-  const url = `http://localhost:${s.server.port}`, call = (m: string, p: string, b?: unknown) => fetch(`${url}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
-  await call("PUT", "workspace", { sources: [{ id: "t", kind: "inline", modality: "text", text: "abcabcabc ".repeat(40) }], mixtures: [{ id: "m", entries: [{ source: "t", weight: 1, tokenizer: "text/bytes" }] }] });
-  await call("POST", "train", { mixture: "m", steps: 3, strategy: "sync", workers: 2, batch: 2, ctx: 8, dim: 16, heads: 2, layers: 1, lr: 0.003, aggregator: "median" });
-  let p: any;
-  for (let i = 0; i < 100 && !(p?.runs?.length); i++) { await Bun.sleep(200); p = await call("GET", "perf"); }
-  const t = await call("GET", "trust");
-  expect(t).toMatchObject({ live: true, aggregator: "median", ledger: { entries: 3, verify: { ok: true } } });
-  expect(Object.keys(t.workers).sort()).toEqual(["w1", "w2"]);
-  const dl = await (await fetch(`${url}/api/ledger`)).json() as { publicKey: string; entries: any[] };
-  expect((await call("POST", "ledger/verify", dl)).ok).toBe(true);
-  dl.entries[1].accepted = ["w1"]; // quietly drop a worker from history
-  expect(await call("POST", "ledger/verify", dl)).toMatchObject({ ok: false, badAt: 1 });
-  s.stop();
-}, 30_000);
-
-test("api gossip: swarm trains with no coordinator, peers leave and join, a rotating peer's signed checkpoint appears in the chunk store", async () => {
+test("api gossip: swarm trains with no coordinator, peers leave and join, a rotating peer's checkpoint appears in the chunk store", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const url = `http://localhost:${s.server.port}`, call = (m: string, p: string, b?: unknown) => fetch(`${url}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
   await call("POST", "gossip/start", { peers: 4, groups: ["abc", "xyz"], publishEvery: 3 });
@@ -250,7 +232,6 @@ test("api gossip: swarm trains with no coordinator, peers leave and join, a rota
   expect(g.history.length).toBe(6);
   expect(g.history.at(-1).global).toBeLessThan(g.history[0].global);
   expect(g.published.map((p: any) => p.step)).toEqual([3, 6]);
-  expect(g.published.every((p: any) => p.valid)).toBe(true);
   g = await call("POST", "gossip/peer", { action: "remove", id: "p1" });
   g = await call("POST", "gossip/peer", { action: "add", group: "xyz" });
   expect(g.peers.filter((p: any) => p.alive).length).toBe(4);
@@ -269,7 +250,7 @@ test("api privacy: real worker processes train with secure sum + DP noise, the b
   let p: any;
   for (let i = 0; i < 150 && !(p?.runs?.length); i++) { await Bun.sleep(200); p = await call("GET", "perf"); }
   expect(p.runs[0].steps).toBe(3);
-  const t = await call("GET", "trust");
+  const t = await call("GET", "job");
   expect(t.privacy).toMatchObject({ clip: 1, noise: 0.5, secure: true, rounds: 3 });
   expect(t.privacy.epsilon).toBeGreaterThan(0);
   s.stop();
@@ -341,104 +322,6 @@ test("api safety: red-team console, pending items, gate configurable and enforce
   s.stop();
 });
 
-test("api with auth: API needs a session, workers must sign, invites bring new nodes, revocation cuts them off", async () => {
-  const { sign } = await import("../governance/index.ts"), { answerChallenge, loadKey, newIdentity, nodeIdOf } = await import("../identity/index.ts");
-  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, auth: true, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
-  const u = `http://localhost:${s.server.port}/api/`, call = (m: string, p: string, b?: unknown, tok?: string) => fetch(u + p, { method: m, body: b ? JSON.stringify(b) : undefined, headers: tok ? { authorization: `Bearer ${tok}` } : {} }).then(async (r) => ({ status: r.status, ...(await r.json()) })) as Promise<any>;
-  expect((await call("GET", "state")).status).toBe(401);
-  await Bun.sleep(100); // studio key bootstrap
-  const key = await loadKey(join(dir, "identity", "key.json")), login = async (id: typeof key) => { const { nonce } = await call("POST", "auth/challenge", {}); return (await call("POST", "auth/login", { node: nodeIdOf(id.publicKey), nonce, sig: await answerChallenge(id, nonce) })).token as string; };
-  const tok = await login(key);
-  expect((await call("GET", "state", undefined, tok)).status).toBe(200);
-  const { token: inv } = await call("POST", "auth/invite", { role: "contributor" }, tok), bob = await newIdentity();
-  const j = await call("POST", "auth/join", { token: inv, publicKey: bob.publicKey, sig: await sign(bob, `jabuti-join|${inv}`) });
-  expect(j.role).toBe("contributor");
-  const bt = await login(bob);
-  expect((await call("GET", "auth", undefined, bt)).nodes.length).toBe(1);
-  await call("POST", "auth/revoke", { node: j.id }, tok);
-  expect((await call("GET", "state", undefined, bt)).status).toBe(401);
-  expect((await call("GET", "auth", undefined, tok)).verify.ok).toBe(true);
-  s.stop();
-});
-
-test("api permissions are enforced server-side: a receiver can look but not change; a contributor cannot revoke or set policy", async () => {
-  const { sign } = await import("../governance/index.ts"), { answerChallenge, loadKey, newIdentity, nodeIdOf } = await import("../identity/index.ts");
-  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, auth: true, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
-  const u = `http://localhost:${s.server.port}/api/`, call = (m: string, p: string, b?: unknown, tok?: string) => fetch(u + p, { method: m, body: b ? JSON.stringify(b) : undefined, headers: tok ? { authorization: `Bearer ${tok}` } : {} }).then(async (r) => ({ status: r.status, ...(await r.json()) })) as Promise<any>;
-  await Bun.sleep(100);
-  const login = async (id: { publicKey: string; privateKey: string }) => { const { nonce } = await call("POST", "auth/challenge", {}); return (await call("POST", "auth/login", { node: nodeIdOf(id.publicKey), nonce, sig: await answerChallenge(id, nonce) })).token as string; };
-  const rt = await login(await loadKey(join(dir, "identity", "key.json")));
-  const join_ = async (role: string) => { const id = await newIdentity(), { token } = await call("POST", "auth/invite", { role }, rt); const r = await call("POST", "auth/join", { token, publicKey: id.publicKey, sig: await sign(id, `jabuti-join|${token}`) }); return { id, node: r.id as string, tok: await login(id) }; };
-  const rec = await join_("receiver"), con = await join_("contributor");
-  expect((await call("POST", "workspace", {}, rec.tok)).status).toBe(403);
-  expect((await call("PUT", "workspace", { sources: [], mixtures: [] }, rec.tok)).status).toBe(403);
-  expect((await call("GET", "state", undefined, rec.tok)).status).toBe(200);
-  expect((await call("POST", "auth/revoke", { node: rec.node }, con.tok)).status).toBe(403);
-  expect((await call("PUT", "auth/policy", { maxDepth: 9 }, con.tok)).status).toBe(403);
-  expect((await call("POST", "auth/invite", { role: "root" }, con.tok)).error).toContain("may not grant");
-  expect((await call("POST", "auth/invite", { role: "receiver" }, con.tok)).token).toBeTruthy();
-  const view = await call("GET", "auth", undefined, con.tok);
-  expect(view.nodes.map((n: any) => n.id)).toEqual([con.node]); // a contributor sees only its own branch
-  expect((await call("PUT", "auth/policy", { maxDepth: 9 }, rt)).policy.maxDepth).toBe(9);
-  const t = await call("POST", "auth/reparent", { node: rec.node, to: con.node }, rt);
-  expect(t.ok).toBe(true);
-  s.stop();
-});
-
-test("api quorum: with k=2 a policy change becomes a proposal that needs a second root", async () => {
-  const { sign } = await import("../governance/index.ts"), { answerChallenge, loadKey, newIdentity, nodeIdOf } = await import("../identity/index.ts");
-  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, auth: true, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
-  const u = `http://localhost:${s.server.port}/api/`, call = (m: string, p: string, b?: unknown, tok?: string) => fetch(u + p, { method: m, body: b ? JSON.stringify(b) : undefined, headers: tok ? { authorization: `Bearer ${tok}` } : {} }).then(async (r) => ({ status: r.status, ...(await r.json()) })) as Promise<any>;
-  await Bun.sleep(100);
-  const login = async (id: { publicKey: string; privateKey: string }) => { const { nonce } = await call("POST", "auth/challenge", {}); return (await call("POST", "auth/login", { node: nodeIdOf(id.publicKey), nonce, sig: await answerChallenge(id, nonce) })).token as string; };
-  const rt = await login(await loadKey(join(dir, "identity", "key.json")));
-  // a second root: invited as contributor, promoted while the quorum is still 1
-  const id2 = await newIdentity(), { token } = await call("POST", "auth/invite", { role: "contributor" }, rt), j = await call("POST", "auth/join", { token, publicKey: id2.publicKey, sig: await sign(id2, `jabuti-join|${token}`) });
-  const add = (await call("POST", "auth/propose", { action: "root.add", params: { node: j.id } }, rt)).proposal;
-  await call("POST", "auth/vote", { id: add.id }, rt); // k=1: the proposer's own attested vote settles it
-  const t2 = await login(id2);
-  expect((await call("PUT", "auth/policy", { maxDepth: 3 }, rt)).policy.maxDepth).toBe(3); // still single-root
-  const qs = (await call("POST", "auth/propose", { action: "quorum.set", params: { k: 2 } }, rt)).proposal;
-  await call("POST", "auth/vote", { id: qs.id }, rt);
-  const pol = await call("PUT", "auth/policy", { maxDepth: 6 }, rt);
-  expect(pol.proposal.status).toBe("pending"); // critical now
-  await call("POST", "auth/vote", { id: pol.proposal.id }, rt);
-  expect((await call("GET", "auth/proposals", undefined, rt)).proposals.find((p: any) => p.id === pol.proposal.id).status).toBe("pending"); // k-1
-  await call("POST", "auth/vote", { id: pol.proposal.id }, t2);
-  expect((await call("GET", "auth", undefined, rt)).policy.maxDepth).toBe(6);
-  s.stop();
-});
-
-test("api release pipeline: candidate cannot be published until evaluated, gated (safety) and signed; failing gate rejects", async () => {
-  const { answerChallenge, loadKey, nodeIdOf } = await import("../identity/index.ts"), { verifyOfficial } = await import("../root/index.ts");
-  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, auth: true, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
-  const u = `http://localhost:${s.server.port}/api/`, call = (m: string, p: string, b?: unknown, tok?: string) => fetch(u + p, { method: m, body: b ? JSON.stringify(b) : undefined, headers: tok ? { authorization: `Bearer ${tok}` } : {} }).then(async (r) => ({ status: r.status, ...(await r.json()) })) as Promise<any>;
-  await Bun.sleep(100);
-  const key = await loadKey(join(dir, "identity", "key.json")), { nonce } = await call("POST", "auth/challenge", {}), tok = (await call("POST", "auth/login", { node: nodeIdOf(key.publicKey), nonce, sig: await answerChallenge(key, nonce) })).token;
-  const good = { ckpt: "run:ok", results: [{ ckpt: "run:ok", task: "safety/x", metric: "acc", score: 0.9, n: 1, at: 0, family: "safety", extra: { asr: 0.1, overRefusal: 0.05, consistency: 1 } }] };
-  await Bun.write(join(dir, "evals", "results.json"), JSON.stringify({ outputs: [], results: [...good.results, { ...good.results[0], ckpt: "run:bad", extra: { asr: 0.9, overRefusal: 0, consistency: 1 } }] }));
-  const adv = (ref: string) => call("POST", "release/advance", { ref, ckpt: ref }, tok);
-  const stages = [];
-  for (let i = 0; i < 5; i++) stages.push((await adv("run:ok")).item.stage);
-  expect(stages).toEqual(["candidate", "evaluated", "gated", "signed", "published"]);
-  const rel = await call("GET", "release", undefined, tok);
-  expect(await verifyOfficial(rel.official[0], [key.publicKey])).toBe(true);
-  for (let i = 0; i < 3; i++) await adv("run:bad");
-  expect((await call("GET", "release", undefined, tok)).items.find((c: any) => c.ref === "run:bad").stage).toBe("rejected"); // failing the safety gate stops here
-  s.stop();
-});
-
-test("api root cost estimate endpoint", async () => {
-  const { answerChallenge, loadKey, nodeIdOf } = await import("../identity/index.ts");
-  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, auth: true, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
-  const u = `http://localhost:${s.server.port}/api/`, call = (m: string, p: string, b?: unknown, tok?: string) => fetch(u + p, { method: m, body: b ? JSON.stringify(b) : undefined, headers: tok ? { authorization: `Bearer ${tok}` } : {} }).then((r) => r.json()) as Promise<any>;
-  await Bun.sleep(100);
-  const key = await loadKey(join(dir, "identity", "key.json")), { nonce } = await call("POST", "auth/challenge", {}), tok = (await call("POST", "auth/login", { node: nodeIdOf(key.publicKey), nonce, sig: await answerChallenge(key, nonce) })).token;
-  const e = await call("POST", "root/estimate", { nodes: 1000, releasesPerDay: 2, manifestBytes: 600, msgsPerNodeHour: 20, msgBytes: 400, peerShare: 0.5 }, tok);
-  expect(e.profiles[0].fits).toBe(true);
-  s.stop();
-});
-
 test("api NAT matrix endpoint shows symmetric<->symmetric relayed", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const r: any = await fetch(`http://localhost:${s.server.port}/api/network/matrix`).then((x) => x.json()), i = r.nats.indexOf("symmetric");
@@ -463,7 +346,7 @@ test("api charter endpoints: licence conflict and release blockers", async () =>
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const c = (p: string, b: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: "POST", body: JSON.stringify(b) }).then((r) => r.json()) as Promise<any>;
   expect((await c("charter/licences", { inputs: [{ id: "x", license: "CC-BY-NC-4.0" }], license: "Apache-2.0" })).ok).toBe(false);
-  expect((await c("charter/release-check", { record: { ref: "r", type: "stable", version: "1", gatesPassed: [], approvals: [] }, k: 2 })).blockers.length).toBeGreaterThan(3);
+  expect((await c("charter/release-check", { record: { ref: "r", type: "stable", version: "1", gatesPassed: [] } })).blockers.length).toBeGreaterThan(3);
   s.stop();
 });
 
@@ -476,60 +359,12 @@ test("api cards endpoint: gaps block stable, markdown in both languages", async 
   s.stop();
 });
 
-test("api reputation: evidence in, profile with gates out, explanation timeline", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
-  const c = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
-  for (let i = 0; i < 12; i++) await c("POST", "reputation/evidence", { node: "n1", dim: "relay", ok: true, verified: true, by: "v" + i, at: Date.now() - i * 3600_000 });
-  await c("POST", "reputation/evidence", { node: "n1", dim: "relay", ok: false, verified: true, by: "vx" });
-  const p = await c("GET", "reputation/profile?node=n1");
-  expect(p.algo).toBe("rep/1");
-  expect(p.dims.relay.n).toBe(13);
-  expect(p.gates.relay.ok).toBe(false); // probation: a brand-new identity does not qualify yet
-  expect((await c("GET", "reputation/explain?node=n1&dim=relay")).length).toBe(13);
-  expect((await c("POST", "reputation/evidence", { node: "n1", dim: "bogus", ok: true })).error).toBe("bad evidence");
-  s.stop();
-});
-
-test("api sponsor endpoints: shared-risk what-if with breakdown", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
-  const r: any = await fetch(`http://localhost:${s.server.port}/api/sponsor/simulate`, { method: "POST", body: JSON.stringify({ loss: 0.5, chain: ["a", "b", "c"] }) }).then((x) => x.json());
-  expect(r.map((x: any) => x.sponsor)).toEqual(["a", "b"]);
-  expect(r[0].why.capped).toBe(true);
-  s.stop();
-});
-
-test("api abuse analyze: a Sybil fixture is flagged and answered with a graduated action", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
-  const events = Array.from({ length: 10 }, (_, i) => ({ t: "invite.accept", at: 1000 + i, invite: "i" + i, sponsor: "S", invitee: "n" + i, net: "x", fp: "one" }));
-  const r: any = await fetch(`http://localhost:${s.server.port}/api/abuse/analyze`, { method: "POST", body: JSON.stringify({ events, now: 5000 }) }).then((x) => x.json());
-  expect(r.flags.some((f: any) => f.rule === "sybilCluster")).toBe(true);
-  expect(r.actions.find((a: any) => a.subject === "S").level).toBeDefined();
-  s.stop();
-});
-
 test("api onboarding: steps in both languages, recommendation never over-promises", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const get = (p: string) => fetch(`http://localhost:${s.server.port}/api/${p}`).then((r) => r.json()) as Promise<any>;
   expect((await get("onboarding/steps?lang=pt"))[0].text).toContain("Bem-vindo");
   const r: any = await fetch(`http://localhost:${s.server.port}/api/onboarding/recommend`, { method: "POST", body: JSON.stringify({ hw: { cpuCores: 2, ramGB: 1, diskGB: 50, backend: "cpu" }, net: { nat: "symmetric", downMbps: 10, upMbps: 5 } }) }).then((x) => x.json());
   expect(r.mode).toBe("receiver"); expect(r.relayNeeded).toBe(true); expect(r.texts.pt.length).toBeGreaterThan(0);
-  s.stop();
-});
-
-test("api sponsor UX: commitment preview in both languages states the bound", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
-  const r: any = await fetch(`http://localhost:${s.server.port}/api/sponsor/commitment`, { method: "POST", body: JSON.stringify({ role: "receiver", ceiling: 5, scope: ["compute"] }) }).then((x) => x.json());
-  expect(r.en).toContain("LIMITED"); expect(r.pt).toContain("LIMITADA"); expect(r.allowed.grant).toContain("receiver");
-  s.stop();
-});
-
-test("api drills: library lists the catalog, run returns graded results and both-language reports", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
-  const lib: any = await fetch(`http://localhost:${s.server.port}/api/drills`).then((x) => x.json());
-  expect(lib.length).toBeGreaterThanOrEqual(13);
-  const r: any = await fetch(`http://localhost:${s.server.port}/api/drills/run`, { method: "POST", body: JSON.stringify({ ids: ["queue-flood", "benign-household"] }) }).then((x) => x.json());
-  expect(r.results.map((x: any) => x.grade)).toEqual(["pass", "pass"]);
-  expect(r.md.pt).toContain("Relatório");
   s.stop();
 });
 

@@ -3,9 +3,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chunkRoutes, ChunkStore, fetchRef, materialize, readManifest } from "../chunks/index.ts";
-import { newIdentity } from "../governance/index.ts";
 import { loadCheckpoint } from "../training/index.ts";
-import { GossipNode, GossipPeer, publisherFor, Swarm, verifyCheckpoint } from "./index.ts";
+import { GossipNode, GossipPeer, Swarm } from "./index.ts";
 
 const model = { ctx: 16, dim: 16, heads: 2, layers: 1 };
 const groups = [{ name: "abc", text: "abcabcabc ".repeat(60) }, { name: "xyz", text: "xyzxyzxyz ".repeat(60) }];
@@ -36,7 +35,7 @@ test("peers join and leave mid-run: a newcomer starts from the swarm's weights a
 test("real HTTP nodes: learn each other through peer exchange, converge, and refuse NaN weights", async () => {
   const mk = async (name: string, boot: string[]) => {
     const sw = await Swarm.create({ groups: [groups[0]!], peers: 1, model, lr: 1e-2, seed: name.length });
-    const p = sw.alive()[0]!, n = new GossipNode(new GossipPeer(name, "abc", p.model, (sw as any).evalData.get("abc"), 1e-2, await newIdentity()), boot, { local: 2 });
+    const p = sw.alive()[0]!, n = new GossipNode(new GossipPeer(name, "abc", p.model, (sw as any).evalData.get("abc"), 1e-2), boot, { local: 2 });
     n.start(); return n;
   };
   const a = await mk("a", []), b = await mk("b", [a.url]), c = await mk("c", [b.url]);
@@ -52,18 +51,12 @@ test("real HTTP nodes: learn each other through peer exchange, converge, and ref
   [a, b, c].forEach((n) => n.stop());
 }, 60_000);
 
-test("rotating signed publisher: turns rotate, signatures verify, tampering and wrong turns do not, and the ref downloads byte-exact", async () => {
+test("rotating publisher: turns rotate, and the ref downloads byte-exact", async () => {
   const store = new ChunkStore(tmp()), s = await Swarm.create({ groups, peers: 3, model, lr: 1e-2, publishEvery: 3, store });
   for (let i = 0; i < 9; i++) await s.step();
   expect(s.published.map((p) => p.step)).toEqual([3, 6, 9]);
   expect(new Set(s.published.map((p) => p.publisher)).size).toBe(3); // everyone had a turn
-  expect(s.published.every((p) => p.valid)).toBe(true);
-  const keys = s.alive().map((p) => p.identity.publicKey), sc = s.published[0]!;
-  expect(await verifyCheckpoint(sc, keys, 3)).toBe(true);
-  expect(await verifyCheckpoint({ ...sc, step: 4 }, keys, 3)).toBe(false); // edited
-  expect(await verifyCheckpoint({ ...sc, ref: "0".repeat(64) }, keys)).toBe(false);
-  expect(await verifyCheckpoint(sc, keys.filter((k) => k !== sc.publisher))).toBe(false); // not trusted
-  expect(await verifyCheckpoint(sc, keys, 1) && publisherFor(keys, sc.step, 1) !== sc.publisher).toBe(false); // someone else's turn
+  const sc = s.published[0]!;
   const seeder = Bun.serve({ port: 0, fetch: async (r) => (await chunkRoutes(store)(r)) ?? new Response("no", { status: 404 }) }), leech = new ChunkStore(tmp());
   const { manifest } = await fetchRef(leech, sc.ref, [`http://localhost:${seeder.port}`]), dir = tmp();
   await materialize(leech, manifest, dir);

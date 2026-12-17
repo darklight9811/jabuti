@@ -20,7 +20,7 @@ export const httpHandler = (c: Node) => async (req: Request): Promise<Response |
     const q = url.searchParams, payload = { codec: q.get("codec") ?? "f32", n: +q.get("n")!, bytes: new Uint8Array(await req.arrayBuffer()) };
     const stats = req.headers.get("x-stats");
     try { return bytes(await c.push(q.get("worker")!, +q.get("step")!, +q.get("loss")!, payload, stats ? JSON.parse(stats) : undefined)); }
-    catch (e) { return new Response((e as Error).message, { status: 403 }); } // a guard refused this push (see src/identity)
+    catch (e) { return new Response((e as Error).message, { status: 403 }); } // the node refused this push
   }
 };
 

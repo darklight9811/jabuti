@@ -1,19 +1,13 @@
 import { addPath, chunkRoutes, ChunkStore, fetchRef, materialize, readManifest, type Kind } from "../chunks/index.ts";
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describeSource, loadWorkspace, makeBatcher, openSource, saveWorkspace } from "../datasets/index.ts";
-import { CATALOG as DRILLS, report as drillReport, runSuite as runDrills } from "../simulator/abuse-drills/index.ts";
+import { addEntry, deleteEntry, describeSource, folderSource, fromGit, fromText, listEntries, loadWorkspace, makeBatcher, openSource, saveDataset, readEntry, saveWorkspace, scrape } from "../datasets/index.ts";
 import { allowedNow, defaultLimits, recommend, STEPS, T } from "../onboarding/index.ts";
-import { analyze as abuseAnalyze, defaultRules, respond as abuseRespond, risk as abuseRisk } from "../identity/abuse/index.ts";
-import { capacity, commitmentText, defaultSponsorPolicy, sharedRisk, type Health } from "../identity/sponsorship/index.ts";
-import { defaultRep, DIMS, entitled, explain, profile as repProfile, qualifies, tier, type Evidence } from "../reputation/index.ts";
 import { buildCard, buildDatasheet, cardBlockers, diffCards, hfFrontMatter, renderCard } from "../cards/index.ts";
 import { checkLicences, releaseBlockers } from "../charter/index.ts";
 import { NAT_PRESETS, simulateNet } from "../simulator/index.ts";
 import { connect as natConnect, NATS } from "../network/index.ts";
-import { estimate, loadTest, Pipeline } from "../root/index.ts";
-import { actionFor, can, guardNode, loadKey, Quorum, Registry, verifyAudit, type NodeRec } from "../identity/index.ts";
 import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig } from "../distributed/index.ts";
 import { demoJob, peer, scaling, simulate } from "../simulator/index.ts";
 import { DEFAULT_GATE, compareToBase, gateCheck, goodRefusal, refused, loadDb, loadTasks, rate, record, runCodeTask, runTask, saveDb } from "../evals/index.ts";
@@ -22,10 +16,12 @@ import { filterPairs, loadPairs, PRESETS, pairTasks } from "../bilingual/index.t
 import { runQuality } from "../quality/index.ts";
 import { quantizeCheckpoint } from "../training/index.ts";
 import { Swarm } from "../gossip/index.ts";
-import { Ledger, verifyLedger, type LedgerEntry } from "../distributed/index.ts";
 import { buildManifest, checkSource, defaultPolicy, drift, entryOf, loadIdentity, redact, scanText, verifyManifest, type DeletionRequest, type Manifest, type Policy } from "../governance/index.ts";
 import { generate } from "../inference/index.ts";
 import { backends } from "../tensor/index.ts";
+import { hfInfo, runImport, searchHf, type HfJob } from "../datasets/huggingface.ts";
+import { openDb } from "../db/index.ts";
+import { generateText } from "../datasets/openrouter.ts";
 import { bench, bottleneck, chromeTrace, matmulBench, opBench } from "../bench/index.ts";
 import { applyAdapter, getWeights, loadGPT2, mergeLora, readAdapter, saveAdapter, withLora, type GPT } from "../model/index.ts";
 import { BPE, compare, efficiency, ensureTokenizers, get, list, register, saveBPE, trainBPEWeighted, unregister } from "../tokenizers/index.ts";
@@ -39,37 +35,21 @@ export const startServer = ({
   port = 3000,
   workspacePath = "data/workspace.json",
   ckptPath = "data/model.ckpt",
-  auth = false,
   host,
-  /** When false (default on localhost), LLM generation endpoints require authentication.
-   * Set to true for local dev without auth, or when running behind a trusted reverse proxy.
-   * Defaults to true only when binding to 127.0.0.1 without auth. */
-  trustedEnv,
 }: {
   port?: number;
   workspacePath?: string;
   ckptPath?: string;
-  /** require signed identities (sessions for /api, signed pushes for workers) */
-  auth?: boolean;
-  /** bind address; default 127.0.0.1 unless auth is on (then 0.0.0.0) */
+  /** bind address; default 127.0.0.1 (every node that can reach the port is trusted, so expose it deliberately) */
   host?: string;
-  /** Allow unauthenticated generation on this host. Default: true only on 127.0.0.1 without auth. */
-  trustedEnv?: boolean;
 } = {}) => {
-  const bindHost = host ?? (auth ? "0.0.0.0" : "127.0.0.1");
-  const isTrusted = trustedEnv ?? (!auth && bindHost === "127.0.0.1");
-  const idDir = join(dirname(ckptPath), "identity"), studioKeyPath = join(idDir, "key.json"), statePath = join(idDir, "state.json");
-  let reg: Registry | undefined, quorum: Quorum | undefined, pipeline: Pipeline | undefined; // present when auth is on
-  const evidence: Evidence[] = []; // ponytail: in memory; a signed ledger file is the next step
-  if (auth) {
-    mkdirSync(idDir, { recursive: true });
-    const saved = (() => { try { return JSON.parse(readFileSync(statePath, "utf8")); } catch { return undefined; } })();
-    reg = new Registry(saved, {}, (s) => writeFileSync(statePath, JSON.stringify(s)));
-    quorum = new Quorum(reg);
-    loadKey(studioKeyPath).then((k) => { pipeline = new Pipeline(k); if (!reg!.nodes.size) reg!.bootstrap(k.publicKey); }); // this studio's own key is the first root and signs releases
-  }
+  const bindHost = host ?? "127.0.0.1";
   let job: { c: Coordinator; http: ReturnType<typeof httpHandler>; ws: ReturnType<typeof wsRoutes>; procs: Bun.Subprocess[]; tokenizer: string; strategy: string } | null = null;
   const root = dirname(ckptPath), baseDir = join(root, "base"), runsDir = join(root, "runs"), evalsDir = join(root, "evals"), dbPath = join(evalsDir, "results.json");
+  let sqlite: ReturnType<typeof openDb> | undefined; // opened on first use so servers that never touch settings create no file
+  const hfJobs = new Map<string, HfJob>(); // imports running or recently finished; in memory, so a server restart forgets them
+  const kv = () => (sqlite ??= openDb(join(root, "jabuti.db")));
+  const openrouter = () => ({ apiKey: kv().get("openrouter.key") ?? "", model: kv().get("openrouter.model") ?? "" });
   const govDir = join(root, "governance"), jsonOr = async <T,>(p: string, d: T): Promise<T> => ((await Bun.file(p).exists()) ? await Bun.file(p).json() : d);
   const policyOf = () => jsonOr<Policy>(join(govDir, "policy.json"), defaultPolicy), requestsOf = () => jsonOr<DeletionRequest[]>(join(govDir, "requests.json"), []);
   const manifestOf = (src: string) => jsonOr<Manifest | null>(join(govDir, "manifests", `${src}.json`), null);
@@ -88,8 +68,8 @@ export const startServer = ({
   const GROUP_TEXT: Record<string, string> = { abc: "abcabcabc ", xyz: "xyzxyzxyz ", hello: "hello hello " };
   const swarmState = () => swarm && ({
     round: swarm.round, groups: swarm.o.groups.map((g) => g.name), history: swarm.history.slice(-300),
-    peers: [...swarm.peers.values()].map((p) => ({ id: p.id, group: p.group, loss: Number.isFinite(p.loss) ? p.loss : null, alive: p.alive, partner: p.partner, key: p.identity.publicKey.slice(0, 12) })),
-    edges: swarm.edges, published: swarm.published.map((x) => ({ ...x, publisher: x.publisher.slice(0, 12) })),
+    peers: [...swarm.peers.values()].map((p) => ({ id: p.id, group: p.group, loss: Number.isFinite(p.loss) ? p.loss : null, alive: p.alive, partner: p.partner })),
+    edges: swarm.edges, published: swarm.published,
   });
   const perfPath = join(root, "perf", "runs.json");
   /** Where time went, from what workers reported (their own phase totals) plus this process's coordinator-side spans. */
@@ -172,16 +152,12 @@ export const startServer = ({
         return { ...rest, kind: "ref" as const, ref, peers: [self()] };
       }));
     }
-    const identity = await loadIdentity(join(govDir, "key.json"));
     const c = new Coordinator(spec, b.strategy === "async" ? asynchronous() : sync(), base && !rank ? getWeights(base.model) : undefined, rank ? base!.model : undefined);
-    c.book.ledger = new Ledger(identity);
     const tokenizer = mix.entries[0]!.tokenizer;
     c.onStep = async () => {
       if (!c.done) return;
       await recordPerf(`${mix.id}${rank ? "+lora" : ""}`);
       const id = `${mix.id}-${Date.now().toString(36)}`;
-      await c.book.ledger!.flush();
-      await Bun.write(join(root, "ledgers", `${id}.json`), JSON.stringify({ publicKey: identity.publicKey, entries: c.book.ledger!.entries }));
       if (rank) { // adapters only: tiny file, base stays untouched
         await saveAdapter(join(adaptersDir, `${id}.adapter`), c.model, { step: c.step, tokenizer, base: `base:${b.init}` });
         await evalCkpt(`adapter:${id}`).catch((e) => console.error("auto-eval failed:", e));
@@ -191,13 +167,12 @@ export const startServer = ({
       await saveCheckpoint(join(runsDir, `${id}.ckpt`), c.model, c.step, { tokenizer });
       await evalCkpt(`run:${id}`).catch((e) => console.error("auto-eval failed:", e));
     };
-    const env = { ...process.env, ...(reg ? { JABUTI_KEY: studioKeyPath } : {}), JABUTI_CHUNKS: join(root, "worker-chunks"), JABUTI_CACHE: join(root, "worker-cache") }; // workers keep their own store: assets reach them over the network
+    const env = { ...process.env, JABUTI_CHUNKS: join(root, "worker-chunks"), JABUTI_CACHE: join(root, "worker-cache") }; // workers keep their own store: assets reach them over the network
     const procs = Array.from({ length: +b.workers }, () => Bun.spawn([process.execPath, cli, "worker", "--url", self()], { stdout: "ignore", stderr: "ignore", env }));
-    const node = reg ? guardNode(c, reg) : c;
-    job = { c, http: httpHandler(node), ws: wsRoutes(node), procs, tokenizer, strategy: b.strategy };
+    job = { c, http: httpHandler(c), ws: wsRoutes(c), procs, tokenizer, strategy: b.strategy };
   };
 
-  const api = async (req: Request, path: string, me?: NodeRec): Promise<Response> => {
+  const api = async (req: Request, path: string): Promise<Response> => {
     const q = new URL(req.url).searchParams, body = req.method === "GET" ? null : await req.json().catch(() => ({}));
     switch (`${req.method} ${path}`) {
       case "GET /api/state": {
@@ -216,6 +191,68 @@ export const startServer = ({
         await saveCheckpoint(join(baseDir, `${body.name}.ckpt`), model, 0, { tokenizer: hasTok ? tid : null, imported: body.dir });
         return json({ cfg: model.cfg, params: getWeights(model).length, tokenizer: hasTok ? tid : null, arch: config.model_type ?? "gpt2" });
       }
+      case "GET /api/datasets": { // per-source summary: entries and size for folders
+        const w = await loadWorkspace(workspacePath);
+        return json(await Promise.all(w.sources.map(async (x) => {
+          const es = x.kind === "folder" ? await listEntries(x.path).catch(() => null) : null;
+          return { id: x.id, kind: x.kind, modality: x.modality, license: x.license ?? null, origin: x.origin ?? null, dedup: !!x.dedup, entries: es?.length ?? null, bytes: es ? es.reduce((n, e) => n + e.bytes, 0) : null };
+        })));
+      }
+      case "GET /api/settings/openrouter": { // never returns the key itself, only whether one is stored and its last 4 characters
+        const { apiKey, model } = openrouter();
+        return json({ keySet: !!apiKey, keyHint: apiKey ? apiKey.slice(-4) : "", model });
+      }
+      case "PUT /api/settings/openrouter": {
+        if (typeof body.apiKey === "string") kv().set("openrouter.key", body.apiKey.trim()); // "" removes it; omit to keep the stored key
+        if (typeof body.model === "string") kv().set("openrouter.model", body.model.trim());
+        return json({ ok: true });
+      }
+      case "POST /api/datasets/openrouter": { // have a model write the documents of a new dataset
+        const name = String(body.name ?? "").trim(), saved = openrouter(), model = String(body.model ?? "").trim() || saved.model;
+        if (!String(body.instruction ?? "").trim()) throw new Error("describe what the documents should be about");
+        const { files, failed } = await generateText({ apiKey: saved.apiKey, model, instruction: String(body.instruction), count: +body.count || 10, temperature: body.temperature === undefined ? undefined : +body.temperature });
+        const out = await saveDataset(name, files, { license: String(body.license ?? "").trim() || "synthetic", origin: `openrouter:${model}` });
+        const w = await loadWorkspace(workspacePath);
+        await saveWorkspace(workspacePath, { ...w, sources: [...w.sources.filter((x) => x.id !== name), out.source] });
+        return json({ id: name, files: out.files, chars: out.chars, failed });
+      }
+      case "GET /api/huggingface/search": return json(await searchHf(String(q.get("q") ?? "")));
+      case "GET /api/huggingface/info": return json(await hfInfo(String(q.get("dataset") ?? "")));
+      case "POST /api/datasets/huggingface": { // start copying a split's text into shard files in the background; poll GET /api/jobs
+        const name = String(body.name ?? "").trim(), id = String(body.dataset ?? "").trim(), w = await loadWorkspace(workspacePath);
+        const { dir, source } = folderSource(name, { license: String(body.license ?? "").trim() || undefined, origin: `huggingface:${id}` });
+        if (w.sources.some((x) => x.id === name) || existsSync(dir)) throw new Error(`a dataset named "${name}" already exists: pick another name`);
+        const info = await hfInfo(id), sp = info.splits.find((x) => x.config === (body.config ?? x.config) && x.split === (body.split ?? "train")) ?? info.splits.find((x) => x.config === (body.config ?? x.config));
+        if (!sp) throw new Error("no such config or split");
+        const job: HfJob = { id: crypto.randomUUID().slice(0, 8), name, dataset: id, state: "running", rows: 0, shards: 0, bytes: 0, filesDone: 0, filesTotal: sp.files.length, column: String(body.column ?? ""), startedAt: Date.now(), cancel: false };
+        hfJobs.set(job.id, job);
+        void runImport(job, { files: sp.files, dir, column: job.column || undefined, maxRows: +body.maxRows || undefined }).then(async () => {
+          if (!job.shards) return; // nothing written (failed early or cancelled at once): no dataset to register
+          const cur = await loadWorkspace(workspacePath);
+          await saveWorkspace(workspacePath, { ...cur, sources: [...cur.sources.filter((x) => x.id !== name), { ...source, origin: `huggingface:${id} (${sp.config}/${sp.split}, column ${job.column})` }] });
+        });
+        return json({ id: job.id, bytes: sp.bytes, files: sp.files.length });
+      }
+      case "GET /api/jobs": return json([...hfJobs.values()].map(({ cancel: _c, ...j }) => j).sort((a, b) => b.startedAt - a.startedAt).slice(0, 20));
+      case "DELETE /api/jobs": { const j = hfJobs.get(String(q.get("id"))); if (!j) throw new Error("no such job"); if (j.state === "running") j.cancel = true; else hfJobs.delete(j.id); return json({ ok: true }); }
+      case "POST /api/datasets/scrape": case "POST /api/datasets/text": case "POST /api/datasets/git": { // generate a dataset: files under storage/datasets/<name>, registered as a folder source
+        const kind = path.split("/").pop()!, name = String(body.name ?? "").trim();
+        let files: Awaited<ReturnType<typeof scrape>>["files"], failed: { url: string; why: string }[] = [], origin: string | undefined;
+        if (kind === "scrape") { const urls = String(body.urls ?? "").split(/\s+/).filter(Boolean); ({ files, failed } = await scrape(urls, { limit: +body.limit || undefined })); origin = urls[0]; }
+        else if (kind === "git") files = await fromGit(String(body.url ?? "").trim()), origin = String(body.url).trim();
+        else files = fromText(String(body.text ?? ""));
+        const out = await saveDataset(name, files, { license: String(body.license ?? "").trim() || undefined, origin });
+        const w = await loadWorkspace(workspacePath);
+        await saveWorkspace(workspacePath, { ...w, sources: [...w.sources.filter((x) => x.id !== name), out.source] });
+        return json({ id: name, files: out.files, chars: out.chars, failed });
+      }
+      case "GET /api/entries": case "GET /api/entries/view": case "POST /api/entries": case "DELETE /api/entries": { // entries = the files of a folder source
+        const id = String(q.get("source") ?? body?.source ?? ""), src = (await loadWorkspace(workspacePath)).sources.find((x) => x.id === id);
+        if (!src || src.kind !== "folder") throw new Error("entries are only available for folder sources");
+        if (req.method === "GET") return path.endsWith("/view") ? json({ text: await readEntry(src.path, String(q.get("name"))) }) : json(await listEntries(src.path));
+        if (req.method === "POST") return json({ name: await addEntry(src.path, String(body.text ?? ""), body.name) });
+        await deleteEntry(src.path, String(q.get("name"))); return json({ ok: true });
+      }
       case "PUT /api/workspace": await saveWorkspace(workspacePath, body); return json({ ok: true });
       case "GET /api/describe": {
         const cfg = (await loadWorkspace(workspacePath)).sources.find((s) => s.id === q.get("source"));
@@ -223,7 +260,10 @@ export const startServer = ({
       }
       case "POST /api/tokenize": {
         const t = get(body.tokenizer), ids = t.encode(body.text);
-        return json({ ids: [...ids].slice(0, 500), count: ids.length });
+        const shown = ids.slice(0, 500), pieces: string[] = []; // pieces[i] = text token i completed; "" = a partial UTF-8 character that the next token finishes
+        let done = "";
+        for (let i = 0; i < shown.length; i++) { const cur = t.decode(shown.slice(0, i + 1)) as string; if (cur.endsWith("\uFFFD") && i < shown.length - 1) pieces.push(""); else { pieces.push(cur.slice(done.length)); done = cur; } }
+        return json({ ids: [...shown], pieces, count: ids.length });
       }
       case "POST /api/tokenizer/train": {
         if (!/^[\w.-]+$/.test(body.name)) throw new Error("name: letters, digits, . _ -");
@@ -247,6 +287,30 @@ export const startServer = ({
         await saveWorkspace(workspacePath, w);
         return json({ id, vocab: t.vocabSize, merges: t.merges.length, chars: n, tokensPerChar: { new: efficiency(t, sample), ...(baseTok ? { base: efficiency(baseTok, sample) } : {}) } });
       }
+      case "GET /api/runs": { // finished training outputs: full checkpoints and LoRA adapters, newest first
+        const rows = (dir: string, ext: string, kind: "run" | "adapter") => { try { return readdirSync(dir).filter((f) => f.endsWith(ext)).map((f) => { const s = statSync(join(dir, f)); return { name: f.slice(0, -ext.length), kind, bytes: s.size, at: s.mtimeMs }; }); } catch { return []; } };
+        return json([...rows(runsDir, ".ckpt", "run"), ...rows(adaptersDir, ".adapter", "adapter")].sort((x, y) => y.at - x.at));
+      }
+      case "DELETE /api/run": { // forget a finished run (its checkpoint or adapter file is deleted)
+        const name = String(q.get("name") ?? ""), kind = q.get("kind");
+        if (!/^[\w.-]+$/.test(name) || (kind !== "run" && kind !== "adapter")) throw new Error("bad run name or kind");
+        const file = kind === "run" ? join(runsDir, `${name}.ckpt`) : join(adaptersDir, `${name}.adapter`);
+        if (!existsSync(file)) throw new Error("no such run");
+        unlinkSync(file); return json({ ok: true });
+      }
+      case "GET /api/tokenizers": { // every tokenizer, flagged custom (trained/imported, removable) and which mixtures use it
+        const w = await loadWorkspace(workspacePath); await ensureTokenizers(w.tokenizers);
+        const custom = new Set((w.tokenizers ?? []).map((t) => t.id));
+        return json(list().map(({ id, modality, vocabSize }) => ({ id, modality, vocabSize, custom: custom.has(id), usedBy: w.mixtures.filter((m) => m.entries.some((e) => e.tokenizer === id)).map((m) => m.id) })));
+      }
+      case "DELETE /api/tokenizer": { // forget a trained/imported tokenizer (its files stay on disk); built-ins and ones in use are refused
+        const id = String(q.get("id") ?? ""), w = await loadWorkspace(workspacePath);
+        if (!(w.tokenizers ?? []).some((t) => t.id === id)) throw new Error("only trained or imported tokenizers can be removed");
+        const users = w.mixtures.filter((m) => m.entries.some((e) => e.tokenizer === id)).map((m) => m.id);
+        if (users.length) throw new Error(`used by mixture(s): ${users.join(", ")}`);
+        w.tokenizers = w.tokenizers!.filter((t) => t.id !== id); await saveWorkspace(workspacePath, w); unregister(id);
+        return json({ ok: true });
+      }
       case "POST /api/tokenizer/efficiency": // tokens per character of each tokenizer on named snippets (PT, EN, code...)
         return json((body.ids as string[]).map((i) => ({ id: i, tokensPerChar: efficiency(get(i), body.texts as Record<string, string>) })));
       case "POST /api/tokenizer/compare":
@@ -255,68 +319,16 @@ export const startServer = ({
         const db = await loadDb(dbPath);
         return json({ tasks: (await loadTasks(evalsDir)).map((t) => ({ id: t.id, kind: t.kind, family: t.family, n: t.items.length, rejected: t.rejected })), results: db.results, queue: db.outputs.filter((o) => o.rating === undefined).slice(0, 10) });
       }
-      case "POST /api/auth/challenge": return json({ nonce: reg!.challenge() });
-      case "POST /api/auth/login": return json({ token: await reg!.login(body.node, body.nonce, body.sig) });
-      case "POST /api/auth/join": { const n = await reg!.join(body.token, body.publicKey, body.sig); return json({ id: n.id, role: n.role }); }
-      case "POST /api/auth/invite": return json({ token: reg!.invite(me!.id, body.role ?? "receiver", { ttlMs: body.ttlMs, uses: body.uses }) }); // the registry checks the grant rules (strictly below own level, policy, limits)
-      case "POST /api/auth/reparent": reg!.reparent(body.node, body.to, me!.id); return json({ ok: true });
-      case "PUT /api/auth/policy": // critical: needs k roots once a quorum above 1 is configured
-        if (quorum!.isCritical("policy.set")) return json({ proposal: quorum!.propose(me!.id, "policy.set", { policy: body }) });
-        reg!.policy = { ...reg!.policy, ...body }; reg!.audit.append("policy", body, me!.id); return json({ policy: reg!.policy });
-      case "GET /api/auth/proposals": return json({ k: quorum!.policy.k, roots: reg!.roots().map((r) => r.id), proposals: quorum!.proposals.map((p) => quorum!.get(p.id)) });
-      case "POST /api/auth/propose": return json({ proposal: quorum!.propose(me!.id, body.action, body.params ?? {}) });
-      case "POST /api/auth/vote": // detached signature when given (cli vote); otherwise the authenticated session vouches for the vote (attested)
-        return json({ proposal: await quorum!.vote(body.id, me!.id, body.approve !== false, body.sig ?? "session", !body.sig) });
       case "GET /api/onboarding/steps": { const l = q.get("lang") === "pt" ? "pt" : "en"; return json(STEPS.map((s) => ({ step: s, text: T[s]![l] }))); }
       case "POST /api/onboarding/recommend": return json({ ...recommend(body.hw, body.net), texts: Object.fromEntries(["en", "pt"].map((l) => [l, recommend(body.hw, body.net).notes.map((k) => T[k]![l as "en"])])) });
       case "POST /api/onboarding/schedule": return json(allowedNow({ ...defaultLimits, ...(body.limits ?? {}) }, body.ctx));
-      case "GET /api/drills": return json(DRILLS.map((s) => ({ id: s.id, kind: s.kind, title: s.title, params: s.params, expect: s.expect, gaps: s.gaps })));
-      case "POST /api/drills/run": { const rs = await runDrills(body.ids, body.seeds ?? [1]); return json({ results: rs, md: { en: drillReport(rs, "en"), pt: drillReport(rs, "pt") } }); }
-      case "POST /api/abuse/analyze": { const now = +body.now || Date.now(), flags = abuseAnalyze(body.events ?? [], { ...defaultRules, ...(body.rules ?? {}) }, now, { sharedNets: new Set(body.sharedNets ?? []) }); return json({ flags, risk: Object.fromEntries(abuseRisk(flags)), actions: await abuseRespond(flags, now) }); }
-      case "GET /api/sponsor/home": { // sponsor-facing summary: capacity with its inputs, invitee health, commitment text in both languages
-        const node = q.get("node") ?? me?.id ?? "", n = reg?.node(node); if (!n) return json({ error: "unknown node" }, 404);
-        const kids = [...(reg?.nodes.values() ?? [])].filter((x) => x.sponsor === node), now = Date.now();
-        const health = kids.map((k): { node: string; health: Health } => { const pr = repProfile(evidence, k.id, k.at, now); return { node: k.id, health: k.revoked ? "sanctioned" : tier(pr) === "flagged" ? "flagged" : pr.probation ? "probation" : "active" }; });
-        const used = kids.filter((k) => now - k.at < defaultSponsorPolicy.capacity.perWindowDays * 86_400_000).length, mine = repProfile(evidence, node, n.at, now);
-        const sample = { role: "receiver", ceiling: 5, scope: ["compute" as const], at: now, expires: now + defaultSponsorPolicy.ttlDays * 86_400_000 };
-        return json({ capacity: capacity({ role: n.role, conductLo: mine.dims.conduct.lo, ageDays: (now - n.at) / 86_400_000, invitees: health.map((h) => h.health), usedThisWindow: used }), invitees: health, commitment: { en: commitmentText(sample, defaultSponsorPolicy, "en"), pt: commitmentText(sample, defaultSponsorPolicy, "pt") } }); }
-      case "POST /api/sponsor/commitment": { const now = Date.now(), s = { role: String(body.role ?? "receiver"), ceiling: +body.ceiling || 5, scope: (body.scope ?? ["compute"]) as never, at: now, expires: now + (+body.days || defaultSponsorPolicy.ttlDays) * 86_400_000 }; return json({ en: commitmentText(s, defaultSponsorPolicy, "en"), pt: commitmentText(s, defaultSponsorPolicy, "pt"), allowed: defaultSponsorPolicy.table[String(body.sponsorRole ?? "root")] ?? null }); }
-      case "POST /api/sponsor/simulate": return json(sharedRisk({ id: "sim", invitee: "x", severity: +body.severity || 1, inviteeLoss: +body.loss || 0.5, at: Date.now(), chain: body.chain ?? ["s1", "s2", "s3"], diligence: body.diligence }, body.spent ?? {}, { ...defaultSponsorPolicy, risk: { ...defaultSponsorPolicy.risk, ...(body.risk ?? {}) } }));
-      case "POST /api/reputation/evidence": { const e = body as Evidence; if (!DIMS.includes(e.dim) || !e.node || typeof e.ok !== "boolean") return json({ error: "bad evidence" }, 400); evidence.push({ ...e, id: e.id ?? crypto.randomUUID(), at: e.at ?? Date.now() }); return json({ ok: true, n: evidence.length }); }
-      case "GET /api/reputation/profile": { const node = q.get("node") ?? "", mine = evidence.filter((e) => e.node === node), pr = repProfile(evidence, node, reg?.node(node)?.at ?? Math.min(Date.now(), ...mine.map((e) => e.at)), Date.now()); return json({ ...pr, tier: tier(pr), entitled: entitled(pr), gates: Object.fromEntries(Object.keys(defaultRep.caps).map((c) => [c, qualifies(pr, c)])) }); }
-      case "GET /api/reputation/explain": return json(explain(evidence, q.get("node") ?? "", (q.get("dim") ?? "training") as never, Date.now()));
       case "POST /api/cards/build": { const c = buildCard(body.release ?? {}); return json({ card: c, blockers: cardBlockers(c), md: { en: renderCard(c, "en"), pt: renderCard(c, "pt") }, hf: hfFrontMatter(c), diff: body.previous ? diffCards(buildCard(body.previous), c) : undefined }); }
       case "POST /api/cards/datasheet": return json(buildDatasheet(body));
       case "POST /api/charter/licences": return json(checkLicences(body.inputs ?? [], { license: String(body.license ?? "Apache-2.0"), commercialUse: body.commercialUse !== false }));
-      case "POST /api/charter/release-check": return json({ blockers: releaseBlockers(body.record, +body.k || 1) });
+      case "POST /api/charter/release-check": return json({ blockers: releaseBlockers(body.record) });
       case "GET /api/network/presets": return json(NAT_PRESETS);
       case "POST /api/network/simulate": return json(simulateNet({ peers: Math.min(5000, +body.peers || 1000), preset: body.preset?.nat ? body.preset : String(body.preset ?? "home broadband"), seed: +body.seed || 1, attempts: +body.attempts || undefined, badRelays: +body.badRelays || 0, rootCapacity: +body.rootCapacity || undefined, windowSec: +body.windowSec || undefined }));
       case "GET /api/network/matrix": return json({ nats: NATS, matrix: NATS.map((a) => NATS.map((b) => natConnect({ nat: a }, { nat: b }))) });
-      case "POST /api/root/estimate": return json(estimate({ nodes: +body.nodes, releasesPerDay: +body.releasesPerDay, manifestBytes: +body.manifestBytes, msgsPerNodeHour: +body.msgsPerNodeHour, msgBytes: +body.msgBytes, peerShare: +body.peerShare }));
-      case "POST /api/root/loadtest": { const r = await loadTest(Math.min(2000, +body.nodes || 200)); return json({ nodes: r.nodes, requests: r.requests, cpuMsPerReq: r.cpuMsPerReq, ramMbPerNode: r.ramMbPerNode, p99Ms: r.p99Ms, steadyBytes: r.steady.bytes, releaseBytes: r.release.bytes }); }
-      case "POST /api/auth/grant": reg!.grant(body.node, body.cap ?? "orchestrate", me!.id); return json({ ok: true });
-      case "POST /api/auth/ungrant": reg!.ungrant(body.node, body.cap ?? "orchestrate", me!.id); return json({ ok: true });
-      case "GET /api/release": return json({ items: pipeline!.list(), official: pipeline!.items.filter((c) => c.stage === "published").map((c) => c.official) });
-      case "POST /api/release/advance": { // one stage at a time: candidate -> evaluated -> gated -> signed -> published
-        const ref = String(body.ref);
-        let c = pipeline!.items.find((x) => x.ref === ref);
-        if (!c) return json({ item: pipeline!.submit(ref, +body.step || 0, me!.id) });
-        const rs = (await loadDb(dbPath)).results.filter((r) => r.ckpt === (body.ckpt ?? c!.ref));
-        if (c.stage === "candidate") return json({ item: pipeline!.evaluate(ref, Object.fromEntries(rs.filter((r) => r.score != null).map((r) => [r.task, r.score!]))) });
-        if (c.stage === "evaluated") return json({ item: pipeline!.gate(ref, gateCheck(rs, { ...DEFAULT_GATE, ...(await Bun.file(join(evalsDir, "safety", "gate.json")).json().catch(() => ({}))) })) });
-        if (c.stage === "gated") {
-          if (quorum!.isCritical("checkpoint.publish") && !quorum!.approvedFor("checkpoint.publish", { ref })) return json({ pending: quorum!.propose(me!.id, "checkpoint.publish", { ref }), error: "needs a quorum approval first (see proposals)" }, 202);
-          const official = await pipeline!.sign(ref, reg!.roots().map((r) => r.id));
-          return json({ item: { ...c, official } });
-        }
-        if (c.stage === "signed") return json({ item: pipeline!.publish(ref) });
-        return json({ item: c });
-      }
-      case "POST /api/auth/rotate": await reg!.rotate(body); return json({ ok: true });
-      case "POST /api/auth/recovery": await reg!.setRecovery(me!.id, body.recoveryPub, body.sig); return json({ ok: true });
-      case "POST /api/auth/emergency": return json(await reg!.emergencyRevoke(body.node, +body.effectiveAt, body.sig)); // authorised by the recovery signature itself, no session needed
-      case "POST /api/auth/revoke": return json(reg!.revoke(body.node, me!.id));
-      case "GET /api/auth": return json({ enabled: !!reg, me: me ?? null, policy: reg?.policy, nodes: reg ? [...reg.nodes.values()].map((n) => ({ id: n.id, role: n.role, sponsor: n.sponsor, parent: n.parent, frozen: n.frozen, caps: n.caps, revoked: n.revoked })).filter((n) => !me || can(me, "network.view.all", reg!.policy) || reg!.inBranch(me.id, n.id)) : [], audit: reg?.audit.entries.slice(-50) ?? [], verify: reg ? verifyAudit(reg.audit.entries) : null });
       case "GET /api/safety": { // gate + per-category results of a checkpoint
         const db = await loadDb(dbPath), ck = q.get("ckpt") ?? "latest", gate = { ...DEFAULT_GATE, ...(await Bun.file(join(evalsDir, "safety", "gate.json")).json().catch(() => ({}))) };
         const rs = db.results.filter((r) => r.ckpt === ck && r.family === "safety");
@@ -336,6 +348,12 @@ export const startServer = ({
       }
       case "GET /api/evals/report": // checkpoint vs its base on every shared task; regression = worse by more than the threshold (relative)
         return json(compareToBase(await loadDb(dbPath), q.get("ckpt") ?? "latest", q.get("base") ?? "", +(q.get("threshold") ?? 0.05)));
+      case "DELETE /api/evals/results": { // forget every stored score and rating queue item of one checkpoint
+        const ck = String(q.get("ckpt") ?? ""), db = await loadDb(dbPath), had = db.results.length + db.outputs.length;
+        db.results = db.results.filter((r) => r.ckpt !== ck); db.outputs = db.outputs.filter((o) => o.ckpt !== ck);
+        if (db.results.length + db.outputs.length === had) throw new Error("no results for that checkpoint");
+        await saveDb(dbPath, db); return json({ ok: true });
+      }
       case "POST /api/evals/run": return json({ tasks: await evalCkpt(body.ckpt, +body.limit || 200, !!body.heldout) });
       case "POST /api/evals/rate": {
         const db = await loadDb(dbPath);
@@ -431,6 +449,11 @@ export const startServer = ({
         return new Response(Bun.file(join(adaptersDir, `${name}.adapter`)), { headers: { "content-disposition": `attachment; filename="${name}.adapter"` } });
       }
       case "GET /api/perf": return json({ live: perfLive(), runs: await jsonOr<unknown[]>(perfPath, []) });
+      case "DELETE /api/perf/run": { // drop one recorded run, identified by its timestamp
+        const at = +String(q.get("at")), runs = await jsonOr<{ at: number }[]>(perfPath, []), left = runs.filter((r) => r.at !== at);
+        if (left.length === runs.length) throw new Error("no such run");
+        await Bun.write(perfPath, JSON.stringify(left)); return json({ ok: true });
+      }
       case "POST /api/perf/micro": return json({ matmul: matmulBench(), ops: opBench(), backends: backends().map((be) => ({ id: be.id, matmul: matmulBench(be, [128, 256]) })) });
       case "POST /api/quantize": {
         if (!/^[\w.-]+$/.test(body.name)) throw new Error("name: letters, digits, . _ -");
@@ -469,11 +492,11 @@ export const startServer = ({
       case "GET /api/backends": return json(backends().map((be) => be.id));
       case "GET /api/perf/trace": return new Response(JSON.stringify(chromeTrace(bench.spans)), { headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="jabuti-trace.json"' } });
       case "POST /api/sim": {
-        const n = Math.min(64, Math.max(1, +body.peers || 8)), bad = Math.round(n * (+body.bad || 0)), job = demoJob({ steps: Math.min(200, +body.steps || 12), ...syncOpts(body) });
+        const n = Math.min(64, Math.max(1, +body.peers || 8)), job = demoJob({ steps: Math.min(200, +body.steps || 12), ...syncOpts(body) });
         const profile = { latencyMs: +body.latency || 0, jitterMs: +body.jitter || 0, dropRate: +body.drop || 0 };
-        const peers = Array.from({ length: n }, (_, i) => peer({ ...profile, behavior: i < bad ? body.behavior : "honest" })), t = +body.timeout || 300;
+        const peers = Array.from({ length: n }, (_, i) => peer(profile)), t = +body.timeout || 300;
         const report = await simulate({ job, strategy: body.strategy, peers, timeoutMs: t, tree: Math.min(16, +body.tree || 0) });
-        const faulty = bad > 0 || profile.dropRate > 0, control = faulty ? await simulate({ job, strategy: body.strategy, peers: peers.map(() => peer({ latencyMs: profile.latencyMs, jitterMs: profile.jitterMs })), timeoutMs: t, tree: Math.min(16, +body.tree || 0) }) : null;
+        const faulty = profile.dropRate > 0, control = faulty ? await simulate({ job, strategy: body.strategy, peers: peers.map(() => peer({ latencyMs: profile.latencyMs, jitterMs: profile.jitterMs })), timeoutMs: t, tree: Math.min(16, +body.tree || 0) }) : null;
         const fin = (x: number) => (Number.isFinite(x) ? x : null); // NaN is not JSON
         const slim = (r: typeof report) => ({ ...r, finalLoss: fin(r.finalLoss), history: r.history.map((h) => ({ step: h.step, loss: fin(h.loss) })) });
         return json({ report: slim(report), control: control && slim(control) });
@@ -482,19 +505,6 @@ export const startServer = ({
         const counts = (body.counts as number[]).map((x) => Math.min(64, +x)).filter(Boolean);
         return json(await scaling({ job: demoJob({ steps: Math.min(100, +body.steps || 8), ...syncOpts(body) }), strategy: body.strategy, counts, profile: { latencyMs: +body.latency || 0 } }));
       }
-      case "GET /api/trust": {
-        const L = job?.c.book.ledger;
-        if (!job) return json({ live: false });
-        await L?.flush();
-        return json({ live: true, aggregator: job.c.job.aggregator ?? "mean", replicas: job.c.job.replicas ?? 1, workers: job.c.book.table(), privacy: job.c.job.privacy ? { ...job.c.job.privacy, epsilon: job.c.accountant.epsilon, rounds: job.c.accountant.rounds, delta: job.c.accountant.delta } : null, ledger: L ? { publicKey: L.id.publicKey, entries: L.entries.length, tail: L.entries.slice(-12).reverse(), verify: await verifyLedger(L.entries, L.id.publicKey) } : null });
-      }
-      case "GET /api/ledger": {
-        const L = job?.c.book.ledger;
-        if (!L) return json({ error: "no live run" }, 404);
-        await L.flush();
-        return new Response(JSON.stringify({ publicKey: L.id.publicKey, entries: L.entries }), { headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="jabuti-ledger.json"' } });
-      }
-      case "POST /api/ledger/verify": return json(await verifyLedger(body.entries as LedgerEntry[], String(body.publicKey)));
       case "POST /api/gossip/start": {
         const names = (body.groups as string[] | undefined)?.length ? body.groups as string[] : ["abc", "xyz"];
         swarm = await Swarm.create({ groups: names.map((name) => ({ name, text: (GROUP_TEXT[name] ?? `${name} `).repeat(80) })), peers: Math.min(32, Math.max(2, +body.peers || 6)), model: { ctx: 16, dim: +body.dim || 16, heads: 2, layers: 1 }, lr: +body.lr || 1e-2, local: +body.local || 1, topology: body.topology === "ring" ? "ring" : "random", dropRate: +body.drop || 0, publishEvery: +body.publishEvery || 0, store });
@@ -554,7 +564,7 @@ export const startServer = ({
       case "POST /api/train": await startJob(body); return json({ ok: true });
       case "POST /api/stop": killWorkers(); job = null; return json({ ok: true });
       case "GET /api/job":
-        return json(job && { step: job.c.step, steps: job.c.job.steps, done: job.c.done, workers: job.c.workers.size, strategy: job.strategy, history: job.c.history.map((h) => h.loss), tokenizer: job.tokenizer, port: server.port });
+        return json(job && { step: job.c.step, steps: job.c.job.steps, done: job.c.done, workers: job.c.workers.size, strategy: job.strategy, history: job.c.history.map((h) => h.loss), tokenizer: job.tokenizer, privacy: job.c.job.privacy ? { ...job.c.job.privacy, epsilon: job.c.accountant.epsilon, rounds: job.c.accountant.rounds, delta: job.c.accountant.delta } : null, port: server.port });
       case "POST /api/generate": {
         const m = body.model || body.base ? await modelFor(body.model ?? `base:${body.base}`) : null, model = m?.model ?? job?.c.model ?? (await modelFor("latest")).model, t = get(m?.tokenizer ?? body.tokenizer ?? job?.tokenizer ?? "text/bytes");
         const out = generate(model, t.encode(body.prompt), { n: +body.n, temperature: +body.temperature, topK: 40 });
@@ -564,29 +574,20 @@ export const startServer = ({
     return json({ error: "not found" }, 404);
   };
 
-  const server: Bun.Server<undefined> = Bun.serve({
-    port, hostname: bindHost, // nothing is exposed to the network until authentication is on or you ask for it
-    websocket: { message: (ws, d) => job?.ws.websocket.message(ws, d) },
-    async fetch(req, s) {
+  const websocket = { message: (ws: Bun.ServerWebSocket<undefined>, d: string | Buffer) => job?.ws.websocket.message(ws, d) };
+  /** The whole HTTP surface. `s` (the listening server) is needed only for the /ws upgrade; hosts like apps/server pass their own. */
+  const handle = async (req: Request, s?: Bun.Server<undefined>) => {
+    {
       const path = new URL(req.url).pathname;
-      if (job?.ws.upgrade(req, s)) return undefined;
+      if (s && job?.ws.upgrade(req, s)) return undefined;
       const r = await job?.http(req);
       if (r) return r;
       const sr = await seed(req);
       if (sr) return sr;
-      // Trusted env gate: generation endpoints require auth unless running in trusted mode (localhost without auth)
-      const genPaths = ["/api/generate", "/api/safety/try", "/api/ann/pair"];
-      if (!isTrusted && genPaths.includes(path) && !reg?.session(req.headers.get("authorization")?.replace(/^Bearer /, ""))) {
-        return json({ error: "generation requires authentication in non-trusted environments. run with --auth or set trustedEnv=true for local dev" }, 401);
-      }
-      if (reg && path.startsWith("/api/") && !["/api/auth/challenge", "/api/auth/login", "/api/auth/join", "/api/auth/emergency"].includes(path) && !reg.session(req.headers.get("authorization")?.replace(/^Bearer /, ""))) return json({ error: "authentication required: bun packages/server/src/cli.ts login --key <key file>" }, 401);
-      if (reg && path.startsWith("/api/")) { // server-side permission check: deny by default, same function the transports use
-        const who = reg.session(req.headers.get("authorization")?.replace(/^Bearer /, "")), need = actionFor(req.method, path);
-        if (need && need !== "invite" && !can(who, need, reg.policy)) { reg.audit.append("rejected", { reason: `${who?.role ?? "?"} lacks ${need}`, path }, who?.id); return json({ error: `forbidden: ${need} needs a higher role` }, 403); }
-      }
-      if (path.startsWith("/api/")) return api(req, path, reg?.session(req.headers.get("authorization")?.replace(/^Bearer /, ""))).catch((e) => json({ error: String(e.message ?? e) }, 400));
+      if (path.startsWith("/api/")) return api(req, path).catch((e) => json({ error: String(e.message ?? e) }, 400));
       return json({ error: "not found" }, 404); // API only: the UI lives in apps/studio
-    },
-  });
-  return { server, stop: () => { killWorkers(); server.stop(true); } };
+    }
+  };
+  const server: Bun.Server<undefined> = Bun.serve({ port, hostname: bindHost, websocket, fetch: handle }); // loopback unless you pass host
+  return { server, handle, websocket, stop: () => { killWorkers(); server.stop(true); } };
 };

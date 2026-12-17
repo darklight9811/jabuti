@@ -4,8 +4,7 @@ import { copyBase, GPT, getWeights, setWeights } from "../model/index.ts";
 import { AdamW, applyGrads, applyOuter, lrAt, NesterovSGD } from "../training/index.ts";
 import { decodePayload, type Payload } from "./codecs.ts";
 import type { Joined, JobConfig, Update, WorkerStats } from "./protocol.ts";
-import { Book } from "./ledger.ts";
-import type { Hub, Strategy, Verdict } from "./strategy.ts";
+import type { Hub, Strategy } from "./strategy.ts";
 
 /** Owns the authoritative weights + optimizer. Transport-agnostic: transports just call join/push. */
 export class Coordinator implements Hub {
@@ -17,9 +16,6 @@ export class Coordinator implements Hub {
   /** latest cumulative stats per worker, as reported with their pushes */
   readonly workerStats = new Map<string, WorkerStats>();
   startedAt = Date.now();
-  /** who was used / rejected, and the signed ledger when one is attached (`book.ledger = new Ledger(identity)`) */
-  readonly book = new Book();
-  private shards = new Map<string, number>();
   /** DP budget spent so far (only when job.privacy.noise is set) */
   readonly accountant: Accountant;
   private keys = new Map<string, string>();
@@ -42,8 +38,6 @@ export class Coordinator implements Hub {
     this.outer = job.diloco ? new NesterovSGD(job.diloco.outerLr, job.diloco.outerMomentum) : null;
   }
 
-  get agg() { return this.job.aggregator; }
-  shardOf = (w: string) => this.shards.get(w) ?? 0;
 
   get clip() { return this.job.privacy?.clip; }
   get secure() { return !!this.job.privacy?.secure; }
@@ -67,9 +61,8 @@ export class Coordinator implements Hub {
   }
 
   join(key?: string): Joined {
-    const n = ++this.count, shard = Math.ceil(n / (this.job.replicas ?? 1)), worker = `w${n}`;
+    const shard = ++this.count, worker = `w${shard}`;
     this.workers.set(worker, Date.now());
-    this.shards.set(worker, shard);
     if (key) this.keys.set(worker, key);
     return { worker, shard, job: this.job, update: this.update() };
   }
@@ -97,7 +90,7 @@ export class Coordinator implements Hub {
     return { ...u, waitMs };
   }
 
-  apply(grads: Float32Array, verdict: Verdict = { accepted: [], rejected: [] }) {
+  apply(grads: Float32Array, contributors = 1) {
     if (this.outer) applyOuter(this.model, this.outer, grads);
     else applyGrads(this.model, this.opt, grads, lrAt(this.step, this.job.steps, this.job.lr));
     const loss = this.losses.reduce((a, b) => a + b, 0) / Math.max(1, this.losses.length);
@@ -106,11 +99,10 @@ export class Coordinator implements Hub {
     this.step++;
     const p = this.job.privacy;
     if (p?.noise && p.clip) { // the summed update carries N(0, (z*clip)^2 * n / expected) noise: effective multiplier z*sqrt(n/expected)
-      const n = Math.max(1, verdict.accepted.length);
+      const n = Math.max(1, contributors);
       this.accountant.add(p.noise * Math.sqrt(n / (p.expected ?? 1)));
       if (p.maxEpsilon && this.accountant.epsilon > p.maxEpsilon) this.budgetHit = true;
     }
-    this.book.record(this.step, verdict, () => this.update().weights);
     this.onStep?.(this.step, loss);
   }
 }

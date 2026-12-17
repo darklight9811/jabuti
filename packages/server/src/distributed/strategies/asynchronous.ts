@@ -7,6 +7,6 @@ export const asynchronous = ({ maxStale = 8 } = {}): Strategy => ({
   async push(hub, worker, step, grads) {
     if (hub.step - step > maxStale) bench.count("net.dropped");
     else if (!grads.every(Number.isFinite)) bench.count("net.rejected");
-    else hub.apply(grads, { accepted: [worker], rejected: [] });
+    else hub.apply(grads);
   },
 });

@@ -66,7 +66,7 @@ export const diffCards = (a: Card, b: Card) => {
   const out: { path: string; from: unknown; to: unknown }[] = [], walk = (p: string, x: any, y: any) => { if (JSON.stringify(x) === JSON.stringify(y)) return; if (x && y && typeof x === "object" && typeof y === "object" && !Array.isArray(x) && !Array.isArray(y)) for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) walk(`${p}.${k}`, x[k], y[k]); else out.push({ path: p.slice(1), from: x, to: y }); };
   walk("", a.sections, b.sections); return out;
 };
-/** Cards are signed with the release: verify what a receiver got against the hash that was signed. */
+/** Verify what a receiver got against the card hash published with the release. */
 export const cardIntact = (c: Card) => { const { hash, ...rest } = c; return sha256(JSON.stringify({ sections: rest.sections, gaps: rest.gaps, review: rest.needsReview })) === hash; };
 
 // ---------------- datasheets ----------------

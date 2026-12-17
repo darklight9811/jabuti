@@ -2,3 +2,4 @@ node_modules
 *.ckpt
 data/
 bench/baseline.json
+storage/

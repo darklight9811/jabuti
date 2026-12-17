@@ -14,10 +14,6 @@ export interface JobConfig {
   base?: string;
   /** Where to fetch `ref:` assets (base checkpoints, datasets) from: peers' base URLs. */
   peers?: string[];
-  /** How a round's gradients are combined: "mean" (default), "median", "trimmed:0.2", "krum". Non-mean ones survive cheaters but cost some statistical efficiency. */
-  aggregator?: string;
-  /** Give each shard to this many workers and cross-check them (2 = every update is computed twice, pairs that disagree are thrown out). Costs that much compute. */
-  replicas?: number;
   /** Learn from a bigger model: checkpoint path (or ref:<hash>) of the teacher, mix `alpha` (1 = ignore teacher), softmax `temp`. Teacher and student must share the vocabulary. */
   distill?: { teacher: string; alpha: number; temp: number };
   /** Compute backend workers switch to (see tensor/backends.ts). Default: whatever the worker process has. */

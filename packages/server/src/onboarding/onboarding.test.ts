@@ -1,11 +1,6 @@
 import { expect, test } from "bun:test";
-import type { JobConfig } from "../distributed/index.ts";
-import { newIdentity, sign } from "../governance/index.ts";
-import { nodeIdOf, Registry } from "../identity/index.ts";
-import { signJob } from "../root/index.ts";
 import { acceptTerms, allowedNow, defaultLimits, diagnosticsBundle, Flow, funnel, leavePlan, recommend, STEPS, T, t, validAcceptance, type Hardware, type Net } from "./index.ts";
 
-const job: JobConfig = { model: { vocab: 256, ctx: 16, dim: 16, heads: 2, layers: 1 }, seed: 1, lr: 5e-3, steps: 4, batch: 2, sources: [{ id: "t", kind: "inline", modality: "text", text: "abc ".repeat(40) }], mixture: { id: "m", entries: [{ source: "t", weight: 1, tokenizer: "text/bytes" }] } };
 const gpu: Hardware = { cpuCores: 8, ramGB: 32, diskGB: 500, gpu: { vramGB: 12, webgpu: true }, backend: "webgpu", benchMs: 300 };
 const weak: Hardware = { cpuCores: 2, ramGB: 1, diskGB: 20, backend: "cpu", benchMs: 4000 };
 const home: Net = { nat: "port-restricted", downMbps: 100, upMbps: 20 }, strict: Net = { nat: "symmetric", downMbps: 50, upMbps: 10 };
@@ -39,57 +34,43 @@ test("limits and schedule are enforced by the scheduler decision", () => {
   expect(allowedNow({ ...defaultLimits, paused: true }, ok).why).toBe("paused");
 });
 
-test("terms: signed, bound to the node, re-required when the version changes", async () => {
-  const id = await newIdentity(), a = await acceptTerms(id, "N", consents);
-  expect(await validAcceptance(a, id.publicKey)).toBe(true);
-  expect(await validAcceptance({ ...a, consents: { ...consents, data: true } }, id.publicKey)).toBe(false);
-  expect(await validAcceptance(a, id.publicKey, "2027-new-terms")).toBe(false);
-  expect(await validAcceptance(undefined, id.publicKey)).toBe(false);
+test("terms: re-required when the version changes", () => {
+  const a = acceptTerms(consents);
+  expect(validAcceptance(a)).toBe(true);
+  expect(validAcceptance(a, "2027-new-terms")).toBe(false);
+  expect(validAcceptance(undefined)).toBe(false);
 });
 
-test("end to end in the simulator: invite -> flow -> node in the tree with the right role -> first verified task", async () => {
-  const root = await newIdentity(), reg = new Registry(); reg.bootstrap(root.publicKey);
-  const rootId = nodeIdOf(root.publicKey), me = await newIdentity(), tok = reg.invite(rootId, "contributor"), flow = new Flow("pt");
+test("flow: welcome -> terms -> check -> limits -> data -> join -> first task", () => {
+  const flow = new Flow("pt");
   expect(flow.text()).toContain("Bem-vindo");
   flow.chooseMode("contributor");
-  const node = nodeIdOf(me.publicKey); flow.identity(node);
   expect(() => flow.check(gpu, home)).toThrow('finish "terms" first');
-  await flow.terms(await acceptTerms(me, node, consents), me.publicKey);
+  flow.terms(acceptTerms(consents));
   expect(flow.check(gpu, strict).relayNeeded).toBe(true); // symmetric NAT variant: relay path
   flow.limits({ cpuPct: 40 });
   flow.skipData(); expect(flow.shared()).toEqual([]); // declined data contribution
-  const bad = await signJob(await newIdentity(), job, 1); // signed by an unknown publisher
-  await expect(flow.join(bad, [root.publicKey], "contributor", rootId)).rejects.toThrow(); // unsigned/untrusted job refused
-  await reg.join(tok, me.publicKey, await sign(me, `jabuti-join|${tok}`));
-  await flow.join(await signJob(root, job, 1), [root.publicKey], reg.node(node)!.role, rootId);
-  expect(reg.node(node)).toMatchObject({ role: "contributor", sponsor: rootId });
-  expect(reg.children(rootId).map((n) => n.id)).toContain(node); // appears in the tree
+  flow.join("contributor", "coordinator");
   flow.firstContribution({ ok: true, samples: 128 });
   expect(flow.s.step).toBe("done"); expect(flow.text()).toContain("Pronto");
 });
 
-test("variants: weak hardware becomes receiver-only, declined terms cannot join, revoked and expired invites, per-source consent", async () => {
-  const me = await newIdentity(), f = new Flow("en"); f.chooseMode("contributor"); f.identity("N");
-  await f.terms(await acceptTerms(me, "N", consents), me.publicKey);
+test("variants: weak hardware becomes receiver-only, declined terms cannot join, per-source consent", () => {
+  const f = new Flow("en"); f.chooseMode("contributor");
+  f.terms(acceptTerms(consents));
   f.check(weak, home); expect(f.s.mode).toBe("receiver"); // never over-promise
-  const f2 = new Flow("en"); f2.chooseMode("contributor"); f2.identity("N");
-  await expect(f2.terms(await acceptTerms(me, "N", { compute: false, data: false, publicCredit: false, relay: false }), me.publicKey)).rejects.toThrow("cannot join");
+  const f2 = new Flow("en"); f2.chooseMode("contributor");
+  expect(() => f2.terms(acceptTerms({ compute: false, data: false, publicCredit: false, relay: false }))).toThrow("cannot join");
   expect(f2.s.declined).toBe(true); expect(() => f2.check(gpu, home)).toThrow();
-  let clock = 1_000; const root = await newIdentity(), reg = new Registry({}, { now: () => clock }); reg.bootstrap(root.publicKey);
-  const rid = nodeIdOf(root.publicKey), short = reg.invite(rid, "receiver", { ttlMs: 1000 }), once = reg.invite(rid, "receiver", { uses: 1 }), a = await newIdentity(), b = await newIdentity();
-  await reg.join(once, a.publicKey, await sign(a, `jabuti-join|${once}`));
-  await expect(reg.join(once, b.publicKey, await sign(b, `jabuti-join|${once}`))).rejects.toThrow("already used"); // spent invite
-  clock += 5_000;
-  await expect(reg.join(short, b.publicKey, await sign(b, `jabuti-join|${short}`))).rejects.toThrow("expired"); // expired invite
-  const f3 = new Flow("en"); f3.chooseMode("contributor"); f3.identity("N"); await f3.terms(await acceptTerms(me, "N", { ...consents, data: true }), me.publicKey); f3.check(gpu, home); f3.limits({});
+  const f3 = new Flow("en"); f3.chooseMode("contributor"); f3.terms(acceptTerms({ ...consents, data: true })); f3.check(gpu, home); f3.limits({});
   f3.addSource("diary", undefined, 4);
   expect(() => f3.confirmSource("diary")).toThrow("licence"); // licence first
   f3.s.sources[0]!.license = "CC-BY-4.0"; expect(f3.shared()).toEqual([]); f3.confirmSource("diary"); expect(f3.shared()).toEqual(["diary"]);
 });
 
 test("leave-and-delete, funnel and redacted diagnostics", () => {
-  expect(leavePlan({ deleteKeys: true, deleteData: true, node: "N" }).map((x) => x.do).join("|")).toContain("data-deletion request");
-  expect(leavePlan({ deleteKeys: false, deleteData: false, node: "N" }).length).toBe(3);
+  expect(leavePlan({ deleteData: true, node: "N" }).map((x) => x.do).join("|")).toContain("data-deletion request");
+  expect(leavePlan({ deleteData: false, node: "N" }).length).toBe(1);
   const f = funnel([{ id: "a", stage: "invited" }, { id: "b", stage: "invited" }, { id: "a", stage: "installed" }, { id: "a", stage: "joined" }, { id: "b", stage: "invited", failure: "symmetric NAT" }, { id: "b", stage: "invited", failure: "symmetric NAT" }]);
   expect(f.stages.find((s) => s.stage === "invited")!.n).toBe(2); expect(f.stages.find((s) => s.stage === "joined")!.n).toBe(1);
   expect(f.reasons[0]).toEqual({ reason: "symmetric NAT", n: 2 });

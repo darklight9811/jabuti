@@ -1,22 +1,11 @@
 import { decodePayload, encodePayload, type Joined, type Link, type Node, type Update } from "../distributed/index.ts";
-import { randn } from "../tensor/index.ts";
 import type { PeerProfile } from "./profile.ts";
 
 const sleep = (ms: number) => (ms > 0 ? new Promise<void>((r) => setTimeout(r, ms)) : Promise.resolve());
 
-export interface PeerStats { id: string; steps: number; bytesOut: number; bytesIn: number; drops: number; left: boolean; behavior: string }
+export interface PeerStats { id: string; steps: number; bytesOut: number; bytesIn: number; drops: number; left: boolean }
 
-/** What a malicious peer sends instead of its honest gradient. */
-export const corrupt = (g: Float32Array, kind: PeerProfile["behavior"], r: () => number) => {
-  if (kind === "honest") return g;
-  const out = new Float32Array(g.length);
-  if (kind === "flip") for (let i = 0; i < g.length; i++) out[i] = -g[i]!;
-  else if (kind === "noise") { let s = 0; for (const x of g) s += x * x; const std = Math.sqrt(s / g.length) * 10 || 1; for (let i = 0; i < g.length; i++) out[i] = randn(r) * std; }
-  else if (kind === "nan") out.fill(NaN);
-  return out; // "zero": all zeros
-};
-
-/** A Link straight into a Coordinator with latency, jitter, bandwidth, packet loss, slowness, churn and cheating injected. */
+/** A Link straight into a Coordinator with latency, jitter, bandwidth, packet loss, slowness and churn injected. */
 export const simLink = (c: Node, p: PeerProfile, r: () => number, timeoutMs: number, stats: PeerStats): Link => {
   const wire = (bytes: number) => sleep(p.latencyMs + r() * p.jitterMs + (Number.isFinite(p.mbps) ? (bytes * 8) / (p.mbps * 1e6) * 1000 : 0));
   return {
@@ -35,7 +24,7 @@ export const simLink = (c: Node, p: PeerProfile, r: () => number, timeoutMs: num
       let u: Update;
       if (r() < p.dropRate) { stats.drops++; await sleep(timeoutMs); u = c.update(); } // request lost: time out, resync
       else {
-        const sent = p.behavior === "honest" ? payload : encodePayload("f32", corrupt(decodePayload(payload), p.behavior, r));
+        const sent = payload;
         await wire(sent.bytes.length);
         stats.bytesOut += sent.bytes.length;
         u = await c.push(worker, step, loss, sent, st);
