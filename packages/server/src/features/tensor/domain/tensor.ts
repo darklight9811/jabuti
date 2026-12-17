@@ -1,5 +1,13 @@
+import { backend, type Dev } from "./backend.ts";
+
+const EMPTY = new Float32Array(0);
+
 export class Tensor {
   grad: Float32Array | null = null;
+  /** Device copy of `data` / of the grad, while a device backend is mid-step. */
+  dev: Dev | null = null;
+  gdev: Dev | null = null;
+  readonly size: number;
   backFn: (() => void) | null = null;
   constructor(
     public data: Float32Array,
@@ -7,11 +15,11 @@ export class Tensor {
     public requiresGrad = false,
     public parents: Tensor[] = [],
   ) {
-    if (shape.reduce((a, b) => a * b, 1) !== data.length) throw new Error(`shape ${shape} != size ${data.length}`);
+    this.size = shape.reduce((a, b) => a * b, 1);
+    if (data !== EMPTY && this.size !== data.length) throw new Error(`shape ${shape} != size ${data.length}`);
   }
-  get size() { return this.data.length; }
   ensureGrad() { return (this.grad ??= new Float32Array(this.data.length)); }
-  zeroGrad() { this.grad = null; }
+  zeroGrad() { this.grad = null; this.gdev = null; }
 
   /** Reverse-mode autograd from a scalar. */
   backward(seed?: Float32Array) {
@@ -24,7 +32,8 @@ export class Tensor {
       order.push(t);
     };
     visit(this);
-    if (seed) this.ensureGrad().set(seed); else this.ensureGrad()[0] = 1;
+    if (this.dev) backend().dev!.seed(this);
+    else if (seed) this.ensureGrad().set(seed); else this.ensureGrad()[0] = 1;
     for (let i = order.length - 1; i >= 0; i--) order[i]!.backFn?.();
   }
 }
@@ -37,5 +46,16 @@ export const op = (data: Float32Array, shape: number[], parents: Tensor[], back:
   const rg = parents.some((p) => p.requiresGrad);
   const out = new Tensor(data, shape, rg, rg ? parents : []);
   if (rg) out.backFn = () => back(out.grad!);
+  return out;
+};
+
+/** Like `op`, for a result that lives on the device. Its `.data` is downloaded the first time someone reads it. */
+export const opDev = (dev: Dev, shape: number[], parents: Tensor[], back: (g: Dev) => void) => {
+  const rg = parents.some((p) => p.requiresGrad);
+  const out = new Tensor(EMPTY, shape, rg, rg ? parents : []);
+  out.dev = dev;
+  let host: Float32Array | undefined;
+  Object.defineProperty(out, "data", { get: () => (host ??= backend().dev!.download(out)), set: (v: Float32Array) => { host = v; }, configurable: true });
+  if (rg) out.backFn = () => back(out.gdev!);
   return out;
 };

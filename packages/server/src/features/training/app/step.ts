@@ -1,6 +1,6 @@
 import { type GPT, getGrads, setGrads } from "../../model/index.ts";
 import { bench } from "../../bench/index.ts";
-import { add, crossEntropy, scale, softCrossEntropy } from "../../tensor/index.ts";
+import { add, backend, crossEntropy, scale, softCrossEntropy } from "../../tensor/index.ts";
 import type { Batch } from "../domain/batch.ts";
 import type { AdamW, NesterovSGD } from "../helpers/optimizer.ts";
 
@@ -22,15 +22,21 @@ const softTargets = (teacher: GPT, b: Batch, temp: number) => {
 /** Forward + backward on one batch. Workers call this and ship the flat grads. */
 export const computeGrads = (model: GPT, b: Batch, kd?: Distill) => {
   model.params.forEach((p) => p.t.zeroGrad());
-  const loss = bench.span("forward", () => {
-    const logits = model.forward(b.x, b.B, b.T), hard = crossEntropy(logits, b.y);
-    if (!kd) return hard;
-    const soft = scale(softCrossEntropy(scale(logits, 1 / kd.temp), softTargets(kd.teacher, b, kd.temp)), kd.temp ** 2);
-    return add(scale(hard, kd.alpha), scale(soft, 1 - kd.alpha));
-  });
-  bench.span("backward", () => loss.backward());
-  bench.count("tokens", b.B * b.T);
-  return { loss: loss.data[0]!, grads: getGrads(model) };
+  const dev = !kd && !model.cfg.checkpoint ? backend().dev : undefined; // distillation and checkpointing stay on the host path
+  dev?.begin(model.params.map((p) => p.t));
+  let value: number;
+  try {
+    const loss = bench.span("forward", () => {
+      const logits = model.forward(b.x, b.B, b.T), hard = crossEntropy(logits, b.y);
+      if (!kd) return hard;
+      const soft = scale(softCrossEntropy(scale(logits, 1 / kd.temp), softTargets(kd.teacher, b, kd.temp)), kd.temp ** 2);
+      return add(scale(hard, kd.alpha), scale(soft, 1 - kd.alpha));
+    });
+    bench.span("backward", () => loss.backward());
+    bench.count("tokens", b.B * b.T);
+    value = loss.data[0]!;
+  } finally { dev?.end(); } // copies the grads back
+  return { loss: value, grads: getGrads(model) };
 };
 
 /** Apply (possibly averaged) flat grads with the optimizer. The coordinator calls this. */

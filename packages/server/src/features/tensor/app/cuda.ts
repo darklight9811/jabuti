@@ -1,5 +1,6 @@
 import { dlopen, ptr } from "bun:ffi";
 import type { Backend } from "../domain/backend.ts";
+import { KERNELS, KERNEL_NAMES, makeOps } from "./cuda-ops.ts";
 
 /**
  * NVIDIA GPU matmul through the CUDA *driver* API (nvcuda.dll / libcuda.so.1), which ships with the graphics driver: no CUDA toolkit, no nvcc, no native build.
@@ -13,38 +14,53 @@ const PTX = `
 
 .visible .entry matmul(.param .u64 po, .param .u64 pa, .param .u64 pb, .param .u32 pM, .param .u32 pK, .param .u32 pN, .param .u32 pta, .param .u32 ptb, .param .u32 pacc)
 {
-  .reg .pred %p<8>;
-  .reg .b32 %r<24>;
+  .reg .pred %p<12>;
+  .reg .b32 %r<32>;
   .reg .b64 %rd<12>;
-  .reg .f32 %f<6>;
+  .reg .f32 %f<8>;
+  .shared .align 4 .f32 sA[256];
+  .shared .align 4 .f32 sB[256];
   ld.param.u64 %rd1, [po]; ld.param.u64 %rd2, [pa]; ld.param.u64 %rd3, [pb];
   ld.param.u32 %r1, [pM]; ld.param.u32 %r2, [pK]; ld.param.u32 %r3, [pN]; ld.param.u32 %r4, [pta]; ld.param.u32 %r5, [ptb]; ld.param.u32 %r6, [pacc];
   mov.u32 %r7, %ctaid.x; mov.u32 %r8, %ntid.x; mov.u32 %r9, %tid.x; mad.lo.u32 %r10, %r7, %r8, %r9;      // column j
   mov.u32 %r11, %ctaid.y; mov.u32 %r12, %ntid.y; mov.u32 %r13, %tid.y; mad.lo.u32 %r14, %r11, %r12, %r13; // row i
-  setp.ge.u32 %p1, %r14, %r1; setp.ge.u32 %p2, %r10, %r3; or.pred %p3, %p1, %p2;
-  @%p3 bra DONE;
   setp.ne.u32 %p5, %r4, 0; setp.ne.u32 %p6, %r5, 0;
   mov.f32 %f1, 0f00000000; mov.u32 %r15, 0;
+  mov.u32 %r26, sA; mov.u32 %r27, sB;
+  mad.lo.u32 %r25, %r13, 16, %r9; shl.b32 %r25, %r25, 2;
+  add.u32 %r29, %r26, %r25; add.u32 %r30, %r27, %r25;          // where this thread writes its tile elements
+  shl.b32 %r20, %r13, 6; add.u32 %r20, %r26, %r20;             // start of this thread's row of the A tile
+  shl.b32 %r21, %r9, 2; add.u32 %r21, %r27, %r21;              // this thread's column of the B tile
 LOOP:
   setp.ge.u32 %p4, %r15, %r2;
   @%p4 bra STORE;
-  mad.lo.u32 %r16, %r15, %r1, %r14;  // a stored KxM: k*M+i
-  mad.lo.u32 %r17, %r14, %r2, %r15;  // a stored MxK: i*K+k
-  selp.u32 %r18, %r16, %r17, %p5;
-  mad.lo.u32 %r19, %r10, %r2, %r15;  // b stored NxK: j*K+k
-  mad.lo.u32 %r20, %r15, %r3, %r10;  // b stored KxN: k*N+j
-  selp.u32 %r21, %r19, %r20, %p6;
-  mul.wide.u32 %rd4, %r18, 4; add.u64 %rd5, %rd2, %rd4; ld.global.f32 %f2, [%rd5];
-  mul.wide.u32 %rd6, %r21, 4; add.u64 %rd7, %rd3, %rd6; ld.global.f32 %f3, [%rd7];
-  fma.rn.f32 %f1, %f2, %f3, %f1;
-  add.u32 %r15, %r15, 1;
+  add.u32 %r16, %r15, %r9;                                      // A element (i, t+tx)
+  mov.f32 %f2, 0f00000000;
+  setp.lt.u32 %p8, %r14, %r1; setp.lt.u32 %p9, %r16, %r2; and.pred %p8, %p8, %p9;
+  mad.lo.u32 %r18, %r16, %r1, %r14; mad.lo.u32 %r19, %r14, %r2, %r16; selp.u32 %r18, %r18, %r19, %p5;
+  mul.wide.u32 %rd4, %r18, 4; add.u64 %rd5, %rd2, %rd4;
+  @%p8 ld.global.f32 %f2, [%rd5];
+  st.shared.f32 [%r29], %f2;
+  add.u32 %r17, %r15, %r13;                                     // B element (t+ty, j)
+  mov.f32 %f3, 0f00000000;
+  setp.lt.u32 %p10, %r10, %r3; setp.lt.u32 %p11, %r17, %r2; and.pred %p10, %p10, %p11;
+  mad.lo.u32 %r22, %r10, %r2, %r17; mad.lo.u32 %r23, %r17, %r3, %r10; selp.u32 %r22, %r22, %r23, %p6;
+  mul.wide.u32 %rd6, %r22, 4; add.u64 %rd7, %rd3, %rd6;
+  @%p10 ld.global.f32 %f3, [%rd7];
+  st.shared.f32 [%r30], %f3;
+  bar.sync 0;
+${Array.from({ length: 16 }, (_, k) => `  ld.shared.f32 %f4, [%r20+${k * 4}]; ld.shared.f32 %f5, [%r21+${k * 64}]; fma.rn.f32 %f1, %f4, %f5, %f1;`).join("\n")}
+  bar.sync 0;
+  add.u32 %r15, %r15, 16;
   bra LOOP;
 STORE:
-  mad.lo.u32 %r22, %r14, %r3, %r10;
-  mul.wide.u32 %rd8, %r22, 4; add.u64 %rd9, %rd1, %rd8;
+  setp.ge.u32 %p1, %r14, %r1; setp.ge.u32 %p2, %r10, %r3; or.pred %p3, %p1, %p2;
+  @%p3 bra DONE;
+  mad.lo.u32 %r28, %r14, %r3, %r10;
+  mul.wide.u32 %rd8, %r28, 4; add.u64 %rd9, %rd1, %rd8;
   setp.ne.u32 %p7, %r6, 0;
-  @%p7 ld.global.f32 %f4, [%rd9];
-  @%p7 add.f32 %f1, %f1, %f4;
+  @%p7 ld.global.f32 %f6, [%rd9];
+  @%p7 add.f32 %f1, %f1, %f6;
   st.global.f32 [%rd9], %f1;
 DONE:
   ret;
@@ -61,6 +77,7 @@ const lib = () => dlopen(process.platform === "win32" ? "nvcuda.dll" : "libcuda.
   cuModuleGetFunction: { args: ["ptr", "u64", "ptr"], returns: "i32" },
   cuMemAlloc_v2: { args: ["ptr", "u64"], returns: "i32" },
   cuMemFree_v2: { args: ["u64"], returns: "i32" },
+  cuMemsetD32_v2: { args: ["u64", "u32", "u64"], returns: "i32" },
   cuMemcpyHtoD_v2: { args: ["u64", "ptr", "u64"], returns: "i32" },
   cuMemcpyDtoH_v2: { args: ["ptr", "u64", "u64"], returns: "i32" },
   cuLaunchKernel: { args: ["u64", "u32", "u32", "u32", "u32", "u32", "u32", "u32", "ptr", "ptr", "ptr"], returns: "i32" },
@@ -79,19 +96,26 @@ export const cudaName = () => { const c = lib(), dev = new Int32Array(1), name =
 
 const slot = () => ({ p: 0n, bytes: 0 });
 
-/** Created lazily: the context belongs to the thread that first calls `matmul` (a worker process, normally). */
+/** One context and module per process; created on first use, so it belongs to the thread that first calls in (a worker process, normally). */
+let S: { c: ReturnType<typeof lib>; fns: Record<string, bigint> } | undefined;
+const session = () => {
+  if (S) return S;
+  const c = lib(), dev = new Int32Array(1), ctx = new BigUint64Array(1), mod = new BigUint64Array(1), cell = new BigUint64Array(1);
+  ck(c.cuInit(0), "init"); ck(c.cuDeviceGet(dev, 0), "device"); ck(c.cuCtxCreate_v2(ctx, 0, dev[0]!), "context");
+  ck(c.cuModuleLoadData(mod, cstr(PTX + KERNELS)), "kernel load");
+  const fns: Record<string, bigint> = {};
+  for (const n of ["matmul", ...KERNEL_NAMES]) { ck(c.cuModuleGetFunction(cell, mod[0]!, cstr(n)), `kernel ${n}`); fns[n] = cell[0]!; }
+  return (S = { c, fns });
+};
+
 export const cuda = (): Backend & { init(): void } => {
-  let c: ReturnType<typeof lib>, fn = 0n;
+  let c: ReturnType<typeof lib>, fn = 0n, ops: ReturnType<typeof makeOps> | undefined;
   const a = slot(), b = slot(), o = slot(), params = new BigUint64Array(9), ints = new Uint32Array(6), ptrs = new BigUint64Array(3), cell = new BigUint64Array(1);
   params.set([BigInt(ptr(ptrs, 0)), BigInt(ptr(ptrs, 8)), BigInt(ptr(ptrs, 16))]);
   for (let i = 0; i < 6; i++) params[3 + i] = BigInt(ptr(ints, i * 4));
   const init = () => {
     if (fn) return;
-    c = lib();
-    const dev = new Int32Array(1), ctx = new BigUint64Array(1), mod = new BigUint64Array(1);
-    ck(c.cuInit(0), "init"); ck(c.cuDeviceGet(dev, 0), "device"); ck(c.cuCtxCreate_v2(ctx, 0, dev[0]!), "context");
-    ck(c.cuModuleLoadData(mod, cstr(PTX)), "kernel load"); ck(c.cuModuleGetFunction(cell, mod[0]!, cstr("matmul")), "kernel lookup");
-    fn = cell[0]!;
+    c = session().c; fn = session().fns.matmul!;
   };
   /** Device buffers only grow, so a training loop with repeating shapes allocates nothing after the first step. */
   const need = (s: ReturnType<typeof slot>, bytes: number) => {
@@ -104,6 +128,7 @@ export const cuda = (): Backend & { init(): void } => {
   return {
     id: "cuda",
     init,
+    get dev() { init(); return (ops ??= makeOps(c, session().fns, ck)); },
     matmul(out, x, y, M, K, N, ta, tb, acc) {
       init();
       const pa = need(a, M * K * 4), pb = need(b, K * N * 4), po = need(o, M * N * 4);
