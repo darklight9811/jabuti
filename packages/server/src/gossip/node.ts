@@ -12,10 +12,10 @@ export class GossipNode {
   start(port = 0) {
     this.server = Bun.serve({ port, fetch: async (req) => {
       const { pathname } = new URL(req.url);
-      if (req.method === "GET" && pathname === "/gossip/info") return Response.json({ id: this.peer.id, group: this.peer.group, loss: this.peer.loss, round: this.round, peers: [...this.known], publicKey: this.peer.identity.publicKey });
+      if (req.method === "GET" && pathname === "/gossip/info") return Response.json({ id: this.peer.id, group: this.peer.group, loss: this.peer.loss, round: this.round, peers: [...this.known] });
       if (req.method !== "POST" || pathname !== "/gossip") return new Response("not found", { status: 404 });
       const theirs = new Float32Array(await req.arrayBuffer());
-      if (!theirs.every(Number.isFinite)) return new Response("non-finite weights", { status: 400 }); // the only trust check gossip has: do not average NaN into yourself
+      if (!theirs.every(Number.isFinite)) return new Response("non-finite weights", { status: 400 }); // sanity check: do not average NaN into yourself
       let avg: Float32Array;
       try { avg = this.peer.mix(theirs); } catch (e) { return new Response(String((e as Error).message), { status: 400 }); }
       const from = req.headers.get("x-from");

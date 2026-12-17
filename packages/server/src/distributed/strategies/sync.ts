@@ -1,13 +1,14 @@
 import { bench } from "../../bench/index.ts";
 import { sumMasked } from "../../privacy/index.ts";
 import type { Payload } from "../codecs.ts";
-import { screen } from "../robust.ts";
 import type { Hub, Strategy } from "../strategy.ts";
 
 type Waiter = [() => void, (e: unknown) => void];
 
-/** Barrier + robust average: every live worker contributes to each step, then `screen` decides whose gradient counts. Workers silent for `staleMs` stop being waited for.
- *  Secure jobs (hub.roster) take the masked path instead: only the sum is ever visible, so there is nothing to screen. */
+const mean = (gs: Float32Array[]) => { const out = new Float32Array(gs[0]!.length); for (const g of gs) for (let i = 0; i < out.length; i++) out[i]! += g[i]! / gs.length; return out; };
+
+/** Barrier + plain average: every live worker contributes to each step and every gradient counts (all nodes are trusted). Workers silent for `staleMs` stop being waited for.
+ *  Secure jobs (hub.roster) take the masked path instead: only the sum is ever visible. */
 export const sync = ({ staleMs = 20_000 } = {}): Strategy => {
   let grads = new Map<string, Float32Array>(), waiters: Waiter[] = [], timer: ReturnType<typeof setInterval> | null = null;
   /** secure path: bytes = masked update (null = this worker sits the round out), tag = roster it masked against */
@@ -23,10 +24,8 @@ export const sync = ({ staleMs = 20_000 } = {}): Strategy => {
     const round = [...grads], done = waiters;
     grads = new Map(); waiters = [];
     stop();
-    const { avg, verdict } = bench.span("aggregate", () => screen(round, (w) => hub.shardOf(w), hub.agg));
-    bench.count("net.rejected", verdict.rejected.length);
-    if (!avg) return done.forEach(([res]) => res()); // nothing trustworthy: workers retry this step
-    Promise.resolve(hub.apply(avg, verdict)).then(() => done.forEach(([res]) => res()), (e) => done.forEach(([, rej]) => rej(e)));
+    const avg = bench.span("aggregate", () => mean(round.map(([, g]) => g)));
+    Promise.resolve(hub.apply(avg, round.length)).then(() => done.forEach(([res]) => res()), (e) => done.forEach(([, rej]) => rej(e)));
   };
 
   const trySecure = (hub: Hub) => {
@@ -38,7 +37,7 @@ export const sync = ({ staleMs = 20_000 } = {}): Strategy => {
     if (pushed.length === members.length) {
       const parts = pushed.map((w) => sec.get(w)!.bytes!), sum = bench.span("aggregate", () => sumMasked(parts, hub.clip!));
       for (let i = 0; i < sum.length; i++) sum[i]! /= members.length;
-      Promise.resolve(hub.apply(sum, { accepted: members, rejected: [] })).then(() => release(([res]) => res()), (e) => release(([, rej]) => rej(e)));
+      Promise.resolve(hub.apply(sum, members.length)).then(() => release(([res]) => res()), (e) => release(([, rej]) => rej(e)));
       return;
     }
     const missing = members.filter((w) => !pushed.includes(w));

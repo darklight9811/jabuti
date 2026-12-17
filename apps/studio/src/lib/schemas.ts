@@ -17,7 +17,7 @@ export const Evals = type({
   queue: type({ ckpt: "string", task: "string", prompt: "string", output: "string" }).array(),
 });
 export const Perf = type({
-  runs: type({ label: "string", at: "number", strategy: "string", workers: "number", steps: "number", tokensPerSec: "number", stepMs: "number", verdict: "string" }).array(),
+  runs: type({ label: "string", at: "number", strategy: "string", workers: "number", steps: "number", tokensPerSec: "number", stepMs: "number", verdict: "string", "share?": "Record<string, number>", "dropRate?": "number", "bytes?": { in: "number", out: "number" } }).array(),
   "live?": type({
     step: "number", tokensPerSec: "number", stepMs: "number", report: { verdict: "string" },
     "workers?": type({ "[string]": "string | number" }).array(), "coordinator?": { "[string]": { sum: "number", n: "number" } },
@@ -25,14 +25,13 @@ export const Perf = type({
   }).or("null"),
 });
 export const Ok = type({ "ok?": "boolean" });
-export const Trust = type({ live: "boolean", "workers?": "unknown[]", "aggregator?": "string", "ledger?": type({ entries: "number", verify: "unknown" }).or("null") });
 
 // Forms: the same validators gate what we send.
 export const TrainForm = type({
   mixture: "string > 0", steps: "number.integer > 0", strategy: "'sync' | 'async'", workers: "1 <= number.integer <= 16", batch: "number.integer > 0",
   ctx: "number.integer > 0", dim: "number.integer > 0", heads: "number.integer > 0", layers: "number.integer > 0", lr: "number > 0", "init?": "string", rank: "number.integer >= 0",
-  "teacher?": "string", "alpha?": "number", temp: "number > 0", backend: "string", clip: "number >= 0", noise: "number >= 0", maxEps: "number >= 0", secure: "boolean", aggregator: "string",
-  replicas: "number.integer >= 1", viaChunks: "boolean", localSteps: "number.integer >= 1", codec: "string", checkpointing: "boolean",
+  "teacher?": "string", "alpha?": "number", temp: "number > 0", backend: "string", clip: "number >= 0", noise: "number >= 0", maxEps: "number >= 0", secure: "boolean",
+  viaChunks: "boolean", localSteps: "number.integer >= 1", codec: "string", checkpointing: "boolean",
 });
 export type TrainForm = typeof TrainForm.infer;
 export type Workspace = typeof Workspace.infer;

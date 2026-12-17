@@ -1,0 +1,14 @@
+{
+  "name": "@jabuti/model-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@jabuti/server": "workspace:*",
+    "elysia": "^1.4.0"
+  },
+  "devDependencies": { "@types/bun": "latest", "typescript": "latest" }
+}

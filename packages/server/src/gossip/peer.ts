@@ -1,5 +1,4 @@
 import { getWeights, type GPT, setWeights } from "../model/index.ts";
-import type { Identity } from "../governance/index.ts";
 import { crossEntropy } from "../tensor/index.ts";
 import { AdamW, applyGrads, computeGrads, type Batch } from "../training/index.ts";
 
@@ -10,7 +9,7 @@ export class GossipPeer {
   alive = true;
   /** who this peer last averaged with */
   partner = "";
-  constructor(readonly id: string, readonly group: string, readonly model: GPT, private data: { next(): Batch }, readonly lr: number, readonly identity: Identity) { this.opt = new AdamW({ lr }); }
+  constructor(readonly id: string, readonly group: string, readonly model: GPT, private data: { next(): Batch }, readonly lr: number) { this.opt = new AdamW({ lr }); }
 
   weights = () => getWeights(this.model, true);
   adopt = (w: Float32Array) => setWeights(this.model, w, true);

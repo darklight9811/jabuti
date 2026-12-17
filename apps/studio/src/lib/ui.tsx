@@ -6,8 +6,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { type } from "arktype";
 import { useMemo, useState, type ReactNode } from "react";
 import { api } from "./api";
+import { Loader2 } from "lucide-react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-export const palette = ["#4aa3df", "#8fd1a6", "#e6b35a", "#d98aa0", "#a99be0", "#dde3ea"];
+export const palette = ["#3de8ff", "#34f5c5", "#a78bfa", "#e6b35a", "#ff6b8b", "#e6f4ff"];
 export type Series = { name: string; color: string; values: (number | null)[] };
 
 /** One or more lines over a shared x (step/round/peers). Nulls (NaN on the server) break nothing: they are skipped. */
@@ -17,9 +20,9 @@ export function MultiLine({ series, label, xLabel = "step" }: { series: Series[]
     scales: { x: { scale: scaleLinear, axis: { label: xLabel } }, y: { scale: scaleLinear, nice: true, grid: true, axis: { label } } },
   }), [series, label, xLabel]);
   const n = Math.max(0, ...series.map((s) => s.values.length));
-  return n < 2 ? <div className="muted">no data yet</div> : (
+  return n < 2 ? <div className="text-sm text-muted-foreground">no data yet</div> : (
     <>
-      <div className="muted">{series.map((s) => <span key={s.name} style={{ color: s.color, marginRight: 10 }}>● {s.name}</span>)}</div>
+      <div className="text-sm text-muted-foreground">{series.map((s) => <span key={s.name} style={{ color: s.color, marginRight: 10 }}>● {s.name}</span>)}</div>
       <Chart definition={definition} height={220} ariaLabel={label} />
     </>
   );
@@ -51,10 +54,15 @@ export function useAct<S extends type.Any>(schema: S, method: string, path: stri
   });
 }
 
-export const Err = ({ m }: { m: { error: Error | null; isPending?: boolean } }) => (m.error ? <span className="err">{m.error.message}</span> : m.isPending ? <span className="muted">…</span> : null);
+export const Err = ({ m }: { m: { error: Error | null; isPending?: boolean } }) => (m.error ? <span className="text-sm text-destructive">{m.error.message}</span> : m.isPending ? <Loader2 className="size-4 animate-spin text-muted-foreground" /> : null);
 export const Json = ({ data }: { data: unknown }) => (data === undefined ? null : <pre>{JSON.stringify(data, null, 1)}</pre>);
-export const Sec = ({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) => <section><h2>{title}</h2>{note && <div className="muted">{note}</div>}{children}</section>;
-export const Lbl = ({ t, children }: { t: string; children: ReactNode }) => <label>{t} {children}</label>;
+export const Sec = ({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) => (
+  <Card className="my-4">
+    <CardHeader><CardTitle className="text-primary">{title}</CardTitle>{note && <CardDescription>{note}</CardDescription>}</CardHeader>
+    <CardContent>{children}</CardContent>
+  </Card>
+);
+export const Lbl = ({ t, children }: { t: string; children: ReactNode }) => <label className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">{t} {children}</label>;
 export const pct = (v: number | null | undefined, d = 1) => (v == null ? "-" : (v * 100).toFixed(d) + "%");
 export const mb = (n: number) => (n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : (n / 1e3).toFixed(0) + " KB");
 
@@ -66,9 +74,10 @@ export function DataTable({ rows, cols }: { rows: Record<string, unknown>[]; col
   const columns = useMemo(() => helper.columns(cols.map(([k, h]) => helper.accessor(k, { header: h, cell: (c) => { const v = c.getValue(); return v == null ? "-" : typeof v === "number" ? +v.toFixed(3) : String(v); } }))), [cols]);
   const table = useTable({ features, columns, data: rows });
   return (
-    <table>
-      <thead>{table.getHeaderGroups().map((g) => <tr key={g.id}>{g.headers.map((h) => <th key={h.id}>{h.isPlaceholder ? null : <table.FlexRender header={h} />}</th>)}</tr>)}</thead>
-      <tbody>{table.getRowModel().rows.map((r) => <tr key={r.id}>{r.getAllCells().map((c) => <td key={c.id}><table.FlexRender cell={c} /></td>)}</tr>)}</tbody>
-    </table>
+    <Table>
+      <TableHeader>{table.getHeaderGroups().map((g) => <TableRow key={g.id}>{g.headers.map((h) => <TableHead key={h.id}>{h.isPlaceholder ? null : <table.FlexRender header={h} />}</TableHead>)}</TableRow>)}</TableHeader>
+      <TableBody>{table.getRowModel().rows.map((r) => <TableRow key={r.id}>{r.getAllCells().map((c) => <TableCell key={c.id}><table.FlexRender cell={c} /></TableCell>)}</TableRow>)}</TableBody>
+    </Table>
   );
 }
+

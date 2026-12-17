@@ -1,0 +1,45 @@
+import { Elysia } from "elysia";
+import { startServer } from "@jabuti/server/src/api/index.ts";
+import { storage } from "@jabuti/server/src/storage/index.ts";
+
+/** The model server's one public URL. The studio asks for it on first run (onboarding) and calls it directly. */
+const port = +(process.env.PORT ?? 3000);
+const url = process.env.JABUTI_PUBLIC_URL ?? `http://localhost:${port}`;
+/** Every node that can reach the port is trusted (no auth), so it listens on loopback unless you set HOST. */
+const host = process.env.HOST ?? "127.0.0.1";
+/** Browser origins allowed to call this server (the studio). */
+const origins = (process.env.JABUTI_ORIGINS ?? "http://localhost:3001,http://127.0.0.1:3001").split(",");
+
+// The existing API (training, evals, governance, ...) is mounted in-process: `legacy.handle` for HTTP, `legacy.websocket` for workers on /ws.
+const legacy = startServer({ port: 0, host: "127.0.0.1" });
+
+const health = () => ({ ok: true, name: "jabuti model server", url });
+export const app = new Elysia()
+  .get("/health", health)
+  .get("/api/health", health)
+  .get("/api/storage", async () => { const keys = await storage.list(); return { keys, empty: keys.length === 0 }; })
+  .get("/api/storage/*", async ({ params, set }) => {
+    const data = await storage.get(params["*"]);
+    if (!data) { set.status = 404; return { error: "not found" }; }
+    return new Response(data as BodyInit);
+  })
+  .put("/api/storage/*", async ({ params, request }) => { const o = await storage.put(params["*"], new Uint8Array(await request.arrayBuffer())); return { key: o.key, hash: o.hash }; })
+  .delete("/api/storage/*", async ({ params }) => { await storage.delete(params["*"]); return { ok: true }; })
+  .onError(({ error, set }) => { set.status = 400; return { error: error instanceof Error ? error.message : String(error) }; })
+  .all("/*", ({ request }) => legacy.handle(request)); // everything else: the existing API
+
+/** CORS for the allowed studio origins around Elysia; /ws goes straight to the legacy handler (it needs the public server to upgrade). */
+const fetch = async (req: Request, s: Bun.Server<undefined>) => {
+  const origin = req.headers.get("origin"), cors: Record<string, string> = origin && origins.includes(origin)
+    ? { "access-control-allow-origin": origin, "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS", vary: "origin" } : {};
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (new URL(req.url).pathname === "/ws") return legacy.handle(req, s);
+  const res = await app.fetch(req), out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(cors)) out.headers.set(k, v);
+  return out;
+};
+
+if (import.meta.main) {
+  Bun.serve({ port, hostname: host, websocket: legacy.websocket, fetch });
+  console.log(`jabuti model server on ${url}`);
+}

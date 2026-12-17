@@ -1,42 +1,4 @@
-import { sha256, sign, verify, type Identity } from "../governance/index.ts";
-import { AuditLog } from "../identity/index.ts";
-
-// ================= proposals (RFC-style) =================
-export type Kind = "model" | "data-policy" | "licence" | "roots" | "quorum" | "charter" | "other";
-/** Share of eligible voters that must approve: ordinary changes need a simple majority, critical ones 2/3, the charter itself 3/4. */
-export const THRESHOLD: Record<Kind, number> = { model: 0.5, "data-policy": 2 / 3, licence: 2 / 3, roots: 2 / 3, quorum: 2 / 3, charter: 0.75, other: 0.5 };
-export interface Rfc { id: string; kind: Kind; title: string; body: string; by: string; at: number; closes: number; conflicts: string[]; votes: Record<string, boolean>; status: "open" | "accepted" | "rejected" | "expired" }
-
-/** Proposals, recusal for conflicts of interest and tallies, with every step in the hash-chained audit log. Eligible voters are the roots/maintainers (passed in) and a vote needs the voter's signature. */
-export class Proposals {
-  readonly items = new Map<string, Rfc>();
-  constructor(readonly log: AuditLog, private voters: () => Record<string, string> /* node -> public key */, private now = () => Date.now()) {}
-  propose(by: string, kind: Kind, title: string, body: string, opts: { days?: number; conflicts?: string[] } = {}) {
-    if (!this.voters()[by]) throw new Error("only maintainers may propose");
-    const id = sha256(`${by}|${title}|${this.now()}`).slice(0, 12), r: Rfc = { id, kind, title, body, by, at: this.now(), closes: this.now() + (opts.days ?? 14) * 86_400_000, conflicts: opts.conflicts ?? [], votes: {}, status: "open" };
-    this.items.set(id, r); this.log.append("rfc-proposed", { id, kind, title, conflicts: r.conflicts }, by);
-    return r;
-  }
-  static voteMsg = (id: string, approve: boolean) => `jabuti-rfc|${id}|${approve}`;
-  static sign = (who: Identity, id: string, approve: boolean) => sign(who, Proposals.voteMsg(id, approve));
-  async vote(id: string, node: string, approve: boolean, sig: string) {
-    const r = this.get(id), key = this.voters()[node];
-    if (!key) throw new Error("not an eligible voter");
-    if (r.conflicts.includes(node)) throw new Error("recused: declared conflict of interest");
-    if (!(await verify(key, Proposals.voteMsg(id, approve), sig).catch(() => false))) throw new Error("bad vote signature");
-    r.votes[node] = approve; this.log.append("rfc-vote", { id, approve }, node);
-    return this.tally(id);
-  }
-  get(id: string) { const r = this.items.get(id); if (!r) throw new Error("unknown proposal"); if (r.status === "open" && this.now() > r.closes) { r.status = "expired"; this.log.append("rfc-expired", { id }, r.by); } if (r.status !== "open") throw new Error(`proposal is ${r.status}`); return r; }
-  /** Accepted as soon as approvals reach the threshold of eligible (non-recused) voters; rejected as soon as it can no longer be reached. */
-  tally(id: string) {
-    const r = this.items.get(id)!, eligible = Object.keys(this.voters()).filter((n) => !r.conflicts.includes(n)).length;
-    const yes = Object.values(r.votes).filter(Boolean).length, no = Object.values(r.votes).length - yes, t = THRESHOLD[r.kind], need = t === 0.5 ? Math.floor(eligible / 2) + 1 : Math.ceil(t * eligible - 1e-9); // simple majority is strictly more than half
-    if (yes >= need) { r.status = "accepted"; this.log.append("rfc-accepted", { id, yes, no, eligible }, r.by); }
-    else if (eligible - no < need) { r.status = "rejected"; this.log.append("rfc-rejected", { id, yes, no, eligible }, r.by); }
-    return { status: r.status, yes, no, eligible, need };
-  }
-}
+import { sha256 } from "../governance/index.ts";
 
 // ================= licence compatibility =================
 /** ASSUMPTION-LEVEL matrix (a draft for legal review, not advice): can material under `input` licence be used to train a model released under `out`? */
@@ -58,28 +20,19 @@ export const checkLicences = (inputs: { id: string; license?: string; kind?: "da
   return { ok: !f.some((x) => x.level === "block"), findings: f };
 };
 
-// ================= release gate and yank =================
-export interface ReleaseRecord { ref: string; type: "nightly" | "stable" | "emergency"; version: string; gatesPassed: string[]; approvals: string[]; card?: { gaps: string[] }; licences?: { ok: boolean } }
+// ================= release gate =================
+export interface ReleaseRecord { ref: string; type: "nightly" | "stable" | "emergency"; version: string; gatesPassed: string[]; card?: { gaps: string[] }; licences?: { ok: boolean } }
 export const REQUIRED_GATES = ["evals", "safety", "culture", "regression"];
-/** Everything a stable release needs before the root may sign it. Nightly builds are allowed with fewer checks but are labelled experimental. */
-export const releaseBlockers = (r: ReleaseRecord, k: number) => {
+/** Everything a stable release needs before it is published. Nightly builds are allowed with fewer checks but are labelled experimental. */
+export const releaseBlockers = (r: ReleaseRecord) => {
   const b: string[] = [];
   if (r.type === "nightly") return b;
   for (const g of REQUIRED_GATES) if (r.type === "stable" && !r.gatesPassed.includes(g)) b.push(`gate not passed: ${g}`);
-  if (r.type === "stable" && new Set(r.approvals).size < k) b.push(`needs ${k} root approvals, has ${new Set(r.approvals).size}`);
-  if (r.type === "emergency" && r.approvals.length < 1) b.push("emergency fix needs at least one root approval (post-hoc review required)");
   if (r.type === "stable" && !r.card) b.push("model card missing");
   if (r.card?.gaps.length && r.type === "stable") b.push(`model card has gaps: ${r.card.gaps.join(", ")}`);
   if (r.type === "stable" && !r.licences?.ok) b.push("licence compatibility check missing or failing");
   return b;
 };
-
-export interface YankNotice { ref: string; reason: string; at: number; by: string; sig: string; emergency?: boolean }
-const ymsg = (n: Omit<YankNotice, "sig">) => `jabuti-yank|${n.ref}|${n.reason}|${n.at}|${n.by}|${!!n.emergency}`;
-export const signYank = async (root: Identity, ref: string, reason: string, emergency = false, at = Date.now()): Promise<YankNotice> => { const n = { ref, reason, at, by: root.publicKey, emergency }; return { ...n, sig: await sign(root, ymsg(n)) }; };
-export const verifyYank = (n: YankNotice, trusted: string[]) => trusted.includes(n.by) ? verify(n.by, ymsg(n), n.sig).catch(() => false) : Promise.resolve(false);
-/** Receivers pick the newest published version that has not been yanked. */
-export const resolveVersion = (published: { ref: string; at: number }[], yanked: Set<string>) => [...published].filter((p) => !yanked.has(p.ref)).sort((a, b) => b.at - a.at)[0];
 
 // ================= data rights (LGPD) =================
 export type RightKind = "access" | "correct" | "delete" | "takedown";
@@ -87,11 +40,11 @@ export interface RightsRequest { id: string; kind: RightKind; subject: string; s
 export const SLA_DAYS = 15; // LGPD art. 19 gives 15 days for a full declaration: a draft assumption, review with counsel
 export class DataRights {
   readonly items: RightsRequest[] = [];
-  constructor(readonly log: AuditLog, private now = () => Date.now()) {}
+  constructor(private now = () => Date.now()) {}
   /** `subject` is stored hashed: the request queue must not become a list of people. */
   receive(kind: RightKind, subject: string, sources: RightsRequest["sources"]) {
     const r: RightsRequest = { id: sha256(`${kind}|${subject}|${this.now()}`).slice(0, 12), kind, subject: sha256(subject).slice(0, 16), sources, at: this.now(), dueAt: this.now() + SLA_DAYS * 86_400_000, status: "received" };
-    this.items.push(r); this.log.append("rights-request", { id: r.id, kind, sources: sources.map((s) => s.source) }, "intake");
+    this.items.push(r);
     return r;
   }
   /** Marks mixtures that use an affected source, and checkpoints trained on those mixtures; each gets a documented action (retrain, drop adapter, unlearn, or a stated limitation). */
@@ -100,18 +53,12 @@ export class DataRights {
     if (r.kind === "access" || r.kind === "correct") { r.status = "in-progress"; return r; }
     const srcs = new Set(r.sources.map((s) => s.source)), ms = Object.entries(mixtures).filter(([, s]) => s.some((x) => srcs.has(x))).map(([m]) => m);
     r.affected = { mixtures: ms, checkpoints: checkpoints.filter((c) => ms.includes(c.mixture)).map((c) => ({ ref: c.ref, action: c.adapter ? "remove the adapter and retrain it without the data" : "next scheduled retrain excludes the data; documented limitation until then (targeted unlearning is research-grade)" })) };
-    r.status = "in-progress"; this.log.append("rights-assessed", { id, mixtures: ms, checkpoints: r.affected.checkpoints.length }, "intake");
+    r.status = "in-progress";
     return r;
   }
-  close(id: string, status: "done" | "refused", note: string) { const r = this.items.find((x) => x.id === id)!; r.status = status; this.log.append("rights-closed", { id, status, note }, "intake"); return r; }
+  close(id: string, status: "done" | "refused", note: string) { const r = this.items.find((x) => x.id === id)!; r.status = status; return r; }
   overdue() { return this.items.filter((r) => r.status !== "done" && r.status !== "refused" && this.now() > r.dueAt); }
   /** Anonymous counts for the transparency report. */
   counts() { const c: Record<string, number> = {}; for (const r of this.items) c[`${r.kind}:${r.status}`] = (c[`${r.kind}:${r.status}`] ?? 0) + 1; return c; }
 }
 
-/** Transparency report generated purely from the audit log. */
-export const transparencyReport = (log: AuditLog, rights: DataRights) => {
-  const by: Record<string, number> = {};
-  for (const e of log.entries) by[e.type] = (by[e.type] ?? 0) + 1;
-  return { events: log.entries.length, byType: by, rights: rights.counts(), overdue: rights.overdue().length, yanks: by["yank"] ?? 0, releases: by["release"] ?? 0 };
-};

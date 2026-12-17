@@ -1,10 +1,9 @@
 import { type ChunkStore } from "../chunks/index.ts";
 import { makeBatcher, type SourceConfig } from "../datasets/index.ts";
-import { newIdentity } from "../governance/index.ts";
 import { GPT, type GPTConfig, setWeights } from "../model/index.ts";
 import { rng } from "../tensor/index.ts";
 import { GossipPeer, lossOn } from "./peer.ts";
-import { publishCheckpoint, publisherFor, verifyCheckpoint, type SignedCheckpoint } from "./publish.ts";
+import { publishCheckpoint, type PublishedCheckpoint } from "./publish.ts";
 import { memWire, type Wire } from "./wire.ts";
 
 export interface SwarmOpts {
@@ -25,7 +24,7 @@ export interface Point { round: number; global: number; groups: Record<string, n
 export class Swarm {
   readonly peers = new Map<string, GossipPeer>();
   readonly history: Point[] = [];
-  readonly published: (SignedCheckpoint & { valid: boolean })[] = [];
+  readonly published: PublishedCheckpoint[] = [];
   readonly edges: [string, string][] = [];
   round = 0;
   private n = 0;
@@ -55,7 +54,7 @@ export class Swarm {
   async addPeer(group: string) {
     const id = `p${++this.n}`, model = new GPT(this.cfg, 1), donor = this.alive()[0];
     if (donor) setWeights(model, donor.weights(), true);
-    const p = new GossipPeer(id, group, model, await this.batcher(group, 1000 + this.n), this.o.lr ?? 5e-3, await newIdentity());
+    const p = new GossipPeer(id, group, model, await this.batcher(group, 1000 + this.n), this.o.lr ?? 5e-3);
     this.peers.set(id, p);
     return p;
   }
@@ -108,11 +107,11 @@ export class Swarm {
     return { round: this.round, global: Object.values(groups).reduce((a, b) => a + b, 0) / this.o.groups.length, groups, own, spread };
   }
 
-  /** The peer whose turn it is signs a checkpoint of its own weights and puts it in the chunk store. */
+  /** Peers take turns (`publishEvery` rounds each): the one whose turn it is puts a checkpoint of its own weights in the chunk store. */
   async publish() {
-    const live = this.alive(), key = publisherFor(live.map((p) => p.identity.publicKey), this.round, this.o.publishEvery!), p = live.find((x) => x.identity.publicKey === key)!;
-    const sc = await publishCheckpoint(this.o.store!, p.identity, p.model, this.round, { tokenizer: "text/bytes", swarm: true });
-    this.published.push({ ...sc, valid: await verifyCheckpoint(sc, live.map((x) => x.identity.publicKey), this.o.publishEvery) });
+    const live = this.alive(), p = [...live].sort((a, b) => (a.id < b.id ? -1 : 1))[Math.floor(this.round / this.o.publishEvery!) % live.length]!;
+    const sc = await publishCheckpoint(this.o.store!, p.id, p.model, this.round, { tokenizer: "text/bytes", swarm: true });
+    this.published.push(sc);
     return sc;
   }
 }
