@@ -1,3 +1,4 @@
+import { vec } from "../../native/vec.ts";
 import { type ChunkStore } from "../../chunks/index.ts";
 import { makeBatcher, type SourceConfig } from "../../datasets/index.ts";
 import { GPT, type GPTConfig, setWeights } from "../../model/index.ts";
@@ -89,7 +90,8 @@ export class Swarm {
   /** Mean weights of the live peers: what the swarm "believes". */
   consensus() {
     const live = this.alive(), avg = new Float32Array(live[0]!.weights().length);
-    for (const p of live) { const w = p.weights(); for (let i = 0; i < avg.length; i++) avg[i]! += w[i]! / live.length; }
+    const r = vec();
+    for (const p of live) { const w = p.weights(); if (r) r.axpy(avg, w, 1 / live.length); else for (let i = 0; i < avg.length; i++) avg[i]! += w[i]! / live.length; }
     return avg;
   }
 

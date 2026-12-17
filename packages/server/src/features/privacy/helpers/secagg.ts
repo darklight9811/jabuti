@@ -1,4 +1,5 @@
 import { hex, unhex } from "../../governance/index.ts";
+import { vec } from "../../native/vec.ts";
 const ECDH = { name: "ECDH", namedCurve: "P-256" } as const;
 
 /** Per-job key pair: peers agree on a secret with every other peer; the coordinator only ever relays public keys. */
@@ -29,11 +30,14 @@ export const scaleFor = (clip: number) => 2 ** 24 / clip;
 
 /** Fixed-point encode `update` and add +mask for every peer after you in id order and -mask for every peer before you. Across the whole roster the masks cancel mod 2^32; alone, the result is uniform noise. */
 export const maskUpdate = async (o: { update: Float32Array; clip: number; me: string; roster: Roster; priv: CryptoKey; step: number }) => {
-  const scale = scaleFor(o.clip), q = new Uint32Array(o.update.length), label = `${o.step}:${rosterTag(o.roster)}`;
-  for (let i = 0; i < q.length; i++) q[i] = Math.round(o.update[i]! * scale);
+  const scale = scaleFor(o.clip), r = vec(), label = `${o.step}:${rosterTag(o.roster)}`;
+  const q = r ? r.fixed(o.update, scale) : new Uint32Array(o.update.length);
+  if (!r) for (let i = 0; i < q.length; i++) q[i] = Math.round(o.update[i]! * scale);
   for (const j of Object.keys(o.roster.keys)) {
     if (j === o.me) continue;
-    const m = stream(await secret(o.priv, o.roster.keys[j]!), label, q.length);
+    const s = await secret(o.priv, o.roster.keys[j]!);
+    if (r) { r.mask(q, s, label, o.me > j); continue; }
+    const m = stream(s, label, q.length);
     if (o.me < j) for (let i = 0; i < q.length; i++) q[i]! += m[i]!;
     else for (let i = 0; i < q.length; i++) q[i]! -= m[i]!;
   }
@@ -42,8 +46,9 @@ export const maskUpdate = async (o: { update: Float32Array; clip: number; me: st
 
 /** Sum the masked vectors (mod 2^32) and read the result as signed fixed-point: the sum of the true updates, nothing else. */
 export const sumMasked = (parts: Uint8Array[], clip: number) => {
-  const acc = new Uint32Array(parts[0]!.length / 4);
-  for (const p of parts) { const u = new Uint32Array(p.buffer.slice(p.byteOffset, p.byteOffset + p.byteLength)); for (let i = 0; i < acc.length; i++) acc[i]! += u[i]!; }
+  const acc = new Uint32Array(parts[0]!.length / 4), r = vec();
+  for (const p of parts) { if (r) { r.addU32(acc, p); continue; } const u = new Uint32Array(p.buffer.slice(p.byteOffset, p.byteOffset + p.byteLength)); for (let i = 0; i < acc.length; i++) acc[i]! += u[i]!; }
+  if (r) return r.unfix(acc, scaleFor(clip));
   const s = new Int32Array(acc.buffer), scale = scaleFor(clip), out = new Float32Array(s.length);
   for (let i = 0; i < s.length; i++) out[i] = s[i]! / scale;
   return out;

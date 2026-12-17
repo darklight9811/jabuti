@@ -4,7 +4,9 @@ mod matmul;
 mod ops;
 mod bpe;
 mod par;
+mod vec;
 
 pub use matmul::*;
 pub use bpe::*;
 pub use ops::*;
+pub use vec::*;
