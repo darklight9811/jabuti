@@ -4,6 +4,7 @@ import { get, type Tokenizer } from "../../tokenizers/index.ts";
 import { rng } from "../../tensor/index.ts";
 import { langOf } from "../../bilingual/index.ts";
 import { openSource } from "../io/sources.ts";
+import { cachedTokens, inMemory, type Tokens } from "../io/token-cache.ts";
 import type { Mixture, SourceConfig } from "../domain/source.ts";
 
 export const tokenizeSource = async (c: SourceConfig, tok: Tokenizer<any>) => {
@@ -17,6 +18,14 @@ export const tokenizeSource = async (c: SourceConfig, tok: Tokenizer<any>) => {
   return out;
 };
 
+/** A source's tokens: through the on-disk cache when JABUTI_TOKENS names a directory (the server sets it), otherwise encoded into memory. */
+const tokensOf = async (c: SourceConfig, tok: Tokenizer<any>): Promise<Tokens> => {
+  const dir = process.env.JABUTI_TOKENS;
+  if (!dir) return inMemory(await tokenizeSource(c, tok));
+  if (openSource(c).modality !== tok.modality) throw new Error(`source ${c.id} is ${c.modality}, tokenizer ${tok.id} is ${tok.modality}`);
+  return cachedTokens(c, tok, dir);
+};
+
 export interface BatcherOpts { ctx: number; B: number; seed: number }
 
 /** Weighted sampling over a mixture; random windows of ctx+1 tokens. Different seeds = different shards (one per worker). */
@@ -24,7 +33,7 @@ export const makeBatcher = async (sources: SourceConfig[], mix: Mixture, { ctx, 
   const entries = await Promise.all(mix.entries.map(async (e) => {
     const cfg = sources.find((s) => s.id === e.source);
     if (!cfg) throw new Error(`mixture ${mix.id}: unknown source ${e.source}`);
-    const tok = get(e.tokenizer), tokens = await tokenizeSource(cfg, tok);
+    const tok = get(e.tokenizer), tokens = await tokensOf(cfg, tok);
     if ((e.weight > 0 || (e.weightEnd ?? 0) > 0) && tokens.length < ctx + 1) throw new Error(`source ${e.source} has ${tokens.length} tokens, need > ctx (${ctx})`);
     let lang = e.lang ?? (cfg.kind === "parallel" ? "parallel" : undefined);
     if (!lang && mix.targets) { // no tag: classify a sample of the source's own text
@@ -57,8 +66,9 @@ export const makeBatcher = async (sources: SourceConfig[], mix: Mixture, { ctx, 
       }
       counts[e.lang] = (counts[e.lang] ?? 0) + 1;
       const s = Math.floor(r() * (e.tokens.length - ctx));
-      x.set(e.tokens.subarray(s, s + ctx), b * ctx);
-      y.set(e.tokens.subarray(s + 1, s + ctx + 1), b * ctx);
+      const w = e.tokens.read(s, ctx + 1);
+      x.set(w.subarray(0, ctx), b * ctx);
+      y.set(w.subarray(1, ctx + 1), b * ctx);
     }
     return { x, y, B, T: ctx };
   });
