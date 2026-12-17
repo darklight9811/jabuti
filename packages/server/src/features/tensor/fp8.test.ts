@@ -94,3 +94,18 @@ test.skipIf(!cudaFp8Available())("cuda-fp8 tensor-core matmul tracks f32 cuda on
   }
   setBackend(cpu);
 });
+
+test.skipIf(!cudaFp8Available())("cuda-fp8 scales every 128 values of K, so activations far outside the row's range only cost their own chunk", () => {
+  const r = (n: number, s: number) => { let x = s; return Float32Array.from({ length: n }, () => ((x = (x * 1664525 + 1013904223) >>> 0) / 2 ** 32 - 0.5) * 2); };
+  const M = 256, K = 2048, N = 128, A = r(M * K, 1), B = r(K * N, 2);
+  for (let m = 0; m < M; m++) { // huge activations the weights ignore: they can only hurt by stretching the scale
+    const k1 = (m * 37) % K, k2 = (m * 91 + 700) % K;
+    A[m * K + k1]! *= 1e5; A[m * K + k2]! *= 5e4;
+    for (let n = 0; n < N; n++) { B[k1 * N + n] = 0; B[k2 * N + n] = 0; }
+  }
+  const run = (id: string) => { useBackend(id); const a = new Tensor(A, [M, K]), b = new Tensor(B, [K, N]), d = backend().dev!; d.begin([a, b]); const o = d.download(matmul(a, b)); d.end(); return o; };
+  const f = run("cuda"), g = run("cuda-fp8");
+  let e = 0, n = 0; f.forEach((v, i) => { e += (v - g[i]!) ** 2; n += v * v; });
+  setBackend(cpu);
+  expect(Math.sqrt(e / n)).toBeLessThan(0.09); // one scale per whole row measured 0.134 here, per 128 measures 0.050
+});

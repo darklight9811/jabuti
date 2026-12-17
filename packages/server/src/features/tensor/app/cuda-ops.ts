@@ -84,7 +84,7 @@ const defs: Record<string, [string, string]> = {
   xentb: ["y:p p:p tg:p gs:p n:u V:u invN:f", `div.u32 %r3, %i, %V; rem.u32 %r4, %i, %V; ${ad("%d0", "%tg", "%r3")} ld.global.u32 %r5, [%d0]; ${ldg("%f0", "%p", "%i", "%d2")}
     setp.eq.u32 %q1, %r4, %r5; @%q1 sub.f32 %f0, %f0, ${ONE}; ld.global.f32 %f1, [%gs]; mul.f32 %f1, %f1, %invN; ${ldg("%f2", "%y", "%i", "%d3")} fma.rn.f32 %f2, %f0, %f1, %f2; ${stg("%f2", "%y", "%i")}`],
 };
-export const sigs: Record<string, string> = { q8_0: "pppuuuuuu", q8_1: "pppuuuuuu", q8w_0: "pppuuuuuu", q8w_1: "pppuuuuuu", q8t_0: "pppuuuuuu", q8t_1: "pppuuuuuu", g8_00: "pppppuuuu", g8_01: "pppppuuuu", g8_10: "pppppuuuu", g8_11: "pppppuuuu" };
+export const sigs: Record<string, string> = { q8w_0: "pppuuuuuu", q8w_1: "pppuuuuuu", q8t_0: "pppuuuuuu", q8t_1: "pppuuuuuu", g8_00: "pppppuuuu", g8_01: "pppppuuuu", g8_10: "pppppuuuu", g8_11: "pppppuuuu" };
 const kern = (name: string, params: string, body: string) => {
   const ps = params.split(" ").map((s) => s.split(":") as [string, keyof typeof T]);
   sigs[name] = ps.map(([, t]) => t).join("");
@@ -140,11 +140,11 @@ export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, wha
   };
   /** FP8 matmul on the tensor cores: quantize both operands (per row of the contracted dimension, into zero-padded buffers), multiply, scale. `fa`/`fb`: 0 = E4M3, 1 = E5M2. */
   const mm8 = (o: bigint, a: bigint, b: bigint, M: number, K: number, N: number, ta: number, tb: number, acc: number, fa: 0 | 1, fb: 0 | 1) => {
-    const Kp = Math.ceil(K / 64) * 64, Rm = Math.ceil(M / 64) * 64, Rn = Math.ceil(N / 64) * 64; // the GEMM works on 64 x 64 tiles, 64 bytes of K at a time: padding is zeros
-    const qa = alloc(Rm * Kp), sa = alloc(Rm * 4), qb = alloc(Rn * Kp), sb = alloc(Rn * 4);
-    const quant = (f: 0 | 1, q: bigint, s: bigint, src: bigint, rows: number, padded: number, sr: number, sk: number) => sk === 1 // contiguous rows: a warp per row coalesces, a thread per row would not
-      ? run(`q8w_${f}`, [Math.ceil(padded / 4), 1, 1], [128, 1], [q, s, src, rows, K, sr, sk, Kp, padded])
-      : run(`q8t_${f}`, [Math.ceil(padded / 32), 1, 1], [32, 8], [q, s, src, rows, K, sr, sk, Kp, padded]);
+    const Kp = Math.ceil(K / 128) * 128, nK = Kp / 128, Rm = Math.ceil(M / 64) * 64, Rn = Math.ceil(N / 64) * 64; // 64 x 64 tiles, K in chunks of 128 (one scale each): padding is zeros
+    const qa = alloc(Rm * Kp), sa = alloc(Rm * nK * 4), qb = alloc(Rn * Kp), sb = alloc(Rn * nK * 4);
+    const quant = (f: 0 | 1, q: bigint, s: bigint, src: bigint, rows: number, padded: number, sr: number, sk: number) => sk === 1 // contiguous rows: a warp per (row, chunk) coalesces; strided ones go a thread per (row, chunk), adjacent rows adjacent
+      ? run(`q8w_${f}`, [Math.ceil(padded * nK / 4), 1, 1], [128, 1], [q, s, src, rows, K, sr, sk, Kp, padded])
+      : run(`q8t_${f}`, [Math.ceil(padded * nK / 128), 1, 1], [128, 1], [q, s, src, rows, K, sr, sk, Kp, padded]);
     quant(fa, qa.p, sa.p, a, M, Rm, ta ? 1 : K, ta ? M : 1); // A[m, k]
     quant(fb, qb.p, sb.p, b, N, Rn, tb ? K : 1, tb ? 1 : N); // Bt[n, k]
     run(`g8_${fa}${fb}`, [Math.ceil(N / 64), Math.ceil(M / 64), 1], [128, 1], [o, qa.p, sa.p, qb.p, sb.p, M, N, Kp, acc]);
