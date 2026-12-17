@@ -2,7 +2,7 @@ import { addPath, chunkRoutes, ChunkStore, type Kind } from "./features/chunks/i
 import { readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadWorkspace, makeBatcher } from "./features/datasets/index.ts";
+import { loadWorkspace } from "./features/datasets/index.ts";
 import { T } from "./features/onboarding/index.ts";
 import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig } from "./features/distributed/index.ts";
 import { loadDb, loadTasks, record, runCodeTask, runTask, saveDb } from "./features/evals/index.ts";
@@ -25,6 +25,7 @@ export const json = (x: unknown, status = 200) => Response.json(x, { status });
 export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string; ckptPath: string }) => {
   const st = { job: null as { c: Coordinator; http: ReturnType<typeof httpHandler>; ws: ReturnType<typeof wsRoutes>; procs: Bun.Subprocess[]; tokenizer: string; strategy: string } | null, swarm: null as Swarm | null, seenPub: 0, server: undefined as Bun.Server<undefined> | undefined };
   const root = dirname(ckptPath), baseDir = join(root, "base"), runsDir = join(root, "runs"), evalsDir = join(root, "evals"), dbPath = join(evalsDir, "results.json");
+  process.env.JABUTI_TOKENS ??= join(root, "token-cache"); // tokenized sources are cached here, and the worker processes spawned later inherit it
   let sqlite: ReturnType<typeof openDb> | undefined;
   const hfJobs = new Map<string, HfJob>();
   const kv = () => (sqlite ??= openDb(join(root, "jabuti.db")));
@@ -95,6 +96,13 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     await saveDb(dbPath, db);
     return tasks.length;
   };
+  /** Tokenize the mixture in a worker thread (checks the sources have enough text) and answer with its vocabulary size; the server stays responsive meanwhile. */
+  const probeVocab = (job: unknown) => new Promise<number>((resolve, reject) => {
+    const wk = new Worker(new URL("./features/datasets/io/probe-worker.ts", import.meta.url));
+    wk.onmessage = (e) => { wk.terminate(); e.data.error ? reject(new Error(e.data.error)) : resolve(e.data.vocab); };
+    wk.onerror = (e) => { wk.terminate(); reject(new Error(e.message)); };
+    wk.postMessage(job);
+  });
   const killWorkers = () => st.job?.procs.forEach((p) => p.kill());
   const startJob = async (b: any) => {
     killWorkers();
@@ -106,7 +114,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     const bad = mix.entries.filter((e) => e.weight > 0).flatMap((e) => { const src = w.sources.find((x) => x.id === e.source)!; return checkSource(policy, src).map((m) => `${src.id}: ${m}`); });
     if (bad.length) throw new Error(`blocked by data policy: ${bad.join("; ")}`);
     w.sources = w.sources.map((x) => ({ ...x, pii: x.pii ?? policy.pii, exclude: reqs.filter((r) => r.source === x.id).map((r) => r.hash) }));
-    const ctx = +b.ctx, probe = await makeBatcher(w.sources, mix, { ctx, B: 1, seed: 1 });
+    const ctx = +b.ctx, probe = { vocab: await probeVocab({ sources: w.sources, mixture: mix, tokenizers: w.tokenizers, ctx, cache: process.env.JABUTI_TOKENS }) };
     const base = b.init ? await loadCheckpoint(join(baseDir, `${b.init}.ckpt`)) : null;
     const rank = +b.rank || 0;
     if (rank && !base) throw new Error("LoRA needs a base model to adapt");
