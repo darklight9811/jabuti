@@ -1,10 +1,11 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Link, Outlet, Scripts, useNavigate } from "@tanstack/react-router";
 import { MessageSquare, Menu, Plus, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Resizer, useWidth } from "@/components/resizer";
 import { queryClient, stateQuery } from "../lib/db";
 import { getServerUrl } from "../lib/server-url";
+import { registerWebMcp } from "../lib/webmcp";
 import { Onboarding } from "./onboarding";
 import css from "../styles.css?url";
 
@@ -36,6 +37,8 @@ function ChatButton() {
 
 function Shell() {
   const [menu, setMenu] = useState(false), nav = useWidth("jabuti-nav-w", 224, 160, 360);
+  const go = useNavigate();
+  useEffect(() => registerWebMcp((to) => void go({ to })), [go]); // the studio's features as WebMCP tools for a browser agent
   return (
     <QueryClientProvider client={queryClient}>
       {!getServerUrl() ? <main className="p-6"><Onboarding /></main> : <div className="flex h-screen flex-col md:flex-row">
