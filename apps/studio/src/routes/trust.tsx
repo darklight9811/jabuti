@@ -12,14 +12,16 @@ const T = type({
   "privacy?": type({ clip: "number", "noise?": "number", epsilon: "number", rounds: "number", delta: "number", "maxEpsilon?": "number" }).or("null"),
   "ledger?": type({ publicKey: "string", entries: "number", tail: type({ seq: "number", step: "number", hash: "string", rejected: "unknown[]" }).array(), verify: { ok: "boolean", "badAt?": "number", "reason?": "string" } }).or("null"),
 });
+const Quality = type({ ok: "boolean", name: "string", value: "number", tol: "number" }).array();
 const Verify = type({ ok: "boolean", "badAt?": "number", "reason?": "string" });
 
 function Trust() {
   const { data: t } = useQuery({ queryKey: ["trust"], queryFn: () => api(T, "GET", "trust"), refetchInterval: 2000 });
-  const verify = useAct(Verify, "POST", "ledger/verify");
+  const verify = useAct(Verify, "POST", "ledger/verify"), qual = useAct(Quality, "GET", "quality");
   const upload = async (file: File | undefined) => { if (file) verify.mutate(JSON.parse(await file.text())); };
   const L = t?.ledger, p = t?.privacy;
   return (
+    <>
     <Sec title="Trust & ledger" note="Live run: who was used or thrown out each round (NaN, replica mismatch, outliers), reputation, and the signed hash-chained ledger of every update. Anyone with the public key can verify a downloaded ledger.">
       {!t?.live ? <div className="muted">no live run.</div> : (
         <>
@@ -42,5 +44,10 @@ function Trust() {
         {verify.data && <span className={verify.data.ok ? "" : "err"}>{verify.data.ok ? "✓ verified" : `✗ broken at entry ${verify.data.badAt}: ${verify.data.reason}`}</span>}
       </div>
     </Sec>
+      <Sec title="Quality checks" note="Forward logits, loss and gradients against an independent float64 implementation and finite differences, a pinned 50-step loss curve, and numerical stability on extreme inputs.">
+        <div className="row"><button disabled={qual.isPending} onClick={() => qual.mutate(undefined)}>run checks</button><Err m={qual} /></div>
+        {qual.data && <DataTable rows={qual.data.map((c) => ({ ok: c.ok ? "✓" : "✗", name: c.name, v: `${c.value.toExponential(2)} ≤ ${c.tol}` }))} cols={[["ok", ""], ["name", "check"], ["v", "value"]]} />}
+      </Sec>
+    </>
   );
 }
