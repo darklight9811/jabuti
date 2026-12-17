@@ -1,3 +1,4 @@
+import { vec } from "../../native/vec.ts";
 import { getWeights, type GPT, setWeights } from "../../model/index.ts";
 import { crossEntropy } from "../../tensor/index.ts";
 import { AdamW, applyGrads, computeGrads, type Batch } from "../../training/index.ts";
@@ -23,7 +24,7 @@ export class GossipPeer {
   mix(theirs: Float32Array) {
     const w = this.weights();
     if (theirs.length !== w.length) throw new Error("weight size mismatch");
-    for (let i = 0; i < w.length; i++) w[i] = (w[i]! + theirs[i]!) / 2;
+    const r = vec(); if (r) { r.scale(w, 0.5); r.axpy(w, theirs, 0.5); } else for (let i = 0; i < w.length; i++) w[i] = (w[i]! + theirs[i]!) / 2;
     this.adopt(w);
     return w;
   }

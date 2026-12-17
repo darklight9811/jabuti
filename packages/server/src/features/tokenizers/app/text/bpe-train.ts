@@ -1,4 +1,4 @@
-import { b2u, BPE, PRETOKENIZE } from "./bpe.ts";
+import { b2u, BPE, PRETOKENIZE, rust } from "./bpe.ts";
 
 export interface Corpus { texts: Iterable<string>; /** relative influence on the merges, independent of how much text there is */ weight?: number }
 
@@ -20,6 +20,14 @@ export const trainBPEWeighted = (id: string, corpora: Corpus[], vocabSize: numbe
   let size = Object.keys(vocab).length;
   const banned = new Set<string>();
   const words = [...freq].map(([w, n]) => ({ s: base ? base.tokensOf(w) : [...w], n }));
+  const lib = rust();
+  if (lib) { // the same loop in Rust (native/src/bpe.rs): identical merges, the TypeScript below stays as the fallback and the reference
+    const inp = new TextEncoder().encode(Object.keys(vocab).join(" ") + "\n" + words.map((w) => `${w.n} ${w.s.join(" ")}`).join("\n"));
+    const h = lib.jb_bpe_train(inp, inp.length, vocabSize) as never, out = new Uint8Array(lib.jb_buf_len(h));
+    lib.jb_buf_take(h, out);
+    for (const line of new TextDecoder().decode(out).split("\n")) if (line) { const [a, b] = line.split(" ") as [string, string]; merges.push([a, b]); vocab[a + b] = size++; }
+    return new BPE(id, vocab, merges);
+  }
   while (size < vocabSize) {
     const pairs = new Map<string, number>();
     for (const { s, n } of words) for (let i = 0; i < s.length - 1; i++) { const k = `${s[i]} ${s[i + 1]}`; pairs.set(k, (pairs.get(k) ?? 0) + n); }

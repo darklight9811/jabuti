@@ -1,9 +1,9 @@
 # jabuti
-An LLM from scratch in Bun. Directories are features (vertical slices), not layers. Pure TypeScript, no ML dependencies.
+An LLM from scratch in Bun. Directories are features (vertical slices), not layers. Pure TypeScript with no ML dependencies; an optional Rust library and an optional NVIDIA GPU backend make it fast.
 
 | slice | purpose |
 |---|---|
-| `tensor` | arrays + autograd, swappable matmul backend |
+| `tensor` | arrays + autograd, swappable backends: `cpu`, `blocked`, `native` (Rust), `cuda` (NVIDIA) |
 | `model` | GPT transformer |
 | `tokenizers` | pluggable per-modality (text, image, audio, yours) |
 | `datasets` | custom data sources + weighted mixtures |
@@ -18,6 +18,7 @@ Rule: slices talk through each other's `index.ts` only.
 | path | what |
 |---|---|
 | `packages/server` | the model server: all slices above, the CLI and the HTTP API. No UI. |
+| `native` | optional Rust library (threaded AVX2 matmul, tensor ops, AdamW, BPE encode) that Bun loads over `bun:ffi`. Build with `bun run build:native`. |
 | `apps/studio` | the web UI: TanStack Start + Query + Table + Charts + DB, arktype validating every API response. Talks to the server through `/api` (set `JABUTI_URL`, default `http://localhost:3000`). |
 
 Run everything from the repo root (`data/`, `docs/` and `bench/` paths are relative to it).
@@ -36,11 +37,22 @@ bun packages/server/src/cli.ts coordinate --folder ./corpus --port 8787 --strate
 bun packages/server/src/cli.ts worker --url http://host:8787        # or ws://host:8787/ws, as many as you like
 ```
 
+## Backends
+Pick one per job (studio: new run, Backend; CLI/API: `backend`). Everything works without the optional ones; they only appear when they can run on the machine.
+
+| backend | needs | what it does | medium model step* |
+|---|---|---|---|
+| `cpu`, `blocked` | nothing | plain TypeScript loops | about 9 s |
+| `native` | the prebuilt library (`bun run fetch:native`, Linux/macOS/Windows, x64 and arm64) or a Rust toolchain (`bun run build:native`) | threaded AVX2+FMA matmul and every tensor op and AdamW in Rust, plus a 16x faster BPE encode and an 8x faster BPE trainer, and the update codecs, DP clipping/noise, secure-aggregation masks weight averaging (5-10x) and the source PII scan/redact pass (14x on PII-dense text) | about 0.4 s |
+| `cuda` | an NVIDIA GPU and its driver (no CUDA toolkit) | matmul, the tensor ops and AdamW on the GPU through the driver API, weights uploaded once per step | about 55 ms |
+
+\* dim 128, 4 layers, batch 16 x ctx 128, on an i7-13620H and an RTX 4050 laptop GPU. `JABUTI_THREADS` sets the `native` thread count, `JABUTI_NATIVE` points at another build of the library (otherwise a local build is used, then `native/bin/`), `JABUTI_NATIVE_BPE=0` forces the TypeScript tokenizer. Details in `packages/server/src/features/tensor/README.md`.
+
 ## Add your own tokenizer (image, audio, ...)
 Implement `Tokenizer` (`src/tokenizers/tokenizer.ts`), call `register()`; it appears in the studio and in mixtures.
 
 ## Known limits (MVP)
-CPU-only and slow (toy-scale models); text/bytes is the only shipped tokenizer; modalities share one id space; workers load data from their own disk; gradients travel uncompressed.
+toy-scale models (fast only with the `native` or `cuda` backend); text/bytes is the only shipped tokenizer; modalities share one id space; workers load data from their own disk; gradients travel uncompressed.
 
 ## Roadmap (one PR each)
 1. ✅ Skeleton + contracts
@@ -84,7 +96,7 @@ Not the biggest model, the best one for Brazil. Strategy: adapt a strong open ba
 
 **Web-first rule:** every capability must be operable from the studio, not only the CLI. Each PR from 9 onward ships its UI with it, e.g. 10: performance tab (timeline, per-phase breakdown, bottleneck report, run comparison); 11: model/tokenizer import; 12: tokenizer trainer with tokens-per-text comparison; 13: leaderboard and per-checkpoint eval history; 14: data provenance browser, PII flags, deletion requests; 15: annotation and review queues; 16: adapter manager (train, publish, merge); 17: run simulated networks; 18: sync interval/compression controls and per-peer bandwidth; 19: dataset/checkpoint browser with seeders; 20: aggregator tree, reputation, rejected updates, ledger viewer; 21: peer map, join/leave, per-group vs global loss; 22: privacy budget; 23: backend picker; 24: precision/cost controls. The CLI stays a thin wrapper over the same HTTP API the studio uses.
 
-`bun install && bun test`
+`bun install && bun test` (the Rust and GPU tests skip themselves when the library is not built or there is no GPU; `bun run build:native` first to run them)
 
 ## Performance
 `bun run bench` (kernel GFLOPS, per-op ms, tokens/s, step ms) compares against `bench/baseline.json` (`bun run bench:save` to create it on your machine; baselines are hardware-specific so it is git-ignored). The studio's Performance section shows the per-worker breakdown (forward / backward / data / transfer / barrier wait), bottleneck verdict, bytes, staleness, drop rate, run history and a Perfetto trace download.

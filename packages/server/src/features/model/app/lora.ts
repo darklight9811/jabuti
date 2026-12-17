@@ -13,7 +13,7 @@ export const withLora = (base: GPT, lora: LoraConfig, seed = 1) => {
 export const mergeLora = (m: GPT) => {
   const { lora, ...cfg } = m.cfg;
   if (!lora) throw new Error("model has no adapters");
-  const out = new GPT(cfg), by = new Map(m.params.map((p) => [p.name, p.t])), k = lora.alpha / lora.rank;
+  const out = new GPT(cfg, 1, false), by = new Map(m.params.map((p) => [p.name, p.t])), k = lora.alpha / lora.rank;
   copyBase(out, m);
   for (const { name, t } of out.params) {
     const a = by.get(`${name}.A`), b = by.get(`${name}.B`);

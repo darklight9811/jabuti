@@ -22,12 +22,15 @@ export class GPT {
   params: Param[] = [];
   private p = new Map<string, Tensor>();
 
-  constructor(public cfg: GPTConfig, seed = 1) {
+  /** `init: false` skips the random draw (zeros instead) for callers that overwrite every weight straight away: loading a checkpoint, importing GPT-2. */
+  constructor(public cfg: GPTConfig, seed = 1, init = true) {
     const { vocab, ctx, dim, heads, layers } = cfg, hs = dim / heads, r = rng(seed);
     if (dim % heads) throw new Error("dim must be divisible by heads");
     const make = (name: string, shape: number[], std: number, fill?: number, adapter = false) => {
       const n = shape.reduce((a, b) => a * b, 1);
-      const t = tensor(fill === undefined ? Array.from({ length: n }, () => randn(r) * std) : new Array(n).fill(fill), shape, true);
+      const d = new Float32Array(n);
+      if (fill !== undefined) d.fill(fill); else if (init) for (let i = 0; i < n; i++) d[i] = randn(r) * std;
+      const t = new Tensor(d, shape, true);
       this.p.set(name, t);
       this.params.push({ name, t, adapter });
     };
