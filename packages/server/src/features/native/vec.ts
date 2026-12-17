@@ -20,6 +20,9 @@ const sym = {
   jb_fixed: { args: ["ptr", "ptr", "f64", "u32"], returns: "void" },
   jb_mask: { args: ["ptr", "u32", "ptr", "ptr", "u32", "u32"], returns: "void" },
   jb_add_u32: { args: ["ptr", "ptr", "u32"], returns: "void" },
+  jb_pii: { args: ["ptr", "u32"], returns: "ptr" },
+  jb_buf_len: { args: ["ptr"], returns: "u32" },
+  jb_buf_take: { args: ["ptr", "ptr"], returns: "void" },
   jb_unfix: { args: ["ptr", "ptr", "f64", "u32"], returns: "void" },
 } as const;
 
@@ -48,6 +51,13 @@ export const vec = () => {
     fixed: (x: Float32Array, scale: number) => { const q = new Uint32Array(x.length); s.jb_fixed(q, x, scale, x.length); return q; },
     mask: (q: Uint32Array, secret: Uint8Array, label: string, subtract: boolean) => { const l = new TextEncoder().encode(label); s.jb_mask(q, q.length, secret, l, l.length, +subtract); },
     addU32: (acc: Uint32Array, p: Uint8Array) => s.jb_add_u32(acc, p, acc.length),
+    /** PII scan and redact in one pass: how many findings, and the redacted text when there are any. */
+    pii: (text: string) => {
+      const b = new TextEncoder().encode(text), h = s.jb_pii(b, b.length) as never, out = new Uint8Array(s.jb_buf_len(h));
+      s.jb_buf_take(h, out);
+      const n = new DataView(out.buffer).getUint32(0, true);
+      return { n, text: n ? new TextDecoder("utf-8", { ignoreBOM: true }).decode(out.subarray(4)) : text };
+    },
     unfix: (acc: Uint32Array, scale: number) => { const o = new Float32Array(acc.length); s.jb_unfix(o, acc, scale, acc.length); return o; },
   };
 };

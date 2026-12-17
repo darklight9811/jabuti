@@ -1,15 +1,15 @@
 import { join } from "node:path";
 import { refDir } from "../../chunks/index.ts";
 import { filterPairs, loadPairs, pairTexts } from "../../bilingual/index.ts";
-import { redact, scanText, sha256 } from "../../governance/index.ts";
+import { scanRedact, sha256 } from "../../governance/index.ts";
 import type { DataSource, Sample, SourceConfig } from "../domain/source.ts";
 
 /** Deletion list and PII policy, applied on the way out of every source. Hashes are of the original bytes. */
 const govern = (c: SourceConfig, s: Sample): Sample | null => {
   if (c.exclude?.length && c.exclude.includes(sha256(s.raw as string | Uint8Array))) return null;
   if (typeof s.raw === "string" && c.pii && c.pii !== "off") {
-    const found = scanText(s.raw);
-    if (found.length) return c.pii === "drop" ? null : { ...s, raw: redact(s.raw, found) };
+    const r = scanRedact(s.raw);
+    if (r.n) return c.pii === "drop" ? null : { ...s, raw: r.text };
   }
   return s;
 };

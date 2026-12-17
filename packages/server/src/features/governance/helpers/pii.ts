@@ -1,3 +1,5 @@
+import { vec } from "../../native/vec.ts";
+
 export type PiiKind = "cpf" | "cnpj" | "email" | "phone";
 export interface Finding { kind: PiiKind; start: number; end: number; text: string }
 
@@ -32,6 +34,14 @@ export const scanText = (text: string): Finding[] => {
       if (ok(m[0]) && !out.some((f) => start < f.end && f.start < end)) out.push({ kind, start, end, text: m[0] });
     }
   return out.sort((a, b) => a.start - b.start);
+};
+
+/** How many findings, and the text with them redacted: one pass in Rust when the library is built (same result as `scanText` + `redact`), otherwise the two TypeScript steps. */
+export const scanRedact = (text: string): { n: number; text: string } => {
+  const r = vec();
+  if (r) return r.pii(text);
+  const f = scanText(text);
+  return { n: f.length, text: f.length ? redact(text, f) : text };
 };
 
 export const redact = (text: string, findings = scanText(text)) => {
