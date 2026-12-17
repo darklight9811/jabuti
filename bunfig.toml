@@ -1,3 +1,0 @@
-[test]
-# the training tests take several seconds on a slow CI runner; the default 5 s limit made them flaky
-timeout = 60000
