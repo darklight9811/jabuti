@@ -1,0 +1,27 @@
+import { queryOptions } from "@tanstack/react-query";
+import { type } from "arktype";
+import { api } from "@/shared/lib/api";
+import { Ok, act } from "@/shared/lib/query";
+import { Describe, DatasetRows, EntryCreated, EntryRows, EntryText, HfInfo, HfJobList, HfList, HfStarted, Made, Parallel } from "../domain/schemas";
+
+export const REFRESH = [["state"], ["state", "sources"], ["datasets"]];
+const enc = encodeURIComponent;
+
+export const datasetsQuery = () => queryOptions({ queryKey: ["datasets"], queryFn: () => api(DatasetRows, "GET", "datasets"), refetchOnMount: "always" });
+export const entriesQuery = (source: string) => queryOptions({ queryKey: ["entries", source], queryFn: () => api(EntryRows, "GET", `entries?source=${enc(source)}`) });
+export const entryTextQuery = (source: string, name: string | null) => queryOptions({ queryKey: ["entry", source, name], queryFn: () => api(EntryText, "GET", `entries/view?source=${enc(source)}&name=${enc(name!)}`), enabled: name !== null });
+export const hfInfoQuery = (dataset: string) => queryOptions({ queryKey: ["hf-info", dataset], queryFn: () => api(HfInfo, "GET", `huggingface/info?dataset=${enc(dataset)}`), retry: false });
+export const hfJobsQuery = () => queryOptions({ queryKey: ["hf-jobs"], queryFn: () => api(HfJobList, "GET", "jobs"), refetchInterval: (q) => (q.state.data?.some((j) => j.state === "running") ? 1500 : false) });
+
+export const createEntry = (source: string) => act(EntryCreated, "POST", "entries", [["entries", source], ["datasets"]]);
+export const deleteEntry = (source: string) => act(Ok, "DELETE", (b: { name: string }) => `entries?source=${enc(source)}&name=${enc(b.name)}`, [["entries", source], ["datasets"]]);
+export const describeSource = (source: string, tokenizer: () => string) => act(Describe, "GET", () => `describe?source=${enc(source)}&tokenizer=${enc(tokenizer())}`);
+export const parallelReport = (source: string) => act(Parallel, "GET", () => `parallel?source=${enc(source)}`);
+
+export const importScrape = act(Made, "POST", "datasets/scrape", REFRESH);
+export const importText = act(Made, "POST", "datasets/text", REFRESH);
+export const importGit = act(Made, "POST", "datasets/git", REFRESH);
+export const importOpenRouter = act(Made, "POST", "datasets/openrouter", REFRESH);
+export const searchHf = (term: string) => api(HfList, "GET", `huggingface/search?q=${enc(term)}`);
+export const startHfImport = act(HfStarted, "POST", "datasets/huggingface", [["hf-jobs"]]);
+export const dismissJob = act(type({ ok: "boolean" }), "DELETE", (b: { id: string }) => `jobs?id=${b.id}`, [["hf-jobs"], ["datasets"], ["state"]]);

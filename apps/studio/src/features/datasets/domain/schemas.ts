@@ -1,0 +1,23 @@
+import { type } from "arktype";
+
+/** One dataset source as listed: folders know their entries and size. */
+export const DatasetRow = type({ id: "string", kind: "string", modality: "string", license: "string | null", origin: "string | null", dedup: "boolean", entries: "number | null", bytes: "number | null" });
+export const DatasetRows = DatasetRow.array();
+export const EntryRows = type({ name: "string", bytes: "number", preview: "string" }).array();
+export const EntryText = type({ text: "string" });
+export const EntryCreated = type({ name: "string" });
+/** What an import that writes files answers with. */
+export const Made = type({ id: "string", files: "number", chars: "number", failed: type({ url: "string", why: "string" }).array() });
+export type Made = typeof Made.infer;
+
+export const Describe = type({ samples: "number", tokens: "number", distinct: "number", vocab: "number", preview: "string", top: type({ id: "number", n: "number" }).array() });
+export const Parallel = type({ total: "number", kept: "number", reasons: "Record<string, number>", dropped: type({ id: "string", reason: "string" }).array() });
+
+export const HfList = type({ id: "string", license: "string", downloads: "number", likes: "number", gated: "boolean", languages: "string[]", url: "string" }).array();
+export type HfHit = (typeof HfList.infer)[number];
+export const HfInfo = type({ partial: "boolean", splits: type({ config: "string", split: "string", bytes: "number", files: "unknown[]" }).array() });
+export type HfSplit = (typeof HfInfo.infer)["splits"][number];
+export const HfStarted = type({ id: "string", bytes: "number", files: "number" });
+export const HfJobList = type({ id: "string", name: "string", dataset: "string", state: "'running' | 'done' | 'failed' | 'cancelled'", rows: "number", shards: "number", bytes: "number", filesDone: "number", filesTotal: "number", column: "string", "error?": "string" }).array();
+
+export const MODALITIES = [["text", "text"], ["image", "images"], ["audio", "audio"], ["video", "video"]] as const;

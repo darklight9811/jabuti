@@ -1,0 +1,30 @@
+import { registerWebMcp } from "@/features/webmcp/app/register";
+import { queryClient } from "@/shared/lib/query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { Outlet, useNavigate } from "@tanstack/react-router";
+import { Menu, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Resizer, useWidth } from "@/shared/components/resizer";
+import { getServerUrl } from "@/shared/lib/server-url";
+import { Sidebar } from "@/features/shell/ui/sidebar";
+import { Onboarding } from "@/features/onboarding/ui/onboarding";
+
+/** The frame of every page: sidebar, content, and the onboarding gate until a model server is chosen. */
+export function AppShell() {
+  const [menu, setMenu] = useState(false), nav = useWidth("jabuti-nav-w", 224, 160, 360);
+  const go = useNavigate();
+  useEffect(() => registerWebMcp((to) => void go({ to })), [go]); // the studio's features as WebMCP tools for a browser agent
+  return (
+    <QueryClientProvider client={queryClient}>
+      {!getServerUrl() ? <main className="p-6"><Onboarding /></main> : <div className="flex h-screen flex-col md:flex-row">
+        <div className="flex items-center justify-between border-b bg-card px-4 py-2 md:hidden">
+          <span className="font-semibold text-primary">🐢 jabuti</span>
+          <button aria-label="Menu" className="rounded-md p-2 hover:bg-accent" onClick={() => setMenu((m) => !m)}>{menu ? <X className="size-5" /> : <Menu className="size-5" />}</button>
+        </div>
+        <Sidebar open={menu} onNavigate={() => setMenu(false)} width={nav.w} />
+        <Resizer width={nav.w} onChange={nav.set} onReset={nav.reset} label="Resize the sidebar" />
+        <main className={`${menu ? "hidden md:block" : ""} min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-8 md:py-6`}><Outlet /></main>
+      </div>}
+    </QueryClientProvider>
+  );
+}

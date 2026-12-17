@@ -1,0 +1,11 @@
+import { type } from "arktype";
+
+export const Job = type({ step: "number", steps: "number", done: "boolean", workers: "number", strategy: "string", history: "number[]", tokenizer: "string", "port?": "number" }).or("null");
+export const Runs = type({ name: "string", kind: "'run' | 'adapter'", bytes: "number", at: "number" }).array();
+export const TrainForm = type({
+  mixture: "string > 0", steps: "number.integer > 0", strategy: "'sync' | 'async'", workers: "1 <= number.integer <= 16", batch: "number.integer > 0",
+  ctx: "number.integer > 0", dim: "number.integer > 0", heads: "number.integer > 0", layers: "number.integer > 0", lr: "number > 0", "init?": "string", rank: "number.integer >= 0",
+  "teacher?": "string", "alpha?": "number", temp: "number > 0", backend: "string", clip: "number >= 0", noise: "number >= 0", maxEps: "number >= 0", secure: "boolean",
+  viaChunks: "boolean", localSteps: "number.integer >= 1", codec: "string", checkpointing: "boolean",
+});
+export type TrainForm = typeof TrainForm.infer;
