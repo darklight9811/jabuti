@@ -11,7 +11,7 @@ import css from "../styles.css?url";
 const groups = [
   ["", [["/", "Home"]]],
   ["Dataset", [["/entries", "Entries"], ["/mixtures", "Mixtures"]]],
-  ["Inference", [["/generate", "Generate"]]],
+  ["Inference", [["/models", "Models"], ["/generate", "Generate"]]],
   ["Training", [["/training", "Training"], ["/annotation", "Annotation"], ["/evals", "Evaluation"], ["/performance", "Performance"]]],
   ["Config", [["/settings", "Settings"], ["/tokenizers", "Tokenizers"]]], // other pages are being reworked one by one and added back here
 ] as const;

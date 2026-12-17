@@ -52,7 +52,7 @@ function Home() {
         <Stat to="/entries" title="Datasets" value={num(d.length)} sub={`${num(entries)} entries · ${size(bytes)}${d.length > folders ? ` · ${d.length - folders} not folders` : ""}`} />
         <Stat to="/mixtures" title="Mixtures" value={num(s?.workspace.mixtures.length ?? 0)} sub="how datasets are blended for training" />
         <Stat to="/tokenizers" title="Tokenizers" value={num(s?.tokenizers.length ?? 0)} sub={`${s?.tokenizers.filter((t) => t.id.startsWith("custom/")).length ?? 0} trained by you`} />
-        <Stat to="/training" title="Models" value={num((s?.runs.length ?? 0) + (s?.adapters.length ?? 0))} sub={`${s?.runs.length ?? 0} runs · ${s?.adapters.length ?? 0} adapters · ${s?.bases.length ?? 0} base`} />
+        <Stat to="/models" title="Models" value={num((s?.runs.length ?? 0) + (s?.adapters.length ?? 0))} sub={`${s?.runs.length ?? 0} runs · ${s?.adapters.length ?? 0} adapters · ${s?.bases.length ?? 0} base`} />
         <Stat to="/evals" title="Evaluation" value={`${scored} scored`} sub={`${tasks} task(s)${ev.data?.queue.length ? ` · ${ev.data.queue.length} waiting for a rating` : ""}`} />
         <Stat to="/performance" title="Last run speed" value={run ? `${run.tokensPerSec.toFixed(0)} tok/s` : "–"} sub={run ? `${run.label} · ${run.workers} worker(s) · ${run.verdict}` : "no recorded run yet"} />
         <Stat to="/performance" title="Recorded runs" value={num(perf.data?.runs.length ?? 0)} sub="in the performance history" />
