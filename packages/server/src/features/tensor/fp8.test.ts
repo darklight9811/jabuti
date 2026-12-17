@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { GPT } from "../model/index.ts";
 import { AdamW, applyGrads, computeGrads } from "../training/index.ts";
-import { backend, cpu, setBackend, useBackend } from "./index.ts";
+import { backend, cpu, matmul, setBackend, sum, Tensor, useBackend } from "./index.ts";
 import { nativeAvailable } from "./app/native.ts";
 
 // An independent oracle: every finite non-negative value of each format, from its bit layout, and the nearest one with ties to the even code.
@@ -73,4 +73,24 @@ test.skipIf(!nativeAvailable())("an FP8 step lands close to the f32 step, and an
   setBackend(cpu);
   expect(f8).toBeLessThan(Math.log(60) - 1.5); // learned
   expect(Math.abs(f8 - f32)).toBeLessThan(0.35 * f32 + 0.2);
+});
+
+import { cudaFp8Available } from "./app/cuda.ts";
+
+test.skipIf(!cudaFp8Available())("cuda-fp8 tensor-core matmul tracks f32 cuda on awkward shapes, forward and both gradients", () => {
+  const r = (n: number, s: number) => { let x = s; return Float32Array.from({ length: n }, () => ((x = (x * 1664525 + 1013904223) >>> 0) / 2 ** 32 - 0.5) * 2); };
+  const run = (id: string, M: number, K: number, N: number) => {
+    useBackend(id);
+    const a = new Tensor(r(M * K, 1), [M, K], true), b = new Tensor(r(K * N, 2), [K, N], true), d = backend().dev!;
+    d.begin([a, b]);
+    const y = matmul(a, b); sum(y).backward();
+    const out = d.download(y); d.end();
+    return [out, a.grad!, b.grad!] as const;
+  };
+  const cos = (x: Float32Array, y: Float32Array) => { let d = 0, p = 0, q = 0; x.forEach((v, i) => { d += v * y[i]!; p += v * v; q += y[i]! * y[i]!; }); return d / Math.sqrt(p * q); };
+  for (const [M, K, N] of [[40, 70, 50], [513, 300, 97], [256, 256, 256]] as const) {
+    const f = run("cuda", M, K, N), g = run("cuda-fp8", M, K, N);
+    f.forEach((v, i) => expect(cos(v, g[i]!)).toBeGreaterThan(0.998));
+  }
+  setBackend(cpu);
 });

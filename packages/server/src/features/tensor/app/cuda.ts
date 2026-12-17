@@ -1,5 +1,6 @@
 import { dlopen, ptr } from "bun:ffi";
 import type { Backend } from "../domain/backend.ts";
+import { FP8_NAMES, FP8_PTX } from "./cuda-fp8.ts";
 import { MATMUL_PTX } from "./cuda-matmul.ts";
 import { KERNELS, KERNEL_NAMES, makeOps } from "./cuda-ops.ts";
 
@@ -18,6 +19,7 @@ const lib = () => dlopen(process.platform === "win32" ? "nvcuda.dll" : "libcuda.
   cuInit: { args: ["u32"], returns: "i32" },
   cuDeviceGetCount: { args: ["ptr"], returns: "i32" },
   cuDeviceGet: { args: ["ptr", "i32"], returns: "i32" },
+  cuDeviceGetAttribute: { args: ["ptr", "i32", "i32"], returns: "i32" },
   cuDeviceGetName: { args: ["ptr", "i32", "i32"], returns: "i32" },
   cuCtxCreate_v2: { args: ["ptr", "u32", "i32"], returns: "i32" },
   cuModuleLoadData: { args: ["ptr", "ptr"], returns: "i32" },
@@ -38,6 +40,16 @@ export const cudaAvailable = () => {
   try { const c = lib(), n = new Int32Array(1); return c.cuInit(0) === 0 && c.cuDeviceGetCount(n) === 0 && n[0]! > 0; } catch { return false; }
 };
 
+/** Does device 0 have FP8 tensor cores (compute capability 8.9 or newer: Ada, Hopper, Blackwell)? */
+export const cudaFp8Available = () => {
+  try {
+    const c = lib(), dev = new Int32Array(1), v = new Int32Array(1);
+    if (c.cuInit(0) !== 0 || c.cuDeviceGet(dev, 0) !== 0) return false;
+    c.cuDeviceGetAttribute(v, 75, dev[0]!); const major = v[0]!; c.cuDeviceGetAttribute(v, 76, dev[0]!);
+    return major * 10 + v[0]! >= 89;
+  } catch { return false; }
+};
+
 /** The name of device 0, for the studio. */
 export const cudaName = () => { const c = lib(), dev = new Int32Array(1), name = new Uint8Array(128); c.cuInit(0); c.cuDeviceGet(dev, 0); c.cuDeviceGetName(name, 128, dev[0]!); return new TextDecoder().decode(name).split("\0")[0]!; };
 
@@ -52,10 +64,15 @@ const session = () => {
   ck(c.cuModuleLoadData(mod, cstr(PTX + KERNELS)), "kernel load");
   const fns: Record<string, bigint> = {};
   for (const n of ["matmul", "matmulbig", ...KERNEL_NAMES]) { ck(c.cuModuleGetFunction(cell, mod[0]!, cstr(n)), `kernel ${n}`); fns[n] = cell[0]!; }
+  if (cudaFp8Available()) { // a second module: the FP8 kernels need a newer PTX version and target than the rest
+    const m8 = new BigUint64Array(1);
+    ck(c.cuModuleLoadData(m8, cstr(FP8_PTX)), "fp8 kernel load");
+    for (const n of FP8_NAMES) { ck(c.cuModuleGetFunction(cell, m8[0]!, cstr(n)), `kernel ${n}`); fns[n] = cell[0]!; }
+  }
   return (S = { c, fns });
 };
 
-export const cuda = (): Backend & { init(): void } => {
+export const cuda = (fp8 = false): Backend & { init(): void } => {
   let c: ReturnType<typeof lib>, fn = 0n, ops: ReturnType<typeof makeOps> | undefined;
   const a = slot(), b = slot(), o = slot(), params = new BigUint64Array(12), ints = new Uint32Array(9), ptrs = new BigUint64Array(3), cell = new BigUint64Array(1);
   params.set([BigInt(ptr(ptrs, 0)), BigInt(ptr(ptrs, 8)), BigInt(ptr(ptrs, 16))]);
@@ -73,9 +90,10 @@ export const cuda = (): Backend & { init(): void } => {
     return s.p;
   };
   return {
-    id: "cuda",
+    id: fp8 ? "cuda-fp8" : "cuda",
+    ...(fp8 ? { fp8: true } : {}),
     init,
-    get dev() { init(); return (ops ??= makeOps(c, session().fns, ck)); },
+    get dev() { init(); return (ops ??= makeOps(c, session().fns, ck, fp8)); },
     matmul(out, x, y, M, K, N, ta, tb, acc) {
       init();
       const pa = need(a, M * K * 4), pb = need(b, K * N * 4), po = need(o, M * N * 4);
