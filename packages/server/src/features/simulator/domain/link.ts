@@ -1,7 +1,7 @@
 import { decodePayload, encodePayload, type Joined, type Link, type Node, type Update } from "../../distributed/index.ts";
 import type { PeerProfile } from "./profile.ts";
 
-const sleep = (ms: number) => (ms > 0 ? new Promise<void>((r) => setTimeout(r, ms)) : Promise.resolve());
+export const sleep = (ms: number) => (ms > 0 ? new Promise<void>((r) => setTimeout(r, ms)) : Promise.resolve());
 
 export interface PeerStats { id: string; steps: number; bytesOut: number; bytesIn: number; drops: number; left: boolean }
 

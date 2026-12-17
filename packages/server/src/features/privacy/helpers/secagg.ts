@@ -1,5 +1,4 @@
-const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
-const unhex = (h: string) => Uint8Array.from(h.match(/../g)!.map((x) => parseInt(x, 16)));
+import { hex, unhex } from "../../governance/index.ts";
 const ECDH = { name: "ECDH", namedCurve: "P-256" } as const;
 
 /** Per-job key pair: peers agree on a secret with every other peer; the coordinator only ever relays public keys. */

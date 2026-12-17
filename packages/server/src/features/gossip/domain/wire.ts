@@ -1,10 +1,10 @@
+import { sleep } from "../../simulator/domain/link.ts";
 import { bench } from "../../bench/index.ts";
 import type { GossipPeer } from "./peer.ts";
 
 /** How one peer reaches another. Returns the averaged weights, or null if the other side is gone / lost the message. */
 export interface Wire { exchange(to: string, from: string, w: Float32Array): Promise<{ avg: Float32Array; peers?: string[] } | null> }
 
-const sleep = (ms: number) => (ms > 0 ? new Promise<void>((r) => setTimeout(r, ms)) : Promise.resolve());
 
 /** In-process wire with latency and packet loss, for the simulator and the studio. */
 export const memWire = (peers: Map<string, GossipPeer>, o: { latencyMs?: number; dropRate?: number; r: () => number }): Wire => ({

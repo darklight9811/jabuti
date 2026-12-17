@@ -9,5 +9,4 @@ export { httpHandler, serveHttp, httpLink } from "./io/transports/http.ts";
 export { wsRoutes, serveWs, wsLink } from "./io/transports/ws.ts";
 export { connect } from "./domain/link.ts";
 export { runWorker } from "./app/worker.ts";
-export { failoverLink } from "./app/failover.ts";
 export { serve } from "./io/serve.ts";

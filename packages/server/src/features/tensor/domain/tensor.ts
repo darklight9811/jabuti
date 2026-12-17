@@ -31,8 +31,6 @@ export class Tensor {
 
 export const tensor = (data: ArrayLike<number>, shape: number[], requiresGrad = false) =>
   new Tensor(Float32Array.from(data), shape, requiresGrad);
-export const zeros = (shape: number[], requiresGrad = false) =>
-  new Tensor(new Float32Array(shape.reduce((a, b) => a * b, 1)), shape, requiresGrad);
 
 /** Build an op result; `back` receives the output grad and accumulates into parents. */
 export const op = (data: Float32Array, shape: number[], parents: Tensor[], back: (g: Float32Array) => void) => {

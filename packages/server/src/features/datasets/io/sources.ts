@@ -15,7 +15,7 @@ const govern = (c: SourceConfig, s: Sample): Sample | null => {
 };
 
 const EXT: Record<string, RegExp> = { image: /\.(png|jpe?g|webp|gif|bmp)$/i, audio: /\.(wav|mp3|flac|ogg|opus|m4a|aac)$/i, video: /\.(mp4|webm|mkv|mov|avi)$/i };
-const norm = (p: string) => p.toLowerCase().replace(/\s+/g, " ").trim();
+export const norm = (p: string) => p.toLowerCase().replace(/\s+/g, " ").trim();
 
 /** Benchmark folders (evals/…) are held out: they must never feed a training mixture (contamination, and the safety items are sensitive). */
 const guard = (c: SourceConfig) => { if ("path" in c && /(^|[\\/])evals([\\/]|$)/i.test(c.path)) throw new Error(`source ${c.id}: ${c.path} is an evaluation folder and cannot be used for training`); };
