@@ -1,34 +1,24 @@
-import { sha256 } from "../governance/index.ts";
 import type { Nat } from "../network/index.ts";
 
 export type Lang = "en" | "pt";
-export const STEPS = ["welcome", "terms", "check", "limits", "data", "join", "first", "done"] as const;
+export const STEPS = ["welcome", "check", "limits", "data", "join", "first", "done"] as const;
 export type Step = (typeof STEPS)[number];
 /** Every user-visible string in both languages; a test fails if one is missing. */
 export const T: Record<string, Record<Lang, string>> = {
   welcome: { en: "Welcome. A node trains a shared Brazilian model with other people's computers. Only model updates leave your machine; your files never do unless you choose to contribute data.", pt: "Bem-vindo. Um nó treina um modelo brasileiro compartilhado com os computadores de outras pessoas. Só atualizações do modelo saem da sua máquina; seus arquivos nunca saem, a menos que você escolha contribuir com dados." },
   modes: { en: "Pick a mode: receiver (use the model), contributor (lend compute), or contributor + data.", pt: "Escolha um modo: receptor (usar o modelo), contribuidor (emprestar computação) ou contribuidor + dados." },
-  terms: { en: "Read and accept the contributor terms, acceptable-use policy and privacy notice (drafts pending legal review).", pt: "Leia e aceite os termos de contribuição, a política de uso aceitável e o aviso de privacidade (rascunhos aguardando revisão jurídica)." },
   check: { en: "We check your hardware and connection and suggest a role. We will not promise more than your machine can do.", pt: "Verificamos seu hardware e sua conexão e sugerimos um papel. Não prometemos mais do que sua máquina consegue fazer." },
   limits: { en: "Set your limits: CPU/GPU share, memory, bandwidth, monthly data, hours, only on power, only when idle. Defaults are conservative.", pt: "Defina seus limites: uso de CPU/GPU, memória, banda, dados por mês, horários, só na tomada, só quando ociosa. Os padrões são conservadores." },
   data: { en: "Optional: share data. You see exactly what will be shared, PII is removed locally first, and nothing leaves before you confirm each source.", pt: "Opcional: compartilhar dados. Você vê exatamente o que será compartilhado, dados pessoais são removidos localmente antes, e nada sai sem você confirmar cada fonte." },
   join: { en: "Connecting to the model server and fetching the job and model.", pt: "Conectando ao servidor de modelos e baixando a tarefa e o modelo." },
   first: { en: "Running a small verified task so you can see your first contribution.", pt: "Executando uma pequena tarefa verificada para você ver sua primeira contribuição." },
-  done: { en: "Done. You can pause or leave at any time, rotate your key, request data deletion, and report problems from the dashboard.", pt: "Pronto. Você pode pausar ou sair a qualquer momento, trocar sua chave, pedir a remoção de dados e relatar problemas no painel." },
+  done: { en: "Done. You can pause or leave at any time, request data deletion, and report problems from the dashboard.", pt: "Pronto. Você pode pausar ou sair a qualquer momento, pedir a remoção de dados e relatar problemas no painel." },
   "rec.receiver": { en: "Your machine is better used as a receiver (use the model).", pt: "Sua máquina é mais útil como receptor (usar o modelo)." },
   "rec.adapter": { en: "Contributor with adapters only: small updates suit your hardware.", pt: "Contribuidor apenas com adaptadores: atualizações pequenas combinam com seu hardware." },
   "rec.full": { en: "Contributor: your hardware can train full model shards.", pt: "Contribuidor: seu hardware consegue treinar fatias completas do modelo." },
   "rec.relay": { en: "Needs a relay: your network blocks direct connections, traffic will go through a volunteer relay.", pt: "Precisa de relay: sua rede bloqueia conexões diretas, o tráfego passará por um relay voluntário." },
-  "rec.refuse": { en: "Terms declined: you cannot join.", pt: "Termos recusados: você não pode entrar." },
 };
 export const t = (k: string, l: Lang) => T[k]?.[l] ?? `?${k}`;
-
-// ---------------- terms ----------------
-export const TERMS_VERSION = "2026-01-draft";
-export interface Consents { compute: boolean; data: boolean; publicCredit: boolean; relay: boolean }
-export interface Acceptance { termsVersion: string; consents: Consents; at: number }
-export const acceptTerms = (consents: Consents, version = TERMS_VERSION, at = Date.now()): Acceptance => ({ termsVersion: version, consents, at });
-export const validAcceptance = (a: Acceptance | undefined, current = TERMS_VERSION) => !!a && a.termsVersion === current; // re-required whenever the terms version changes
 
 // ---------------- hardware + network -> recommendation ----------------
 export interface Hardware { cpuCores: number; ramGB: number; diskGB: number; gpu?: { vramGB: number; webgpu?: boolean }; backend: "cpu" | "webgpu" | "native"; benchMs?: number /* time of the short benchmark step */ }
@@ -57,42 +47,3 @@ export const allowedNow = (l: Limits, ctx: { hour: number; onBattery: boolean; i
   if (ctx.usedGB >= l.monthlyGB) return { ok: false, why: "monthly data cap reached" };
   return { ok: true, why: "" };
 };
-
-// ---------------- the flow ----------------
-export interface State { step: Step; lang: Lang; mode?: "receiver" | "contributor" | "contributor+data"; node?: string; acceptance?: Acceptance; rec?: Recommendation; limits: Limits; sources: { id: string; license?: string; confirmed: boolean; pii: number }[]; joined?: { role: string; parent: string }; first?: { ok: boolean; samples: number }; declined?: boolean }
-export class Flow {
-  s: State;
-  constructor(lang: Lang = "en") { this.s = { step: "welcome", lang, limits: { ...defaultLimits }, sources: [] }; }
-  private at(i: Step) { if (STEPS.indexOf(this.s.step) < STEPS.indexOf(i)) throw new Error(`finish "${this.s.step}" first`); }
-  private go(next: Step) { if (STEPS.indexOf(next) > STEPS.indexOf(this.s.step)) this.s.step = next; }
-  text() { return t(this.s.step, this.s.lang); }
-  chooseMode(m: NonNullable<State["mode"]>) { this.s.mode = m; this.go("terms"); }
-  terms(a: Acceptance) {
-    this.at("terms");
-    if (!validAcceptance(a)) throw new Error("terms acceptance missing or for an old version");
-    if (!a.consents.compute && !a.consents.data) { this.s.declined = true; throw new Error(t("rec.refuse", this.s.lang)); }
-    this.s.acceptance = a; this.go("check");
-  }
-  check(hw: Hardware, net: Net) { this.at("check"); this.s.rec = recommend(hw, net); if (this.s.mode !== "receiver" && this.s.rec.mode === "receiver") this.s.mode = "receiver"; this.go("limits"); return this.s.rec; } // never over-promise: weak hardware gets receiver-only
-  limits(l: Partial<Limits>) { this.at("limits"); this.s.limits = { ...this.s.limits, ...l }; this.go("data"); }
-  /** Data sources need a per-source confirmation after the local PII preview; nothing is "shared" until then. */
-  addSource(id: string, license: string | undefined, pii: number) { this.at("data"); this.s.sources.push({ id, license, confirmed: false, pii }); }
-  confirmSource(id: string) { const x = this.s.sources.find((y) => y.id === id); if (!x) throw new Error("unknown source"); if (!x.license) throw new Error("set a licence for this source first"); x.confirmed = true; }
-  shared() { return this.s.sources.filter((x) => x.confirmed).map((x) => x.id); }
-  skipData() { this.at("data"); this.go("join"); }
-  nextFromData() { this.at("data"); this.go("join"); }
-  join(role: string, parent: string) { this.at("join"); this.s.joined = { role, parent }; this.go("first"); }
-  firstContribution(r: { ok: boolean; samples: number }) { this.at("first"); this.s.first = r; if (r.ok) this.go("done"); }
-}
-
-// ---------------- leave and delete, funnel ----------------
-/** What a one-click leave does; the caller executes the list. Deletion also files the data-rights request. */
-export const leavePlan = (o: { deleteData: boolean; node: string }) => [
-  { do: "stop jobs and close connections" },
-  ...(o.deleteData ? [{ do: "delete caches and contributed data from this machine" }, { do: "file a data-deletion request (LGPD)", request: { kind: "delete" as const, subject: o.node } }] : []),
-];
-export type Stage = "invited" | "installed" | "joined" | "first" | "d7" | "d30";
-/** Funnel without personal data: counts per stage, and the most common stop reasons. */
-export const funnel = (evs: { id: string; stage: Stage; failure?: string }[]) => { const by = new Map<Stage, Set<string>>(); const why = new Map<string, number>(); for (const e of evs) { (by.get(e.stage) ?? by.set(e.stage, new Set()).get(e.stage)!).add(e.id); if (e.failure) why.set(e.failure, (why.get(e.failure) ?? 0) + 1); } const order: Stage[] = ["invited", "installed", "joined", "first", "d7", "d30"]; return { stages: order.map((s) => ({ stage: s, n: by.get(s)?.size ?? 0 })), reasons: [...why].sort((a, b) => b[1] - a[1]).map(([reason, n]) => ({ reason, n })) }; };
-export const diagnosticsBundle = (o: Record<string, unknown>) => JSON.parse(JSON.stringify(o, (k, v) => (/key|secret|token|password|path|email|ip/i.test(k) ? "[redacted]" : v))); // redacted before leaving the machine
-export const hashOf = sha256;

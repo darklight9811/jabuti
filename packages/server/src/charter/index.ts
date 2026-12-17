@@ -1,5 +1,3 @@
-import { sha256 } from "../governance/index.ts";
-
 // ================= licence compatibility =================
 /** ASSUMPTION-LEVEL matrix (a draft for legal review, not advice): can material under `input` licence be used to train a model released under `out`? */
 const PERMISSIVE = ["CC0-1.0", "MIT", "Apache-2.0", "BSD-3-Clause", "CC-BY-4.0", "public-domain"];
@@ -33,32 +31,3 @@ export const releaseBlockers = (r: ReleaseRecord) => {
   if (r.type === "stable" && !r.licences?.ok) b.push("licence compatibility check missing or failing");
   return b;
 };
-
-// ================= data rights (LGPD) =================
-export type RightKind = "access" | "correct" | "delete" | "takedown";
-export interface RightsRequest { id: string; kind: RightKind; subject: string; sources: { source: string; sampleId?: string }[]; at: number; dueAt: number; status: "received" | "in-progress" | "done" | "refused"; affected?: { mixtures: string[]; checkpoints: { ref: string; action: string }[] }; counter?: string }
-export const SLA_DAYS = 15; // LGPD art. 19 gives 15 days for a full declaration: a draft assumption, review with counsel
-export class DataRights {
-  readonly items: RightsRequest[] = [];
-  constructor(private now = () => Date.now()) {}
-  /** `subject` is stored hashed: the request queue must not become a list of people. */
-  receive(kind: RightKind, subject: string, sources: RightsRequest["sources"]) {
-    const r: RightsRequest = { id: sha256(`${kind}|${subject}|${this.now()}`).slice(0, 12), kind, subject: sha256(subject).slice(0, 16), sources, at: this.now(), dueAt: this.now() + SLA_DAYS * 86_400_000, status: "received" };
-    this.items.push(r);
-    return r;
-  }
-  /** Marks mixtures that use an affected source, and checkpoints trained on those mixtures; each gets a documented action (retrain, drop adapter, unlearn, or a stated limitation). */
-  assess(id: string, mixtures: Record<string, string[]>, checkpoints: { ref: string; mixture: string; adapter?: boolean }[]) {
-    const r = this.items.find((x) => x.id === id); if (!r) throw new Error("unknown request");
-    if (r.kind === "access" || r.kind === "correct") { r.status = "in-progress"; return r; }
-    const srcs = new Set(r.sources.map((s) => s.source)), ms = Object.entries(mixtures).filter(([, s]) => s.some((x) => srcs.has(x))).map(([m]) => m);
-    r.affected = { mixtures: ms, checkpoints: checkpoints.filter((c) => ms.includes(c.mixture)).map((c) => ({ ref: c.ref, action: c.adapter ? "remove the adapter and retrain it without the data" : "next scheduled retrain excludes the data; documented limitation until then (targeted unlearning is research-grade)" })) };
-    r.status = "in-progress";
-    return r;
-  }
-  close(id: string, status: "done" | "refused", note: string) { const r = this.items.find((x) => x.id === id)!; r.status = status; return r; }
-  overdue() { return this.items.filter((r) => r.status !== "done" && r.status !== "refused" && this.now() > r.dueAt); }
-  /** Anonymous counts for the transparency report. */
-  counts() { const c: Record<string, number> = {}; for (const r of this.items) c[`${r.kind}:${r.status}`] = (c[`${r.kind}:${r.status}`] ?? 0) + 1; return c; }
-}
-

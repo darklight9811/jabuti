@@ -16,7 +16,7 @@ import { filterPairs, loadPairs, PRESETS, pairTasks } from "../bilingual/index.t
 import { runQuality } from "../quality/index.ts";
 import { quantizeCheckpoint } from "../training/index.ts";
 import { Swarm } from "../gossip/index.ts";
-import { buildManifest, checkSource, defaultPolicy, drift, entryOf, loadIdentity, redact, scanText, verifyManifest, type DeletionRequest, type Manifest, type Policy } from "../governance/index.ts";
+import { buildManifest, checkSource, defaultPolicy, drift, entryOf, redact, scanText, verifyManifest, type DeletionRequest, type Manifest, type Policy } from "../governance/index.ts";
 import { generate } from "../inference/index.ts";
 import { backends } from "../tensor/index.ts";
 import { hfInfo, runImport, searchHf, type HfJob } from "../datasets/huggingface.ts";
@@ -440,13 +440,13 @@ export const startServer = ({
       }
       case "GET /api/gov": {
         const mdir = join(govDir, "manifests"), ms = (() => { try { return readdirSync(mdir).map((x) => x.slice(0, -5)); } catch { return []; } })();
-        return json({ policy: await policyOf(), publicKey: (await loadIdentity(join(govDir, "key.json"))).publicKey, requests: await requestsOf(), manifests: ms });
+        return json({ policy: await policyOf(), requests: await requestsOf(), manifests: ms });
       }
       case "PUT /api/gov/policy": await Bun.write(join(govDir, "policy.json"), JSON.stringify(body)); return json({ ok: true });
       case "POST /api/gov/manifest": {
         const cfg = (await loadWorkspace(workspacePath)).sources.find((x) => x.id === body.source);
         if (!cfg) throw new Error("unknown source");
-        const { pii: _p, exclude: _e, ...raw } = cfg, m = await buildManifest(await loadIdentity(join(govDir, "key.json")), cfg.id, cfg.license ?? "", cfg.origin ?? "", openSource(raw as typeof cfg).samples());
+        const { pii: _p, exclude: _e, ...raw } = cfg, m = await buildManifest(cfg.id, cfg.license ?? "", cfg.origin ?? "", openSource(raw as typeof cfg).samples());
         await Bun.write(join(govDir, "manifests", `${cfg.id}.json`), JSON.stringify(m));
         return json({ entries: m.entries.length, root: m.root });
       }
@@ -455,7 +455,7 @@ export const startServer = ({
         if (!m || !cfg) return json({ error: "no manifest: build one first" }, 404);
         const { pii: _p, exclude: _e, ...raw } = cfg, now: ReturnType<typeof entryOf>[] = [], pii: Record<string, number> = {};
         for await (const smp of openSource(raw as typeof cfg).samples()) { now.push(entryOf(smp.id, smp.raw as string)); if (typeof smp.raw === "string") pii[smp.id] = scanText(smp.raw).length; }
-        return json({ valid: await verifyManifest(m), signer: m.signer, at: m.at, license: m.license, origin: m.origin, root: m.root, drift: drift(m, now), entries: m.entries.slice(0, 200).map((e) => ({ ...e, pii: pii[e.id] ?? 0 })), total: m.entries.length });
+        return json({ valid: verifyManifest(m), at: m.at, license: m.license, origin: m.origin, root: m.root, drift: drift(m, now), entries: m.entries.slice(0, 200).map((e) => ({ ...e, pii: pii[e.id] ?? 0 })), total: m.entries.length });
       }
       case "POST /api/gov/scan": { const f = scanText(body.text); return json({ findings: f, redacted: redact(body.text, f) }); }
       case "POST /api/gov/request": {
