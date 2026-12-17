@@ -1,6 +1,6 @@
 import { Elysia } from "elysia";
-import { startServer } from "@jabuti/server/src/api/index.ts";
-import { storage } from "@jabuti/server/src/storage/index.ts";
+import { startServer } from "@jabuti/server/src/server.ts";
+import { storage } from "@jabuti/server/src/features/storage/index.ts";
 
 /** The model server's one public URL. The studio asks for it on first run (onboarding) and calls it directly. */
 const port = +(process.env.PORT ?? 3000);

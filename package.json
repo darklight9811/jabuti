@@ -8,7 +8,7 @@
     "studio": "bun --filter @jabuti/studio dev",
     "test": "bun test packages",
     "typecheck": "bun run --filter '*' typecheck",
-    "bench": "bun packages/server/src/bench/run.ts",
-    "bench:save": "bun packages/server/src/bench/run.ts --save"
+    "bench": "bun packages/server/src/features/bench/app/run.ts",
+    "bench:save": "bun packages/server/src/features/bench/app/run.ts --save"
   }
 }
