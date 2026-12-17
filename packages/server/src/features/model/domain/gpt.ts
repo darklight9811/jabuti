@@ -1,9 +1,11 @@
-import { add, checkpoint, embedding, gelu, layerNorm, matmul, reshape, scale, softmax, tensor, Tensor, transpose, rng, randn } from "../../tensor/index.ts";
+import { add, checkpoint, embedding, gatherRows, gelu, layerNorm, matmul, moeCombine, mul, reshape, scale, softmax, sum, tensor, Tensor, topkGate, transpose, rng, randn } from "../../tensor/index.ts";
 
 export type LoraTarget = "q" | "k" | "v" | "o" | "w1" | "w2";
 /** Low-rank adapters on the chosen matrices: y = xW + (x A B) * alpha/rank. The base is frozen; only A and B train. */
 export interface LoraConfig { rank: number; alpha: number; targets: LoraTarget[] }
-export interface GPTConfig { vocab: number; ctx: number; dim: number; heads: number; layers: number; lora?: LoraConfig; /** recompute each block in backward instead of storing its activations (less memory, ~1/3 more compute) */ checkpoint?: boolean }
+/** Mixture of experts: every block's feed-forward becomes `experts` feed-forwards of `hidden` (default 4*dim) units, and each token goes through its `topk` best by a learned router. `aux` weights the load-balancing loss (default 0.01). */
+export interface MoeConfig { experts: number; topk: number; hidden?: number; aux?: number }
+export interface GPTConfig { vocab: number; ctx: number; dim: number; heads: number; layers: number; lora?: LoraConfig; moe?: MoeConfig; /** recompute each block in backward instead of storing its activations (less memory, ~1/3 more compute) */ checkpoint?: boolean }
 export interface Param { name: string; t: Tensor; adapter?: boolean }
 
 const maskCache = new Map<number, Tensor>();
@@ -20,12 +22,15 @@ const causal = (T: number) => {
 /** GPT-style decoder. Heads are separate weight matrices (no permute op needed): outputs are summed, which equals concat + Wo. */
 export class GPT {
   params: Param[] = [];
+  /** Load-balancing loss of the last forward pass (MoE models), for the trainer to add to the loss. */
+  aux: Tensor | null = null;
   private p = new Map<string, Tensor>();
 
   /** `init: false` skips the random draw (zeros instead) for callers that overwrite every weight straight away: loading a checkpoint, importing GPT-2. */
   constructor(public cfg: GPTConfig, seed = 1, init = true) {
     const { vocab, ctx, dim, heads, layers } = cfg, hs = dim / heads, r = rng(seed);
     if (dim % heads) throw new Error("dim must be divisible by heads");
+    if (cfg.moe && cfg.checkpoint) throw new Error("moe does not combine with activation checkpointing");
     const make = (name: string, shape: number[], std: number, fill?: number, adapter = false) => {
       const n = shape.reduce((a, b) => a * b, 1);
       const d = new Float32Array(n);
@@ -46,8 +51,17 @@ export class GPT {
       }
       make(`${l}.bo`, [dim], 0, 0);
       make(`${l}.ln2.g`, [dim], 0, 1); make(`${l}.ln2.b`, [dim], 0, 0);
-      make(`${l}.w1`, [dim, 4 * dim], 0.02); make(`${l}.b1`, [4 * dim], 0, 0);
-      make(`${l}.w2`, [4 * dim, dim], proj); make(`${l}.b2`, [dim], 0, 0);
+      if (cfg.moe) {
+        const H = cfg.moe.hidden ?? 4 * dim;
+        make(`${l}.router`, [dim, cfg.moe.experts], 0.02);
+        for (let e = 0; e < cfg.moe.experts; e++) {
+          make(`${l}.e${e}.w1`, [dim, H], 0.02); make(`${l}.e${e}.b1`, [H], 0, 0);
+          make(`${l}.e${e}.w2`, [H, dim], proj); make(`${l}.e${e}.b2`, [dim], 0, 0);
+        }
+      } else {
+        make(`${l}.w1`, [dim, 4 * dim], 0.02); make(`${l}.b1`, [4 * dim], 0, 0);
+        make(`${l}.w2`, [4 * dim, dim], proj); make(`${l}.b2`, [dim], 0, 0);
+      }
     }
     make("lnf.g", [dim], 0, 1); make("lnf.b", [dim], 0, 0);
 
@@ -73,10 +87,27 @@ export class GPT {
     return a ? add(y, scale(matmul(matmul(x, a), this.w(`${name}.B`)), this.cfg.lora!.alpha / this.cfg.lora!.rank)) : y;
   };
 
+  /** Routed feed-forward: each token runs through its top-k experts only (the matmuls see just the rows routed to them), outputs mixed by the gates. Also records the load-balancing loss. */
+  private moeFfn(h: Tensor, l: number) {
+    const { experts: E, topk: K } = this.cfg.moe!, N = h.shape[0]!, w = this.w, lin = this.lin;
+    const logits = matmul(h, w(`${l}.router`)), { gates, idx } = topkGate(logits, K);
+    const rows: number[][] = Array.from({ length: E }, () => []), slots: number[][] = Array.from({ length: E }, () => []);
+    for (let t = 0; t < N; t++) for (let j = 0; j < K; j++) { const e = idx[t * K + j]!; rows[e]!.push(t); slots[e]!.push(j); }
+    const used = rows.flatMap((r, e) => (r.length ? [e] : [])), ys = used.map((e) => {
+      const xe = gatherRows(h, Int32Array.from(rows[e]!));
+      return add(lin(gelu(add(lin(xe, `${l}.e${e}.w1`), w(`${l}.e${e}.b1`))), `${l}.e${e}.w2`), w(`${l}.e${e}.b2`));
+    });
+    // Switch-style balance: E * sum_e (share of routed slots sent to e) * (mean router probability of e); minimal when both are uniform
+    const f = Float32Array.from(rows, (r) => r.length / (N * K)), aux = scale(sum(mul(softmax(logits), tensor(f, [E]))), E / N);
+    this.aux = this.aux ? add(this.aux, aux) : aux;
+    return moeCombine(gates, ys, used.map((e) => Int32Array.from(rows[e]!)), used.map((e) => Int32Array.from(slots[e]!)), N);
+  }
+
   /** ids: B*T tokens row-major -> logits [B*T, vocab]. Output head is tied to wte. */
   forward(ids: Int32Array, B: number, T: number): Tensor {
     const { ctx, dim, heads, layers } = this.cfg, hs = dim / heads, w = this.w, lin = this.lin;
     if (T > ctx) throw new Error(`T=${T} > ctx=${ctx}`);
+    this.aux = null;
     const pos = new Int32Array(B * T).map((_, i) => i % T);
     let x = add(embedding(w("wte"), ids), embedding(w("wpe"), pos));
     const block = (l: number, x: Tensor) => {
@@ -92,6 +123,7 @@ export class GPT {
       }
       x = add(x, add(att!, w(`${l}.bo`)));
       const h2 = layerNorm(x, w(`${l}.ln2.g`), w(`${l}.ln2.b`));
+      if (this.cfg.moe) return add(x, this.moeFfn(h2, l));
       return add(x, add(lin(gelu(add(lin(h2, `${l}.w1`), w(`${l}.b1`))), `${l}.w2`), w(`${l}.b2`)));
     };
     for (let l = 0; l < layers; l++) x = this.cfg.checkpoint ? checkpoint((xi) => block(l, xi), x) : block(l, x);
