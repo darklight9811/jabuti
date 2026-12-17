@@ -1,14 +1,11 @@
 import { dlopen } from "bun:ffi";
-import { existsSync } from "node:fs";
+import { libBuilt, libPath } from "../../native/lib.ts";
 import type { Backend, Kernels } from "../domain/backend.ts";
 
 /**
  * The Rust kernels in `native/` (threaded, AVX2+FMA matmul and the tensor ops with their backward passes), loaded through `bun:ffi`. Build them with `bun run build:native`.
  * `JABUTI_NATIVE` points at another copy of the library; `JABUTI_THREADS` sets the size of its thread pool (default: every logical core).
  */
-const file = process.platform === "win32" ? "jabuti_native.dll" : process.platform === "darwin" ? "libjabuti_native.dylib" : "libjabuti_native.so";
-const where = () => process.env.JABUTI_NATIVE ?? new URL(`../../../../../../native/target/release/${file}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-
 const sym = {
   jb_matmul_batch: { args: ["ptr", "ptr", "ptr", "u32", "u32", "u32", "u32", "u32", "u32", "u32", "u32", "u32", "u32"], returns: "void" },
   jb_matmul: { args: ["ptr", "ptr", "ptr", "u32", "u32", "u32", "u32", "u32", "u32"], returns: "void" },
@@ -35,10 +32,10 @@ const sym = {
   jb_adamw: { args: ["ptr", "ptr", "ptr", "ptr", "u32", "f32", "f32", "f32", "f32", "f32", "f32", "f32", "f32"], returns: "void" },
 } as const;
 
-const load = () => dlopen(where(), sym).symbols;
+const load = () => dlopen(libPath(), sym).symbols;
 
 /** Is the library built (and loadable)? */
-export const nativeAvailable = () => { try { return existsSync(where()) && !!load(); } catch { return false; } };
+export const nativeAvailable = () => { try { return libBuilt() && !!load(); } catch { return false; } };
 
 export const native = (): Backend => {
   const s = load();
