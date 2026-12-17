@@ -2,6 +2,7 @@ import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
 import { MessageSquare, Menu, Plus, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { Resizer, useWidth } from "@/components/resizer";
 import { queryClient, stateQuery } from "../lib/db";
 import { getServerUrl } from "../lib/server-url";
 import { Onboarding } from "./onboarding";
@@ -34,7 +35,7 @@ function ChatButton() {
 }
 
 function Shell() {
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState(false), nav = useWidth("jabuti-nav-w", 224, 160, 360);
   return (
     <QueryClientProvider client={queryClient}>
       {!getServerUrl() ? <main className="p-6"><Onboarding /></main> : <div className="flex h-screen flex-col md:flex-row">
@@ -42,7 +43,7 @@ function Shell() {
           <span className="font-semibold text-primary">🐢 jabuti</span>
           <button aria-label="Menu" className="rounded-md p-2 hover:bg-accent" onClick={() => setMenu((m) => !m)}>{menu ? <X className="size-5" /> : <Menu className="size-5" />}</button>
         </div>
-        <nav onClick={() => setMenu(false)} className={`${menu ? "block" : "hidden"} min-h-0 flex-1 overflow-y-auto border-r bg-card p-4 md:block md:w-56 md:flex-none md:shrink-0`}>
+        <nav onClick={() => setMenu(false)} className={`${menu ? "block" : "hidden"} min-h-0 flex-1 overflow-y-auto border-r bg-card p-4 md:block md:w-[var(--nav)] md:flex-none md:shrink-0`} style={{ "--nav": `${nav.w}px` } as React.CSSProperties}>
           <h1 className="mb-3 hidden text-lg font-semibold text-primary md:block">🐢 jabuti</h1>
           <div className="mb-2"><ChatButton /></div>
           {groups.map(([group, links]) => (
@@ -55,6 +56,7 @@ function Shell() {
             </div>
           ))}
         </nav>
+        <Resizer width={nav.w} onChange={nav.set} onReset={nav.reset} label="Resize the sidebar" />
         <main className={`${menu ? "hidden md:block" : ""} min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-8 md:py-6`}><Outlet /></main>
       </div>}
     </QueryClientProvider>

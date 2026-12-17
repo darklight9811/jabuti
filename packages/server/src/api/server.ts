@@ -22,6 +22,8 @@ import { backends } from "../tensor/index.ts";
 import { hfInfo, runImport, searchHf, type HfJob } from "../datasets/huggingface.ts";
 import { openDb } from "../db/index.ts";
 import { generateText } from "../datasets/openrouter.ts";
+import { mcpPool, type McpServer } from "../mcp/client.ts";
+import { searchSources } from "../rag/search.ts";
 import { bench, bottleneck, chromeTrace, matmulBench, opBench } from "../bench/index.ts";
 import { applyAdapter, getWeights, loadGPT2, mergeLora, readAdapter, saveAdapter, withLora, type GPT } from "../model/index.ts";
 import { BPE, compare, efficiency, ensureTokenizers, get, list, register, saveBPE, trainBPEWeighted, unregister } from "../tokenizers/index.ts";
@@ -49,6 +51,11 @@ export const startServer = ({
   let sqlite: ReturnType<typeof openDb> | undefined; // opened on first use so servers that never touch settings create no file
   const hfJobs = new Map<string, HfJob>(); // imports running or recently finished; in memory, so a server restart forgets them
   const kv = () => (sqlite ??= openDb(join(root, "jabuti.db")));
+  const pool = mcpPool(), MASK = "•••";
+  const mcpServers = (): McpServer[] => { try { return JSON.parse(kv().get("mcp.servers") ?? "[]"); } catch { return []; } };
+  /** Secrets in env and headers are never sent back to the browser: they come out as ••• and a ••• on save keeps the stored value. */
+  const masked = (o?: Record<string, string>) => (o ? Object.fromEntries(Object.keys(o).map((k) => [k, MASK])) : undefined);
+  const keepSecrets = (now: Record<string, string> | undefined, was: Record<string, string> | undefined) => (now ? Object.fromEntries(Object.entries(now).map(([k, v]) => [k, v === MASK ? (was?.[k] ?? "") : String(v)])) : undefined);
   const openrouter = () => ({ apiKey: kv().get("openrouter.key") ?? "", model: kv().get("openrouter.model") ?? "" });
   const govDir = join(root, "governance"), jsonOr = async <T,>(p: string, d: T): Promise<T> => ((await Bun.file(p).exists()) ? await Bun.file(p).json() : d);
   const policyOf = () => jsonOr<Policy>(join(govDir, "policy.json"), defaultPolicy), requestsOf = () => jsonOr<DeletionRequest[]>(join(govDir, "requests.json"), []);
@@ -197,6 +204,32 @@ export const startServer = ({
           const es = x.kind === "folder" ? await listEntries(x.path).catch(() => null) : null;
           return { id: x.id, kind: x.kind, modality: x.modality, license: x.license ?? null, origin: x.origin ?? null, dedup: !!x.dedup, entries: es?.length ?? null, bytes: es ? es.reduce((n, e) => n + e.bytes, 0) : null };
         })));
+      }
+      case "GET /api/settings/mcp": return json({ servers: mcpServers().map((m) => ({ ...m, env: masked(m.env), headers: masked(m.headers) })) });
+      case "PUT /api/settings/mcp": { // the whole list at once; stdio servers are commands this machine will run
+        const was = mcpServers(), list = (Array.isArray(body.servers) ? body.servers : []).map((x: any): McpServer => {
+          const id = String(x.id ?? "").trim(), old = was.find((w) => w.id === id), transport = x.transport === "http" ? "http" : "stdio";
+          if (!/^[\w-]{1,40}$/.test(id)) throw new Error("a server id is letters, digits, - and _");
+          if (transport === "stdio" && !String(x.command ?? "").trim()) throw new Error(`${id}: a command is needed`);
+          if (transport === "http" && !/^https?:\/\//.test(String(x.url ?? ""))) throw new Error(`${id}: the url must start with http:// or https://`);
+          return { id, name: String(x.name ?? "").trim() || id, enabled: x.enabled !== false, transport, ...(transport === "stdio" ? { command: String(x.command).trim(), args: (x.args ?? []).map(String), env: keepSecrets(x.env, old?.env) } : { url: String(x.url).trim(), headers: keepSecrets(x.headers, old?.headers) }) };
+        });
+        if (new Set(list.map((m: McpServer) => m.id)).size !== list.length) throw new Error("server ids must be different");
+        kv().set("mcp.servers", JSON.stringify(list));
+        pool.keep(list.map((m: McpServer) => m.id));
+        return json({ ok: true });
+      }
+      case "GET /api/mcp/tools": return json(await Promise.all(mcpServers().filter((m) => m.enabled).map(async (m) => {
+        try { return { server: m.id, name: m.name, tools: await pool.get(m).tools() }; } catch (e) { return { server: m.id, name: m.name, tools: [], error: (e as Error).message }; }
+      })));
+      case "POST /api/mcp/call": {
+        const m = mcpServers().find((x) => x.id === body.server && x.enabled);
+        if (!m) throw new Error("unknown or disabled MCP server");
+        return json(await pool.get(m).call(String(body.tool), body.args && typeof body.args === "object" ? body.args : {}));
+      }
+      case "POST /api/rag/search": { // keyword search over text datasets, for the chat's "use my data"
+        const all = (await loadWorkspace(workspacePath)).sources, want = Array.isArray(body.sources) ? body.sources.map(String) : null;
+        return json({ hits: await searchSources(want ? all.filter((c) => want.includes(c.id)) : all, String(body.query ?? ""), +body.k || 3) });
       }
       case "GET /api/settings/openrouter": { // never returns the key itself, only whether one is stored and its last 4 characters
         const { apiKey, model } = openrouter();
@@ -572,8 +605,17 @@ export const startServer = ({
         return json(job && { step: job.c.step, steps: job.c.job.steps, done: job.c.done, workers: job.c.workers.size, strategy: job.strategy, history: job.c.history.map((h) => h.loss), tokenizer: job.tokenizer, privacy: job.c.job.privacy ? { ...job.c.job.privacy, epsilon: job.c.accountant.epsilon, rounds: job.c.accountant.rounds, delta: job.c.accountant.delta } : null, port: server.port });
       case "POST /api/generate": {
         const m = body.model || body.base ? await modelFor(body.model ?? `base:${body.base}`) : null, model = m?.model ?? job?.c.model ?? (await modelFor("latest")).model, t = get(m?.tokenizer ?? body.tokenizer ?? job?.tokenizer ?? "text/bytes");
-        const out = generate(model, t.encode(body.prompt), { n: +body.n, temperature: +body.temperature, topK: 40 });
-        return json({ text: t.decode(out) });
+        // body.parts = text and image/audio pieces in order (base64 files): media is tokenized with image/patch or audio/mulaw in front of the text that follows it
+        const media = (kind: string, data: string) => {
+          const mt = get(kind === "image" ? "image/patch" : kind === "audio" ? "audio/mulaw" : "");
+          if (mt.vocabSize > model.cfg.vocab) throw new Error(`this model cannot read ${kind}: its vocabulary (${model.cfg.vocab}) is smaller than ${mt.id} (${mt.vocabSize}). Train it on a mixture that includes ${kind}.`);
+          return mt.encode(new Uint8Array(Buffer.from(String(data), "base64")));
+        };
+        const pieces: Int32Array[] = Array.isArray(body.parts) ? body.parts.slice(0, 64).map((p: any) => (typeof p.text === "string" ? t.encode(p.text) : media(String(p.kind), p.data))) : [t.encode(body.prompt)];
+        const ids = new Int32Array(pieces.reduce((n, p) => n + p.length, 0));
+        pieces.reduce((o, p) => (ids.set(p, o), o + p.length), 0);
+        const out = generate(model, ids, { n: +body.n, temperature: +body.temperature, topK: 40 });
+        return json({ text: t.decode(out), promptTokens: ids.length, ctx: model.cfg.ctx });
       }
     }
     return json({ error: "not found" }, 404);

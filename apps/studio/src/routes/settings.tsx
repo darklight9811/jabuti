@@ -2,8 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { PageHeader } from "@/components/page-header";
 import { createFileRoute } from "@tanstack/react-router";
 import { type } from "arktype";
-import { Check, Server, ShieldCheck, Sparkles, Trash2, UserRound } from "lucide-react";
+import { Check, MessageSquare, Plug, Server, ShieldCheck, Sparkles, Trash2, UserRound } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { McpSettings } from "@/components/mcp-settings";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -16,6 +17,7 @@ import { queryClient } from "../lib/db";
 import { openrouterQuery } from "../lib/openrouter";
 import { Any } from "../lib/schemas";
 import { getServerUrl, setServerUrl } from "../lib/server-url";
+import { loadBase, saveBase } from "../lib/chat-logic";
 import { Err, useAct, useFields } from "../lib/ui";
 
 export const Route = createFileRoute("/settings")({ component: Settings });
@@ -34,18 +36,22 @@ const Panel = ({ title, note, children }: { title: string; note: string; childre
 function Settings() {
   return (
     <div className="space-y-6">
-      <PageHeader crumbs={[{ label: "Settings" }]} title="Settings" description={"Connection, data policy and who you annotate as."} />
+      <PageHeader crumbs={[{ label: "Settings" }]} title="Settings" description={"Connection, data policy, how the chat behaves, who you annotate as, and the services the studio can use."} />
       <Tabs defaultValue="general">
         <TabsList>
           <TabsTrigger value="general"><Server />General</TabsTrigger>
           <TabsTrigger value="policy"><ShieldCheck />Data policy</TabsTrigger>
+          <TabsTrigger value="chat"><MessageSquare />Chat</TabsTrigger>
           <TabsTrigger value="annotator"><UserRound />Annotator</TabsTrigger>
           <TabsTrigger value="openrouter"><Sparkles />OpenRouter</TabsTrigger>
+          <TabsTrigger value="mcp"><Plug />MCP</TabsTrigger>
         </TabsList>
         <TabsContent value="general" className="grid gap-5"><Connection /></TabsContent>
         <TabsContent value="policy" className="grid gap-5"><Policy /><PiiTest /></TabsContent>
+        <TabsContent value="chat"><BasePrompt /></TabsContent>
         <TabsContent value="annotator"><Annotator /></TabsContent>
         <TabsContent value="openrouter"><OpenRouter /></TabsContent>
+        <TabsContent value="mcp"><McpSettings /></TabsContent>
       </Tabs>
     </div>
   );
@@ -108,6 +114,31 @@ function PiiTest() {
       <Textarea rows={3} {...f.bind("text")} />
       <div className="flex items-center gap-3"><Button variant="outline" disabled={scan.isPending} onClick={() => scan.mutate({ text: f.v.text })}>Test filter</Button><Err m={scan} /></div>
       {scan.data && <pre>{scan.data.findings.map((x) => `${x.kind}: ${x.text}`).join("\n") || "nothing found"}{"\n→ "}{scan.data.redacted}</pre>}
+    </Panel>
+  );
+}
+
+const PERSONAS = [
+  ["Friendly (PT-BR)", "Você é o Jabuti, um assistente simpático e paciente. Responda sempre em português do Brasil, em tom leve e acolhedor, com frases curtas e exemplos do dia a dia."],
+  ["Concise", "You are a direct assistant. Answer in as few words as possible. No greetings, no filler, no apologies. Match the language the user writes in."],
+  ["Formal", "Você é um assistente formal e preciso. Use linguagem culta, trate o usuário por \"você\" com respeito e justifique as respostas em poucas frases."],
+  ["Teacher", "You are a patient teacher. Explain step by step, use a simple example, and end with one question to check understanding. Answer in the user's language."],
+] as const;
+
+/** The base prompt for the chat: who the model is and how it speaks. Kept in this browser. */
+function BasePrompt() {
+  const [saved, setSaved] = useState(loadBase), [text, setText] = useState(saved), [ok, setOk] = useState(false);
+  const bytes = new TextEncoder().encode(text.trim()).length;
+  return (
+    <Panel title="Base prompt" note="Sent with every chat message, right before it, as a “### Sistema:” section. Use it to give the model a personality, a way of speaking, or ground rules. Leave it empty for none.">
+      <div className="flex flex-wrap gap-2">{PERSONAS.map(([name, p]) => <Button key={name} type="button" size="sm" variant="outline" onClick={() => { setText(p); setOk(false); }}>{name}</Button>)}</div>
+      <Textarea rows={7} placeholder="You are…" value={text} onChange={(e) => { setText(e.target.value); setOk(false); }} />
+      <p className="text-xs text-muted-foreground">About {bytes} tokens for a byte-level model. Small models read only a short window of text, so a long base prompt leaves little room for the conversation. Models follow it only if they were trained on text with a “### Sistema:” section; others may ignore it.</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button disabled={text.trim() === saved} onClick={() => { saveBase(text); setSaved(text.trim()); setOk(true); }}>Save</Button>
+        {saved && <Button variant="ghost" className="text-destructive hover:bg-destructive/15" onClick={() => { saveBase(""); setSaved(""); setText(""); setOk(false); }}><Trash2 />Remove</Button>}
+        {ok && <span className="flex items-center gap-1.5 text-sm text-primary"><Check className="size-4" />Saved</span>}
+      </div>
     </Panel>
   );
 }
