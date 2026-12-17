@@ -1,3 +1,5 @@
+import { dlopen } from "bun:ffi";
+import { libBuilt, libPath } from "../../../native/lib.ts";
 import type { Tokenizer } from "../../domain/tokenizer.ts";
 
 // GPT-2 byte-level BPE: every byte maps to a printable unicode char, so any text round-trips.
@@ -12,12 +14,27 @@ function range(a: number, b: number) { return Array.from({ length: b - a + 1 }, 
 
 export const PRETOKENIZE = /'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+/gu;
 
+/** The Rust encoder (`native/src/bpe.rs`), when the library is built. Same output as the TypeScript below, which stays as the fallback and the reference. */
+const rust = (() => {
+  let lib: ReturnType<typeof open> | null | undefined;
+  function open() {
+    return dlopen(libPath(), {
+      jb_bpe_new: { args: ["ptr", "u32", "ptr", "u32", "ptr"], returns: "ptr" },
+      jb_bpe_free: { args: ["ptr"], returns: "void" },
+      jb_bpe_encode: { args: ["ptr", "ptr", "u32", "ptr"], returns: "u32" },
+    }).symbols;
+  }
+  return () => (lib === undefined ? (lib = process.env.JABUTI_NATIVE_BPE === "0" || !libBuilt() ? null : (() => { try { return open(); } catch { return null; } })()) : lib);
+})();
+const handles = new FinalizationRegistry<number>((h) => rust()?.jb_bpe_free(h as never));
+
 export class BPE implements Tokenizer<string> {
   readonly modality = "text";
   readonly vocabSize: number;
   private rank = new Map<string, number>();
   private inv: string[] = [];
   private cache = new Map<string, number[]>();
+  private h: number | null | undefined; // native encoder: undefined = not built yet, null = unavailable for this vocab
 
   constructor(readonly id: string, readonly vocab: Record<string, number>, readonly merges: [string, string][]) {
     merges.forEach(([a, b], i) => this.rank.set(`${a} ${b}`, i));
@@ -48,7 +65,32 @@ export class BPE implements Tokenizer<string> {
   /** The tokens (as vocab strings) a byte-mapped word splits into under this tokenizer; used to continue training from it. */
   tokensOf(word: string) { return this.word(word).map((i) => this.inv[i]!); }
 
+  private native() {
+    if (this.h !== undefined) return this.h;
+    const lib = rust();
+    this.h = null;
+    if (lib) {
+      const v = new TextEncoder().encode(Object.entries(this.vocab).map(([t, i]) => `${t} ${i}`).join("\n")), m = new TextEncoder().encode(this.merges.map((p) => p.join(" ")).join("\n"));
+      const bytes = Int32Array.from({ length: 256 }, (_, b) => this.vocab[b2u.get(b)!] ?? -1);
+      if (!bytes.includes(-1)) {
+        const h = lib.jb_bpe_new(v, v.length, m, m.length, bytes) as unknown as number;
+        if (h) { this.h = h; handles.register(this, h); }
+      }
+    }
+    return this.h;
+  }
+
   encode(text: string) {
+    const h = text ? this.native() : null;
+    if (h) {
+      const bytes = new TextEncoder().encode(text), out = new Int32Array(bytes.length), n = rust()!.jb_bpe_encode(h as never, bytes, bytes.length, out);
+      return out.slice(0, n);
+    }
+    return this.encodeJs(text);
+  }
+
+  /** The reference implementation; also what runs when the native library is not built. */
+  encodeJs(text: string) {
     const ids: number[] = [];
     for (const m of text.match(PRETOKENIZE) ?? []) ids.push(...this.word([...new TextEncoder().encode(m)].map((b) => b2u.get(b)!).join("")));
     return Int32Array.from(ids);
