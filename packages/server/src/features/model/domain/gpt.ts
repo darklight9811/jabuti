@@ -1,9 +1,13 @@
-import { add, checkpoint, embedding, gelu, layerNorm, matmul, reshape, scale, softmax, tensor, Tensor, transpose, rng, randn } from "../../tensor/index.ts";
+import { add, checkpoint, embedding, gatherRows, gelu, layerNorm, matmul, moeCombine, mul, reshape, scale, softmax, sum, tensor, Tensor, topkGate, transpose, rng, randn } from "../../tensor/index.ts";
 
 export type LoraTarget = "q" | "k" | "v" | "o" | "w1" | "w2";
 /** Low-rank adapters on the chosen matrices: y = xW + (x A B) * alpha/rank. The base is frozen; only A and B train. */
 export interface LoraConfig { rank: number; alpha: number; targets: LoraTarget[] }
-export interface GPTConfig { vocab: number; ctx: number; dim: number; heads: number; layers: number; lora?: LoraConfig; /** recompute each block in backward instead of storing its activations (less memory, ~1/3 more compute) */ checkpoint?: boolean }
+/** Multi-head latent attention: keys and values are rebuilt per head from one shared `kvRank`-wide latent per token (`x*Wdkv`, then `c*Wuk_h`, `c*Wuv_h`), and queries optionally pass through a `qRank` bottleneck. Fewer parameters, and a decoder only has to keep the latent per token (`kvRank` floats per layer instead of `2*dim`). */
+export interface MlaConfig { kvRank: number; qRank?: number }
+/** Mixture of experts: every block's feed-forward becomes `experts` feed-forwards of `hidden` (default 4*dim) units, and each token goes through its `topk` best by a learned router. `aux` weights the load-balancing loss (default 0.01). */
+export interface MoeConfig { experts: number; topk: number; hidden?: number; aux?: number }
+export interface GPTConfig { vocab: number; ctx: number; dim: number; heads: number; layers: number; lora?: LoraConfig; moe?: MoeConfig; mla?: MlaConfig; /** recompute each block in backward instead of storing its activations (less memory, ~1/3 more compute) */ checkpoint?: boolean }
 export interface Param { name: string; t: Tensor; adapter?: boolean }
 
 const maskCache = new Map<number, Tensor>();
@@ -20,12 +24,15 @@ const causal = (T: number) => {
 /** GPT-style decoder. Heads are separate weight matrices (no permute op needed): outputs are summed, which equals concat + Wo. */
 export class GPT {
   params: Param[] = [];
+  /** Load-balancing loss of the last forward pass (MoE models), for the trainer to add to the loss. */
+  aux: Tensor | null = null;
   private p = new Map<string, Tensor>();
 
   /** `init: false` skips the random draw (zeros instead) for callers that overwrite every weight straight away: loading a checkpoint, importing GPT-2. */
   constructor(public cfg: GPTConfig, seed = 1, init = true) {
     const { vocab, ctx, dim, heads, layers } = cfg, hs = dim / heads, r = rng(seed);
     if (dim % heads) throw new Error("dim must be divisible by heads");
+    if (cfg.moe && cfg.checkpoint) throw new Error("moe does not combine with activation checkpointing");
     const make = (name: string, shape: number[], std: number, fill?: number, adapter = false) => {
       const n = shape.reduce((a, b) => a * b, 1);
       const d = new Float32Array(n);
@@ -39,15 +46,33 @@ export class GPT {
     const proj = 0.02 / Math.sqrt(2 * layers);
     for (let l = 0; l < layers; l++) {
       make(`${l}.ln1.g`, [dim], 0, 1); make(`${l}.ln1.b`, [dim], 0, 0);
-      for (let h = 0; h < heads; h++) {
+      if (cfg.mla) {
+        const { kvRank, qRank } = cfg.mla;
+        make(`${l}.dkv`, [dim, kvRank], 0.02);
+        if (qRank) make(`${l}.dq`, [dim, qRank], 0.02);
+        for (let h = 0; h < heads; h++) {
+          make(`${l}.${h}.q`, [qRank ?? dim, hs], 0.02); make(`${l}.${h}.uk`, [kvRank, hs], 0.02);
+          make(`${l}.${h}.uv`, [kvRank, hs], 0.02); make(`${l}.${h}.o`, [hs, dim], proj);
+          make(`${l}.${h}.qb`, [hs], 0, 0);
+        }
+      } else for (let h = 0; h < heads; h++) {
         make(`${l}.${h}.q`, [dim, hs], 0.02); make(`${l}.${h}.k`, [dim, hs], 0.02);
         make(`${l}.${h}.v`, [dim, hs], 0.02); make(`${l}.${h}.o`, [hs, dim], proj);
         for (const b of ["qb", "kb", "vb"]) make(`${l}.${h}.${b}`, [hs], 0, 0); // zero-init; GPT-2 checkpoints carry them
       }
       make(`${l}.bo`, [dim], 0, 0);
       make(`${l}.ln2.g`, [dim], 0, 1); make(`${l}.ln2.b`, [dim], 0, 0);
-      make(`${l}.w1`, [dim, 4 * dim], 0.02); make(`${l}.b1`, [4 * dim], 0, 0);
-      make(`${l}.w2`, [4 * dim, dim], proj); make(`${l}.b2`, [dim], 0, 0);
+      if (cfg.moe) {
+        const H = cfg.moe.hidden ?? 4 * dim;
+        make(`${l}.router`, [dim, cfg.moe.experts], 0.02);
+        for (let e = 0; e < cfg.moe.experts; e++) {
+          make(`${l}.e${e}.w1`, [dim, H], 0.02); make(`${l}.e${e}.b1`, [H], 0, 0);
+          make(`${l}.e${e}.w2`, [H, dim], proj); make(`${l}.e${e}.b2`, [dim], 0, 0);
+        }
+      } else {
+        make(`${l}.w1`, [dim, 4 * dim], 0.02); make(`${l}.b1`, [4 * dim], 0, 0);
+        make(`${l}.w2`, [4 * dim, dim], proj); make(`${l}.b2`, [dim], 0, 0);
+      }
     }
     make("lnf.g", [dim], 0, 1); make("lnf.b", [dim], 0, 0);
 
@@ -73,25 +98,68 @@ export class GPT {
     return a ? add(y, scale(matmul(matmul(x, a), this.w(`${name}.B`)), this.cfg.lora!.alpha / this.cfg.lora!.rank)) : y;
   };
 
+  /** Routed feed-forward: each token runs through its top-k experts only (the matmuls see just the rows routed to them), outputs mixed by the gates. Also records the load-balancing loss. */
+  private moeFfn(h: Tensor, l: number) {
+    const { experts: E, topk: K } = this.cfg.moe!, N = h.shape[0]!, w = this.w, lin = this.lin;
+    const logits = matmul(h, w(`${l}.router`)), { gates, idx } = topkGate(logits, K);
+    const rows: number[][] = Array.from({ length: E }, () => []), slots: number[][] = Array.from({ length: E }, () => []);
+    for (let t = 0; t < N; t++) for (let j = 0; j < K; j++) { const e = idx[t * K + j]!; rows[e]!.push(t); slots[e]!.push(j); }
+    const used = rows.flatMap((r, e) => (r.length ? [e] : [])), ys = used.map((e) => {
+      const xe = gatherRows(h, Int32Array.from(rows[e]!));
+      return add(lin(gelu(add(lin(xe, `${l}.e${e}.w1`), w(`${l}.e${e}.b1`))), `${l}.e${e}.w2`), w(`${l}.e${e}.b2`));
+    });
+    // Switch-style balance: E * sum_e (share of routed slots sent to e) * (mean router probability of e); minimal when both are uniform
+    const f = Float32Array.from(rows, (r) => r.length / (N * K)), aux = scale(sum(mul(softmax(logits), tensor(f, [E]))), E / N);
+    this.aux = this.aux ? add(this.aux, aux) : aux;
+    return moeCombine(gates, ys, used.map((e) => Int32Array.from(rows[e]!)), used.map((e) => Int32Array.from(slots[e]!)), N);
+  }
+
+  /** One decoding step for a latent-attention model: the token at position `pos` goes in, the logits of the next token come out. `cache` keeps only the latent (`kvRank` floats per layer per token); scores and values are taken against it directly
+   *  by folding the key and value up-projections into the query and the output (`q*Wuk^T`, `(p*C)*Wuv`), so keys and values are never rebuilt. Same numbers as `forward`, one token at a time. */
+  stepMLA(id: number, pos: number, cache: Float32Array[]): Float32Array {
+    const mla = this.cfg.mla;
+    if (!mla) throw new Error("stepMLA needs a model with cfg.mla");
+    const { dim, heads, layers } = this.cfg, hs = dim / heads, w = this.w, lin = this.lin, r = mla.kvRank;
+    let x = add(embedding(w("wte"), Int32Array.of(id)), embedding(w("wpe"), Int32Array.of(pos)));
+    for (let l = 0; l < layers; l++) {
+      const h = layerNorm(x, w(`${l}.ln1.g`), w(`${l}.ln1.b`));
+      cache[l]!.set(lin(h, `${l}.dkv`).data, pos * r);
+      const C = new Tensor(cache[l]!.subarray(0, (pos + 1) * r), [pos + 1, r]), cq = mla.qRank ? lin(h, `${l}.dq`) : h;
+      let att: Tensor | null = null;
+      for (let i = 0; i < heads; i++) {
+        const q = add(lin(cq, `${l}.${i}.q`), w(`${l}.${i}.qb`)), qa = matmul(q, transpose(w(`${l}.${i}.uk`)));
+        const p = softmax(scale(matmul(qa, transpose(C)), 1 / Math.sqrt(hs))), o = lin(matmul(matmul(p, C), w(`${l}.${i}.uv`)), `${l}.${i}.o`);
+        att = att ? add(att, o) : o;
+      }
+      x = add(x, add(att!, w(`${l}.bo`)));
+      const h2 = layerNorm(x, w(`${l}.ln2.g`), w(`${l}.ln2.b`));
+      x = add(x, this.cfg.moe ? this.moeFfn(h2, l) : add(lin(gelu(add(lin(h2, `${l}.w1`), w(`${l}.b1`))), `${l}.w2`), w(`${l}.b2`)));
+    }
+    return matmul(layerNorm(x, w("lnf.g"), w("lnf.b")), transpose(w("wte"))).data;
+  }
+
   /** ids: B*T tokens row-major -> logits [B*T, vocab]. Output head is tied to wte. */
   forward(ids: Int32Array, B: number, T: number): Tensor {
     const { ctx, dim, heads, layers } = this.cfg, hs = dim / heads, w = this.w, lin = this.lin;
     if (T > ctx) throw new Error(`T=${T} > ctx=${ctx}`);
+    this.aux = null;
     const pos = new Int32Array(B * T).map((_, i) => i % T);
     let x = add(embedding(w("wte"), ids), embedding(w("wpe"), pos));
     const block = (l: number, x: Tensor) => {
       const h = layerNorm(x, w(`${l}.ln1.g`), w(`${l}.ln1.b`));
       let att: Tensor | null = null;
+      const mla = this.cfg.mla, c = mla ? lin(h, `${l}.dkv`) : null, cq = mla?.qRank ? lin(h, `${l}.dq`) : h;
       for (let i = 0; i < heads; i++) {
-        const q = reshape(add(lin(h, `${l}.${i}.q`), w(`${l}.${i}.qb`)), [B, T, hs]);
-        const k = reshape(add(lin(h, `${l}.${i}.k`), w(`${l}.${i}.kb`)), [B, T, hs]);
-        const v = reshape(add(lin(h, `${l}.${i}.v`), w(`${l}.${i}.vb`)), [B, T, hs]);
+        const q = reshape(add(lin(cq, `${l}.${i}.q`), w(`${l}.${i}.qb`)), [B, T, hs]);
+        const k = reshape(mla ? lin(c!, `${l}.${i}.uk`) : add(lin(h, `${l}.${i}.k`), w(`${l}.${i}.kb`)), [B, T, hs]);
+        const v = reshape(mla ? lin(c!, `${l}.${i}.uv`) : add(lin(h, `${l}.${i}.v`), w(`${l}.${i}.vb`)), [B, T, hs]);
         const a = matmul(softmax(add(scale(matmul(q, transpose(k)), 1 / Math.sqrt(hs)), causal(T))), v);
         const o = lin(reshape(a, [B * T, hs]), `${l}.${i}.o`);
         att = att ? add(att, o) : o;
       }
       x = add(x, add(att!, w(`${l}.bo`)));
       const h2 = layerNorm(x, w(`${l}.ln2.g`), w(`${l}.ln2.b`));
+      if (this.cfg.moe) return add(x, this.moeFfn(h2, l));
       return add(x, add(lin(gelu(add(lin(h2, `${l}.w1`), w(`${l}.b1`))), `${l}.w2`), w(`${l}.b2`)));
     };
     for (let l = 0; l < layers; l++) x = this.cfg.checkpoint ? checkpoint((xi) => block(l, xi), x) : block(l, x);

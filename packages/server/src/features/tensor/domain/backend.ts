@@ -58,6 +58,18 @@ export interface Kernels {
   xent(p: F, logits: F, targets: Int32Array, V: number): number;
   xentBack(y: F, p: F, targets: Int32Array, s: number, V: number): void;
   adamw(w: F, g: F, m: F, v: F, o: AdamStep): void;
+  /** Softmax `p` of each row of `logits` and the log-probability `lp` of each row's target; `y += w[r] * (p[r] - onehot)` row by row. */
+  logp(p: F, lp: F, logits: F, targets: Int32Array, V: number): void;
+  xentBackW(y: F, p: F, targets: Int32Array, w: F, V: number): void;
+  /** FP8 numerics: `out` = `src` ([rows, cols]) rounded to 8-bit floats with one scale per `tr x tc` tile, as dequantized f32. `fmt` 0 = E4M3, 1 = E5M2. */
+  fq(out: F, src: F, rows: number, cols: number, tr: number, tc: number, fmt: 0 | 1): void;
+  /** Mixture-of-experts routing (see `helpers/moe-ops.ts`). */
+  topkGate(logits: F, idx: Int32Array, gates: F, N: number, E: number, k: number): void;
+  topkGateBack(gl: F, g: F, gates: F, idx: Int32Array, N: number, E: number, k: number): void;
+  gather(out: F, src: F, rows: Int32Array, D: number): void;
+  scatterAdd(y: F, g: F, rows: Int32Array, D: number): void;
+  combine(out: F, y: F, rows: Int32Array, w: F, D: number): void;
+  combineBack(gy: F, gw: F, g: F, y: F, rows: Int32Array, w: F, D: number): void;
 }
 
 /** The only hot kernel. Swap this (WebGPU, native FFI) without touching ops or models. */
@@ -67,6 +79,8 @@ export interface Backend {
   readonly dev?: DeviceOps;
   /** Present on the native CPU backend: whole ops in Rust, not just `matmul`. */
   readonly kernels?: Kernels;
+  /** Weight matmuls run with FP8 operands (needs `kernels.fq`): the mixed-precision recipe, with f32 master weights and f32 accumulation. */
+  readonly fp8?: boolean;
   /** out (+)= op(a) · op(b); op(a) is MxK (a stored KxM if ta), op(b) is KxN (b stored NxK if tb). */
   matmul(out: Float32Array, a: Float32Array, b: Float32Array, M: number, K: number, N: number, ta: boolean, tb: boolean, acc: boolean): void;
 }

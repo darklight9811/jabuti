@@ -33,11 +33,12 @@ export const registerBackend = (b: Backend) => void registry.set(b.id, b);
 /** Add the NVIDIA GPU backend when a CUDA driver and device are present. Done by the server, not on import, so a machine without one (and the tests) see only the CPU backends. */
 export const registerCuda = () => { if (!registry.has("cuda") && cudaAvailable()) registerBackend(cuda()); return registry.has("cuda"); };
 /** Add the Rust CPU backend when `native/` has been built (`bun run build:native`). */
-export const registerNative = () => { if (!registry.has("native") && nativeAvailable()) registerBackend(native()); return registry.has("native"); };
+/** Also adds `native-fp8`: the same kernels with weight matmuls in FP8 (E4M3 operands, E5M2 gradients, per-tile scales, f32 accumulate and master weights). */
+export const registerNative = () => { if (!registry.has("native") && nativeAvailable()) { const n = native(); registerBackend(n); registerBackend({ ...n, id: "native-fp8", fp8: true }); } return registry.has("native"); };
 export const backends = () => [...registry.values()];
 export const useBackend = (id: string) => {
   if (id === "cuda") registerCuda(); // a worker process starts empty: find the GPU on demand
-  if (id === "native") registerNative();
+  if (id === "native" || id === "native-fp8") registerNative();
   const b = registry.get(id);
   if (!b) throw new Error(`unknown backend ${id} (have: ${[...registry.keys()].join(", ")})`);
   setBackend(b);
