@@ -84,7 +84,7 @@ const defs: Record<string, [string, string]> = {
   xentb: ["y:p p:p tg:p gs:p n:u V:u invN:f", `div.u32 %r3, %i, %V; rem.u32 %r4, %i, %V; ${ad("%d0", "%tg", "%r3")} ld.global.u32 %r5, [%d0]; ${ldg("%f0", "%p", "%i", "%d2")}
     setp.eq.u32 %q1, %r4, %r5; @%q1 sub.f32 %f0, %f0, ${ONE}; ld.global.f32 %f1, [%gs]; mul.f32 %f1, %f1, %invN; ${ldg("%f2", "%y", "%i", "%d3")} fma.rn.f32 %f2, %f0, %f1, %f2; ${stg("%f2", "%y", "%i")}`],
 };
-const sigs: Record<string, string> = {};
+export const sigs: Record<string, string> = { q8_0: "pppuuuuuu", q8_1: "pppuuuuuu", q8w_0: "pppuuuuuu", q8w_1: "pppuuuuuu", q8t_0: "pppuuuuuu", q8t_1: "pppuuuuuu", g8_00: "pppppuuuu", g8_01: "pppppuuuu", g8_10: "pppppuuuu", g8_11: "pppppuuuu" };
 const kern = (name: string, params: string, body: string) => {
   const ps = params.split(" ").map((s) => s.split(":") as [string, keyof typeof T]);
   sigs[name] = ps.map(([, t]) => t).join("");
@@ -104,7 +104,7 @@ export const KERNELS = Object.entries(defs).map(([n, [p, b]]) => kern(n, p, b)).
 export const KERNEL_NAMES = Object.keys(defs);
 
 /** Device-resident tensors on top of a loaded module. `c` is the driver, `fns` the kernel handles (including `matmul`), `ck` throws on a CUDA error. */
-export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, what: string) => void): DeviceOps => {
+export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, what: string) => void, fp8 = false): DeviceOps => {
   const pool = new Map<number, bigint[]>(), live = new Set<Dev>(), attached: Tensor[] = [];
   let params: Tensor[] = [];
   const cell = new BigUint64Array(1), slots = new BigUint64Array(16), u32 = new Uint32Array(slots.buffer), f32 = new Float32Array(slots.buffer);
@@ -137,6 +137,18 @@ export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, wha
   const mm = (o: bigint, a: bigint, b: bigint, M: number, K: number, N: number, ta: number, tb: number, acc: number, batch = 1, sa = 0, sb = 0, so = 0) => {
     const big = M >= 64 && N >= 64, t = big ? 64 : 16;
     run(big ? "matmulbig" : "matmul", [Math.ceil(N / t), Math.ceil(M / t), batch], [16, 16], [o, a, b, M, K, N, ta, tb, acc, sa, sb, so]);
+  };
+  /** FP8 matmul on the tensor cores: quantize both operands (per row of the contracted dimension, into zero-padded buffers), multiply, scale. `fa`/`fb`: 0 = E4M3, 1 = E5M2. */
+  const mm8 = (o: bigint, a: bigint, b: bigint, M: number, K: number, N: number, ta: number, tb: number, acc: number, fa: 0 | 1, fb: 0 | 1) => {
+    const Kp = Math.ceil(K / 32) * 32, Rm = Math.ceil(M / 16) * 16, Rn = Math.ceil(N / 32) * 32; // the GEMM reads four 8-row n-tiles per warp
+    const qa = alloc(Rm * Kp), sa = alloc(Rm * 4), qb = alloc(Rn * Kp), sb = alloc(Rn * 4);
+    const quant = (f: 0 | 1, q: bigint, s: bigint, src: bigint, rows: number, padded: number, sr: number, sk: number) => sk === 1 // contiguous rows: a warp per row coalesces, a thread per row would not
+      ? run(`q8w_${f}`, [Math.ceil(padded / 4), 1, 1], [128, 1], [q, s, src, rows, K, sr, sk, Kp, padded])
+      : run(`q8t_${f}`, [Math.ceil(padded / 32), 1, 1], [32, 8], [q, s, src, rows, K, sr, sk, Kp, padded]);
+    quant(fa, qa.p, sa.p, a, M, Rm, ta ? 1 : K, ta ? M : 1); // A[m, k]
+    quant(fb, qb.p, sb.p, b, N, Rn, tb ? K : 1, tb ? 1 : N); // Bt[n, k]
+    run(`g8_${fa}${fb}`, [Math.ceil(N / 128), Math.ceil(M / 16), 1], [128, 1], [o, qa.p, sa.p, qb.p, sb.p, M, N, Kp, acc]);
+    [qa, sa, qb, sb].forEach(release); // the stream is in order, so the next op may reuse them straight away
   };
   const release = (d: Dev) => { live.delete(d); (pool.get(d.bytes) ?? pool.set(d.bytes, []).get(d.bytes)!).push(d.p); };
   const moments = new FinalizationRegistry<bigint[]>((ps) => ps.forEach((p) => c.cuMemFree_v2(p)));
@@ -211,9 +223,15 @@ export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, wha
       const prod = (s: number[]) => s.reduce((x, y) => x * y, 1);
       if (!shared && prod(a.shape.slice(0, -2)) !== prod(b.shape.slice(0, -2))) throw new Error(`matmul batch ${a.shape} x ${b.shape}`);
       const batch = shared ? 1 : a.size / (M * K), Mt = shared ? a.size / K : M, da = dev(a), db = dev(b), out = alloc((shared ? Mt : batch * M) * N * 4);
-      mm(out.p, da.p, db.p, Mt, K, N, 0, 0, 0, batch, Mt * K, K * N, Mt * N);
+      const f8 = fp8 && shared; // weight matmuls only; attention's batched activation-by-activation ones stay f32
+      if (f8) mm8(out.p, da.p, db.p, Mt, K, N, 0, 0, 0, 0, 0); else mm(out.p, da.p, db.p, Mt, K, N, 0, 0, 0, batch, Mt * K, K * N, Mt * N);
       return mk(out, [...a.shape.slice(0, -1), N], [a, b], (g) => {
         const ga = a.requiresGrad ? gd(a) : null, gb = b.requiresGrad ? gd(b) : null;
+        if (f8) {
+          if (ga) mm8(ga.p, g.p, db.p, Mt, N, K, 0, 1, 1, 1, 0); // g (E5M2) . W^T
+          if (gb) mm8(gb.p, da.p, g.p, K, Mt, N, 1, 0, 1, 0, 1); // a^T . g
+          return;
+        }
         if (ga) mm(ga.p, g.p, db.p, Mt, N, K, 0, 1, 1, batch, Mt * N, K * N, Mt * K);
         if (gb) mm(gb.p, da.p, g.p, K, Mt, N, 1, 0, 1, batch, Mt * K, Mt * N, K * N);
       });
