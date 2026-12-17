@@ -11,7 +11,7 @@ export const datasetsQuery = () => queryOptions({ queryKey: ["datasets"], queryF
 export const entriesQuery = (source: string) => queryOptions({ queryKey: ["entries", source], queryFn: () => api(EntryRows, "GET", `entries?source=${enc(source)}`) });
 export const entryTextQuery = (source: string, name: string | null) => queryOptions({ queryKey: ["entry", source, name], queryFn: () => api(EntryText, "GET", `entries/view?source=${enc(source)}&name=${enc(name!)}`), enabled: name !== null });
 export const hfInfoQuery = (dataset: string) => queryOptions({ queryKey: ["hf-info", dataset], queryFn: () => api(HfInfo, "GET", `huggingface/info?dataset=${enc(dataset)}`), retry: false });
-export const hfJobsQuery = () => queryOptions({ queryKey: ["hf-jobs"], queryFn: () => api(HfJobList, "GET", "jobs"), refetchInterval: (q) => (q.state.data?.some((j) => j.state === "running") ? 1500 : false) });
+export const hfJobsQuery = () => queryOptions({ queryKey: ["hf-jobs"], queryFn: () => api(HfJobList, "GET", "jobs"), refetchInterval: (q) => (q.state.data?.some((j) => j.state === "running" || j.state === "queued") ? 1500 : false) });
 
 export const createEntry = (source: string) => act(EntryCreated, "POST", "entries", [["entries", source], ["datasets"]]);
 export const deleteEntry = (source: string) => act(Ok, "DELETE", (b: { name: string }) => `entries?source=${enc(source)}&name=${enc(b.name)}`, [["entries", source], ["datasets"]]);

@@ -20,7 +20,8 @@ export const useStartHfImport = () => useMutation(startHfImport());
 export const useDismissJob = () => useMutation(dismissJob());
 /** Imports since the server started; polls while any runs and refreshes the dataset lists when one finishes. */
 export const useHfJobs = () => {
-  const qc = useQueryClient(), jobs = useQuery(hfJobsQuery()), was = useRef(0), running = jobs.data?.filter((j) => j.state === "running").length ?? 0;
-  useEffect(() => { if (was.current > running) REFRESH.forEach((queryKey) => void qc.invalidateQueries({ queryKey })); was.current = running; }, [running, qc]);
+  const qc = useQueryClient(), jobs = useQuery(hfJobsQuery()), was = useRef<number | null>(null), ended = jobs.data?.filter((j) => j.state !== "running" && j.state !== "queued").length;
+  // with a queue the running count can stay the same when one import ends and the next starts, so watch the finished count instead
+  useEffect(() => { if (ended === undefined) return; if (was.current !== null && ended > was.current) REFRESH.forEach((queryKey) => void qc.invalidateQueries({ queryKey })); was.current = ended; }, [ended, qc]);
   return jobs;
 };

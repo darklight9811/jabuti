@@ -1,5 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { deleteModel, importAdapter, importBase, mergeAdapter, modelsQuery, quantize } from "./query";
+import { deleteModel, importAdapter, importBase, mergeAdapter, modelsQuery, quantize, renameModel } from "./query";
+
+export const useRenameModel = () => useMutation(renameModel());
 
 export const useModels = () => useQuery(modelsQuery());
 export const useDeleteModel = () => useMutation(deleteModel());
