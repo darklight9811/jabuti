@@ -1,0 +1,12 @@
+body{font:14px system-ui;margin:0;background:#12151a;color:#dde3ea}
+a{color:#8fd1a6;text-decoration:none}
+.app{display:flex;height:100vh}.side{width:220px;overflow-y:auto;background:#1b2028;padding:16px;border-right:1px solid #3a4352;flex-shrink:0}
+.side h1{font-size:18px;margin:0 0 12px;color:#8fd1a6}.side a{display:block;padding:8px 12px;border-radius:4px}.side a:hover,.side a.active{background:#252b35}
+.content{flex:1;padding:24px 32px;overflow-y:auto}
+section{background:#1b2028;border-radius:8px;padding:14px;margin:14px 0}h2{margin:0 0 10px;font-size:15px;color:#8fd1a6}
+input,select,textarea,button{background:#252b35;color:inherit;border:1px solid #3a4352;border-radius:4px;padding:5px 8px;font:inherit}
+button{cursor:pointer}button:hover{background:#2f3745}button:disabled{opacity:.5}textarea{width:100%;box-sizing:border-box}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}.muted{color:#8a95a5}.err{color:#d98aa0}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:4px 8px;border-bottom:1px solid #2a313c}
+pre{white-space:pre-wrap;background:#0e1115;padding:8px;border-radius:4px}
+.stack{display:flex;height:22px;border-radius:4px;overflow:hidden;margin:6px 0}.stack div{font-size:11px;padding:3px 6px;overflow:hidden;white-space:nowrap;color:#000}

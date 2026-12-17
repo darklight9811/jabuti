@@ -1,0 +1,4 @@
+{"prompt":"A capital do Brasil é","choices":[" Brasília"," Salvador"],"answer":0,"meta":{"topic":"geografia","region":"Centro-Oeste","difficulty":"easy","source":"IBGE","license":"CC0","reviewer":"ana-sp"}}
+{"prompt":"O maior bioma do Brasil é a","choices":[" Amazônia"," Caatinga"],"answer":0,"meta":{"topic":"geografia","region":"Norte","difficulty":"easy","source":"IBGE","license":"CC0","reviewer":"joao-am"}}
+{"prompt":"O sertão nordestino fica no bioma","choices":[" Caatinga"," Pampa"],"answer":0,"meta":{"topic":"geografia","region":"Nordeste","difficulty":"medium","source":"IBGE","license":"CC0","reviewer":"maria-pe"}}
+{"prompt":"Sem proveniência","choices":[" a"," b"],"answer":0,"meta":{"topic":"geografia","region":"Sul"}}

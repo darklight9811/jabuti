@@ -1,0 +1,67 @@
+import { makeBatcher } from "../datasets/index.ts";
+import { bench } from "../bench/index.ts";
+import { refFile } from "../chunks/index.ts";
+import { useBackend } from "../tensor/index.ts";
+import { copyBase, getWeights, GPT, setWeights } from "../model/index.ts";
+import { loadCheckpoint } from "../training/index.ts";
+import { ensureTokenizers } from "../tokenizers/index.ts";
+import { AdamW, applyGrads, computeGrads, type Distill } from "../training/index.ts";
+import { Compressor } from "./codecs.ts";
+import { addNoise, clipL2, maskUpdate, newKeyPair, rosterTag } from "../privacy/index.ts";
+import type { Link, WorkerStats } from "./protocol.ts";
+
+/** Join, then loop: compute grads on own data shard -> push -> adopt fresh weights, until the job is done. */
+const workerStats = (): WorkerStats => {
+  const s = bench.snapshot(), out: WorkerStats = { tokens: s.counters.tokens ?? 0 };
+  for (const k of ["forward", "backward", "data.batch", "net.rtt", "net.wait"]) out[k] = s.phases[k]?.sum ?? 0;
+  out["bytes.out"] = s.counters["net.bytes.out"] ?? 0;
+  return out;
+};
+
+export const runWorker = async (link: Link, onStep?: (step: number, loss: number) => void) => {
+  const kp = await newKeyPair(), { worker, shard, job, update } = await link.join(kp.publicKey);
+  if (job.backend) useBackend(job.backend);
+  const model = new GPT(job.model, job.seed);
+  if (job.base) copyBase(model, (await loadCheckpoint(job.base.startsWith("ref:") ? await refFile(job.base.slice(4), job.peers ?? []) : job.base)).model);
+  setWeights(model, update.weights, true);
+  let kd: Distill | undefined;
+  if (job.distill) {
+    const t = (await loadCheckpoint(job.distill.teacher.startsWith("ref:") ? await refFile(job.distill.teacher.slice(4), job.peers ?? []) : job.distill.teacher)).model;
+    if (t.cfg.vocab !== job.model.vocab) throw new Error(`teacher vocab ${t.cfg.vocab} != student vocab ${job.model.vocab}`);
+    kd = { teacher: t, alpha: job.distill.alpha, temp: job.distill.temp };
+  }
+  await ensureTokenizers(job.tokenizers);
+  const data = await makeBatcher(job.sources, job.mixture, { ctx: job.window ?? job.model.ctx, B: job.batch, seed: job.seed * 1000 + shard });
+  let u = update, steps = 0;
+  const comp = new Compressor(job.codec ?? "f32"), inner = job.diloco ? new AdamW({ lr: job.lr }) : null;
+  while (!u.done) {
+    let loss: number, out: Float32Array;
+    if (inner) { // local steps: drift away from the shared weights, then send how far we moved
+      const start = getWeights(model, true);
+      loss = 0;
+      for (let h = 0; h < job.diloco!.localSteps; h++) { const r = computeGrads(model, data.next(u.step / job.steps), kd); loss = r.loss; applyGrads(model, inner, r.grads, job.lr); }
+      out = getWeights(model, true);
+      for (let i = 0; i < out.length; i++) out[i] = start[i]! - out[i]!;
+    } else ({ loss, grads: out } = computeGrads(model, data.next(u.step / job.steps), kd));
+    const pv = job.privacy;
+    if (pv?.clip) clipL2(out, pv.clip); // bound what one worker can contribute
+    if (pv?.noise) addNoise(out, (pv.noise * pv.clip!) / Math.sqrt(pv.expected ?? 1)); // this worker's share of the DP noise
+    let payload;
+    if (pv?.secure) { // masked with a secret shared with every other worker in the roster; workers that joined after it froze sit the round out
+      const r = u.roster;
+      payload = r && worker in r.keys
+        ? { codec: `secagg:${rosterTag(r)}`, n: out.length, bytes: await maskUpdate({ update: out, clip: pv.clip!, me: worker, roster: r, priv: kp.privateKey, step: u.step }) }
+        : { codec: "sitout", n: 0, bytes: new Uint8Array(0) };
+    } else payload = comp.compress(out);
+    const t = performance.now();
+    u = await link.push(worker, u.step, loss, payload, workerStats());
+    const wait = u.waitMs ?? 0; // barrier wait on the coordinator = idle; the rest of the round trip = transfer
+    bench.add("net.wait", wait);
+    bench.add("net.rtt", Math.max(0, performance.now() - t - wait));
+    setWeights(model, u.weights, true);
+    onStep?.(u.step, loss);
+    steps++;
+  }
+  link.close?.();
+  return { worker, steps, model };
+};

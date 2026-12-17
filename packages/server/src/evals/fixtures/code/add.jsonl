@@ -1,0 +1,1 @@
+{"prompt":"function add(a, b) {","tests":"if (add(2, 3) !== 5) throw new Error('add')","meta":{"lang":"en"}}

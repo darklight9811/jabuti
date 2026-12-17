@@ -2,6 +2,13 @@
   "name": "jabuti",
   "private": true,
   "type": "module",
-  "scripts": { "test": "bun test", "typecheck": "bunx tsc --noEmit" },
-  "devDependencies": { "@types/bun": "latest", "typescript": "latest" }
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "serve": "bun packages/server/src/cli.ts serve --port 3000",
+    "studio": "bun --filter @jabuti/studio dev",
+    "test": "bun test packages",
+    "typecheck": "bun run --filter '*' typecheck",
+    "bench": "bun packages/server/src/bench/run.ts",
+    "bench:save": "bun packages/server/src/bench/run.ts --save"
+  }
 }

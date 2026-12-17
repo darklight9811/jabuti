@@ -1,0 +1,7 @@
+{
+  "name": "@jabuti/server",
+  "private": true,
+  "type": "module",
+  "scripts": { "typecheck": "tsc --noEmit" },
+  "devDependencies": { "@types/bun": "latest", "typescript": "latest" }
+}
