@@ -1,8 +1,8 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
-import { Menu, Plus, X } from "lucide-react";
+import { MessageSquare, Menu, Plus, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { queryClient } from "../lib/db";
+import { queryClient, stateQuery } from "../lib/db";
 import { getServerUrl } from "../lib/server-url";
 import { Onboarding } from "./onboarding";
 import css from "../styles.css?url";
@@ -11,7 +11,7 @@ const groups = [
   ["", [["/", "Home"]]],
   ["Dataset", [["/entries", "Entries"], ["/mixtures", "Mixtures"]]],
   ["Inference", [["/generate", "Generate"]]],
-  ["Training", [["/training", "Training"], ["/evals", "Evaluation"], ["/performance", "Performance"]]],
+  ["Training", [["/training", "Training"], ["/annotation", "Annotation"], ["/evals", "Evaluation"], ["/performance", "Performance"]]],
   ["Config", [["/settings", "Settings"], ["/tokenizers", "Tokenizers"]]], // other pages are being reworked one by one and added back here
 ] as const;
 export const Route = createRootRoute({
@@ -22,6 +22,16 @@ export const Route = createRootRoute({
   ),
   component: Shell,
 });
+
+/** First thing in the sidebar. Off until there is a model to talk to. */
+function ChatButton() {
+  const { data } = useQuery(stateQuery());
+  const can = !!data && data.runs.length + data.bases.length + data.adapters.length > 0;
+  const cls = "flex w-full items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium";
+  return can
+    ? <Link to="/chat" className={`${cls} bg-primary text-primary-foreground hover:bg-primary/90 [&.active]:ring-2 [&.active]:ring-ring`}><MessageSquare className="size-4" /> Chat</Link>
+    : <span aria-disabled="true" title="Train or import a model first" className={`${cls} cursor-not-allowed bg-muted text-muted-foreground opacity-60`}><MessageSquare className="size-4" /> Chat</span>;
+}
 
 function Shell() {
   const [menu, setMenu] = useState(false);
@@ -34,6 +44,7 @@ function Shell() {
         </div>
         <nav onClick={() => setMenu(false)} className={`${menu ? "block" : "hidden"} min-h-0 flex-1 overflow-y-auto border-r bg-card p-4 md:block md:w-56 md:flex-none md:shrink-0`}>
           <h1 className="mb-3 hidden text-lg font-semibold text-primary md:block">🐢 jabuti</h1>
+          <div className="mb-2"><ChatButton /></div>
           {groups.map(([group, links]) => (
             <div key={group}>
               {group && <h3 className="mx-3 mt-4 mb-1 text-[11px] font-medium tracking-widest text-muted-foreground uppercase">{group}</h3>}

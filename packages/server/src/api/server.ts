@@ -396,7 +396,12 @@ export const startServer = ({
       }
       case "GET /api/ann": {
         const db = await ann.loadDb(annPath);
-        return json({ summary: ann.summary(db), categories: ann.CATEGORIES, pending: db.instructions.filter((i) => i.status === "pending").slice(0, 20), redteam: db.redteam.slice(-5).reverse() });
+        return json({ summary: ann.summary(db), categories: ann.CATEGORIES, instructions: db.instructions.slice().reverse(), preferences: db.preferences.slice().reverse(), redteam: db.redteam.slice().reverse() });
+      }
+      case "DELETE /api/ann/item": { // drop one instruction, preference or red-team record
+        const kind = String(q.get("kind")), id = String(q.get("id")), list = { instructions: "instructions", preferences: "preferences", redteam: "redteam" }[kind] as "instructions" | "preferences" | "redteam" | undefined;
+        if (!list) throw new Error("kind: instructions, preferences or redteam");
+        return json(await withAnn((db) => { const n = db[list].length; (db[list] as { id: string }[]) = (db[list] as { id: string }[]).filter((x) => x.id !== id); if (db[list].length === n) throw new Error("no such item"); return { ok: true }; }));
       }
       case "POST /api/ann/instruction": return json(await withAnn((db) => ann.addInstruction(db, body)));
       case "POST /api/ann/review": return json(await withAnn((db) => ann.review(db, body.id, { reviewer: body.reviewer, verdict: body.verdict, note: body.note ?? "" })));

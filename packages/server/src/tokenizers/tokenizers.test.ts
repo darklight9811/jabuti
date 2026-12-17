@@ -6,7 +6,7 @@ test("text/bytes round-trips and is discoverable by modality", () => {
   const t = get("text/bytes");
   expect(t.decode(t.encode("jabuti 🐢"))).toBe("jabuti 🐢");
   expect(list("text").map((x) => x.id)).toContain("text/bytes");
-  expect(list("audio")).toEqual([]);
+  expect(list("audio").map((x) => x.id)).toEqual(["audio/mulaw"]);
 });
 
 test("byte-level BPE applies merges by rank and round-trips any text", () => {

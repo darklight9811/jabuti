@@ -37,7 +37,7 @@ function Tokenizers() {
   const textIds = list.data?.filter((t) => t.modality === "text").map((t) => t.id) ?? [];
   return (
     <div className="space-y-6">
-      <PageHeader crumbs={[{ label: "Tokenizers" }]} title="Tokenizers" description={"How text is cut into the pieces the model reads. Fewer tokens per word is cheaper to train on."}>
+      <PageHeader crumbs={[{ label: "Tokenizers" }]} title="Tokenizers" description={"How text, images, audio and video are cut into the pieces the model reads. Fewer tokens per word is cheaper to train on."}>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={() => setComparing(true)}><BarChart3 /> Compare efficiency</Button>
           <Button onClick={() => setTraining(true)}><Plus /> New tokenizer</Button>
