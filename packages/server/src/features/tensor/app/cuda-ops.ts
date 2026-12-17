@@ -1,5 +1,5 @@
 import { ptr } from "bun:ffi";
-import { opDev, type Tensor } from "../domain/tensor.ts";
+import { deviceLeaf, opDev, type Tensor } from "../domain/tensor.ts";
 import type { AdamState, Dev, DeviceOps } from "../domain/backend.ts";
 
 /**
@@ -178,6 +178,28 @@ export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, wha
       };
       moments.register(state, [m, v]);
       return state;
+    },
+    checkpoint(fn, x) {
+      const dx = dev(x), n = x.size;
+      if (x.requiresGrad) gd(x); // allocated before the mark: it outlives the block
+      /** Free what a block run allocated since `mark`, except `keep` and the gradient buffers of leaves (parameters accumulate across blocks). */
+      const drop = (mark: Set<Dev>, from: number, keep: Dev[]) => {
+        const leafGrads = new Set<Dev>(keep);
+        for (const t of [...params, x]) if (t.gdev) leafGrads.add(t.gdev);
+        for (const d of [...live]) if (!mark.has(d) && !leafGrads.has(d)) release(d);
+        for (const t of attached.splice(from)) { if (t.dev && !live.has(t.dev) && !keep.includes(t.dev)) t.dev = null; if (t.gdev && !live.has(t.gdev)) t.gdev = null; }
+      };
+      const mark = new Set(live), from = attached.length, y = fn(x);
+      if (!y.dev) throw new Error("checkpointed block left the device");
+      const kept = y.dev, shape = y.shape, rg = y.requiresGrad;
+      drop(mark, from, [kept]);
+      return mk(kept, shape, [x], (g) => {
+        const m2 = new Set(live), f2 = attached.length, xi = deviceLeaf(dx, x.shape, x.requiresGrad), r = fn(xi);
+        r.gdev = zeros(r.size * 4); L("axpy", r.size, r.gdev.p, g.p, 1, r.size); // own copy: the replay releases it as it goes, `g` belongs to the caller
+        if (rg) r.backward();
+        if (x.requiresGrad && xi.gdev) { L("axpy", n, gd(x).p, xi.gdev.p, 1, n); release(xi.gdev); xi.gdev = null; }
+        drop(m2, f2, []);
+      });
     },
     spent(t) { if (t.gdev && t.backFn) { release(t.gdev); t.gdev = null; } }, // leaves (parameters) have no backFn and keep their grad
     download(t) { const h = new Float32Array(t.size); ck(c.cuMemcpyDtoH_v2(h, t.dev!.p, t.size * 4), "download"); return h; },

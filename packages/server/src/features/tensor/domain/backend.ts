@@ -17,6 +17,8 @@ export interface DeviceOps {
   adam(sizes: number[]): AdamState;
   /** Backward is done with `t`: give its activation grad back to the pool so the next ones reuse it (parameter grads stay for `end`). */
   spent(t: Tensor): void;
+  /** Activation checkpointing on the device: run `fn`, free every buffer it allocated except the output, and in backward replay it on the output's gradient. */
+  checkpoint(fn: (x: Tensor) => Tensor, x: Tensor): Tensor;
   download(t: Tensor): Float32Array;
   seed(t: Tensor): void;
   add(a: Tensor, b: Tensor): Tensor;
