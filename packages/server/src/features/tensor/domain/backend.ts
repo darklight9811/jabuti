@@ -58,6 +58,9 @@ export interface Kernels {
   xent(p: F, logits: F, targets: Int32Array, V: number): number;
   xentBack(y: F, p: F, targets: Int32Array, s: number, V: number): void;
   adamw(w: F, g: F, m: F, v: F, o: AdamStep): void;
+  /** Softmax `p` of each row of `logits` and the log-probability `lp` of each row's target; `y += w[r] * (p[r] - onehot)` row by row. */
+  logp(p: F, lp: F, logits: F, targets: Int32Array, V: number): void;
+  xentBackW(y: F, p: F, targets: Int32Array, w: F, V: number): void;
   /** FP8 numerics: `out` = `src` ([rows, cols]) rounded to 8-bit floats with one scale per `tr x tc` tile, as dequantized f32. `fmt` 0 = E4M3, 1 = E5M2. */
   fq(out: F, src: F, rows: number, cols: number, tr: number, tc: number, fmt: 0 | 1): void;
   /** Mixture-of-experts routing (see `helpers/moe-ops.ts`). */

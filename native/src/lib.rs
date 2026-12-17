@@ -3,6 +3,7 @@
 mod bpe;
 mod dedup;
 mod fp8;
+mod grpo;
 mod matmul;
 mod moe;
 mod ops;
@@ -14,6 +15,7 @@ pub use matmul::*;
 pub use bpe::*;
 pub use dedup::*;
 pub use fp8::*;
+pub use grpo::*;
 pub use moe::*;
 pub use ops::*;
 pub use pii::*;
