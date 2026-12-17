@@ -8,6 +8,7 @@
     "studio": "bun --filter @jabuti/studio dev",
     "test": "bun test packages",
     "typecheck": "bun run --filter '*' typecheck",
+    "fetch:native": "bun scripts/fetch-native.ts",
     "build:native": "cargo build --release --manifest-path native/Cargo.toml",
     "bench": "bun packages/server/src/features/bench/app/run.ts",
     "bench:save": "bun packages/server/src/features/bench/app/run.ts --save"
