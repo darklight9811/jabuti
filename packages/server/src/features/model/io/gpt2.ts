@@ -11,7 +11,7 @@ const cols = (W: Float32Array, rows: number, stride: number, c0: number, width: 
 /** HF GPT-2 layout -> our per-head layout. GPT-2 Conv1D weights are already [in, out]. */
 export const fromGPT2 = (t: Tensors, cfg: GPTConfig) => {
   const get = (n: string) => (t.get(n) ?? t.get(`transformer.${n}`) ?? (() => { throw new Error(`missing tensor ${n}`); })()).data;
-  const m = new GPT(cfg), set = (n: string, d: Float32Array) => { const p = m.params.find((x) => x.name === n)!.t; if (p.size !== d.length) throw new Error(`${n}: size ${d.length} != ${p.size}`); p.data.set(d); };
+  const m = new GPT(cfg, 1, false), set = (n: string, d: Float32Array) => { const p = m.params.find((x) => x.name === n)!.t; if (p.size !== d.length) throw new Error(`${n}: size ${d.length} != ${p.size}`); p.data.set(d); };
   const { dim: D, heads: H, layers: L } = cfg, hs = D / H;
   set("wte", get("wte.weight")); set("wpe", get("wpe.weight").subarray(0, cfg.ctx * D));
   for (let l = 0; l < L; l++) {

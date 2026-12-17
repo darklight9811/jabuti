@@ -16,7 +16,7 @@ export const quantizeCheckpoint = async (src: string, dst: string) => {
 export const loadCheckpoint = async (path: string) => {
   const buf = new Uint8Array(await Bun.file(path).arrayBuffer()), nl = buf.indexOf(10);
   const head = JSON.parse(new TextDecoder().decode(buf.subarray(0, nl))) as { cfg: GPTConfig; step: number; quant?: string; n?: number } & Record<string, unknown>;
-  const model = new GPT(head.cfg);
+  const model = new GPT(head.cfg, 1, false);
   setWeights(model, head.quant === "int8" ? decodePayload({ codec: "int8", n: head.n!, bytes: buf.subarray(nl + 1) }) : new Float32Array(buf.slice(nl + 1).buffer));
   return { model, ...head };
 };
