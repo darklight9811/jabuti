@@ -1,6 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { deleteRun, jobQuery, runsQuery, startTraining, stopTraining } from "./query";
+import { backendsQuery, deleteRun, jobQuery, runsQuery, startTraining, stopTraining } from "./query";
 
+/** The matrix backends the server offers: cpu, blocked, and cuda when it has an NVIDIA GPU. */
+export const useBackends = () => useQuery(backendsQuery());
 export const useJob = () => useQuery(jobQuery());
 export const useRuns = (polling: boolean) => useQuery(runsQuery(polling));
 export const useStartTraining = () => useMutation(startTraining());

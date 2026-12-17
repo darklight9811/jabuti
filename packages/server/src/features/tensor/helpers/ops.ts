@@ -1,6 +1,9 @@
 import { backend } from "../domain/backend.ts";
 import { op, Tensor } from "../domain/tensor.ts";
 
+/** Tensors that are mid-step on the device are computed there. */
+const onDev = (...t: Tensor[]) => (t.some((x) => x.dev) ? backend().dev : undefined);
+
 const prod = (s: number[]) => s.reduce((a, b) => a * b, 1);
 
 // ponytail: broadcasting is suffix-only (bias [D] onto [..., D], or scalar). General strides if a model needs it.
@@ -11,6 +14,7 @@ const checkBroadcast = (a: Tensor, b: Tensor) => {
 
 export const add = (a: Tensor, b: Tensor) => {
   checkBroadcast(a, b);
+  const d = onDev(a, b); if (d) return d.add(a, b);
   const n = b.size, out = new Float32Array(a.size);
   for (let i = 0; i < out.length; i++) out[i] = a.data[i]! + b.data[i % n]!;
   return op(out, a.shape, [a, b], (g) => {
@@ -21,6 +25,7 @@ export const add = (a: Tensor, b: Tensor) => {
 
 export const mul = (a: Tensor, b: Tensor) => {
   checkBroadcast(a, b);
+  const d = onDev(a, b); if (d) return d.mul(a, b);
   const n = b.size, out = new Float32Array(a.size);
   for (let i = 0; i < out.length; i++) out[i] = a.data[i]! * b.data[i % n]!;
   return op(out, a.shape, [a, b], (g) => {
@@ -30,6 +35,7 @@ export const mul = (a: Tensor, b: Tensor) => {
 };
 
 export const scale = (a: Tensor, s: number) => {
+  const d = onDev(a); if (d) return d.scale(a, s);
   const out = a.data.map((x) => x * s);
   return op(out, a.shape, [a], (g) => { const ga = a.ensureGrad(); for (let i = 0; i < g.length; i++) ga[i]! += g[i]! * s; });
 };
@@ -37,6 +43,7 @@ export const scale = (a: Tensor, s: number) => {
 export const sub = (a: Tensor, b: Tensor) => add(a, scale(b, -1));
 
 export const sum = (a: Tensor) => {
+  const d = onDev(a); if (d) return d.sum(a);
   let s = 0;
   for (const x of a.data) s += x;
   return op(Float32Array.of(s), [1], [a], (g) => { const ga = a.ensureGrad(); for (let i = 0; i < ga.length; i++) ga[i]! += g[0]!; });
@@ -44,7 +51,7 @@ export const sum = (a: Tensor) => {
 export const mean = (a: Tensor) => scale(sum(a), 1 / a.size);
 
 export const reshape = (a: Tensor, shape: number[]) =>
-  op(a.data, shape, [a], (g) => { const ga = a.ensureGrad(); for (let i = 0; i < g.length; i++) ga[i]! += g[i]!; });
+  onDev(a)?.reshape(a, shape) ?? op(a.data, shape, [a], (g) => { const ga = a.ensureGrad(); for (let i = 0; i < g.length; i++) ga[i]! += g[i]!; });
 
 const transposeData = (src: Float32Array, batch: number, R: number, C: number) => {
   const out = new Float32Array(src.length);
@@ -55,6 +62,7 @@ const transposeData = (src: Float32Array, batch: number, R: number, C: number) =
 
 /** Swap the last two dims. */
 export const transpose = (a: Tensor) => {
+  const d = onDev(a); if (d) return d.transpose(a);
   const [R, C] = a.shape.slice(-2) as [number, number], batch = a.size / (R * C);
   return op(transposeData(a.data, batch, R, C), [...a.shape.slice(0, -2), C, R], [a], (g) => {
     const ga = a.ensureGrad(), t = transposeData(g, batch, C, R);
@@ -66,6 +74,7 @@ export const transpose = (a: Tensor) => {
 export const matmul = (a: Tensor, b: Tensor) => {
   const [M, K] = a.shape.slice(-2) as [number, number], N = b.shape[b.shape.length - 1]!;
   if (b.shape[b.shape.length - 2] !== K) throw new Error(`matmul ${a.shape} x ${b.shape}`);
+  const d = onDev(a, b); if (d) return d.matmul(a, b);
   const shared = b.shape.length === 2;
   if (!shared && prod(a.shape.slice(0, -2)) !== prod(b.shape.slice(0, -2))) throw new Error(`matmul batch ${a.shape} x ${b.shape}`);
   const batch = shared ? 1 : a.size / (M * K), Mt = shared ? a.size / K : M; // shared: fold batch into rows
@@ -84,6 +93,7 @@ export const matmul = (a: Tensor, b: Tensor) => {
 
 /** Softmax over the last dim. */
 export const softmax = (a: Tensor) => {
+  const d = onDev(a); if (d) return d.softmax(a);
   const D = a.shape[a.shape.length - 1]!, out = new Float32Array(a.size);
   for (let r = 0; r < a.size; r += D) {
     let m = -Infinity;
@@ -104,6 +114,7 @@ export const softmax = (a: Tensor) => {
 
 const C = Math.sqrt(2 / Math.PI);
 export const gelu = (a: Tensor) => {
+  const d = onDev(a); if (d) return d.gelu(a);
   const out = a.data.map((x) => 0.5 * x * (1 + Math.tanh(C * (x + 0.044715 * x ** 3))));
   return op(out, a.shape, [a], (g) => {
     const ga = a.ensureGrad();
@@ -115,6 +126,7 @@ export const gelu = (a: Tensor) => {
 };
 
 export const layerNorm = (x: Tensor, gamma: Tensor, beta: Tensor, eps = 1e-5) => {
+  const d = onDev(x, gamma, beta); if (d) return d.layerNorm(x, gamma, beta, eps);
   const D = x.shape[x.shape.length - 1]!, out = new Float32Array(x.size), xhat = new Float32Array(x.size), inv = new Float32Array(x.size / D);
   for (let r = 0, row = 0; r < x.size; r += D, row++) {
     let mu = 0, v = 0;
@@ -141,6 +153,7 @@ export const layerNorm = (x: Tensor, gamma: Tensor, beta: Tensor, eps = 1e-5) =>
 
 /** Rows of `table` [V, D] picked by ids -> [ids.length, D]. */
 export const embedding = (table: Tensor, ids: Int32Array) => {
+  const d = onDev(table); if (d) return d.embedding(table, ids);
   const D = table.shape[1]!, out = new Float32Array(ids.length * D);
   ids.forEach((id, i) => out.set(table.data.subarray(id * D, (id + 1) * D), i * D));
   return op(out, [ids.length, D], [table], (g) => {
@@ -151,6 +164,7 @@ export const embedding = (table: Tensor, ids: Int32Array) => {
 
 /** Mean cross-entropy of logits [N, V] against target ids. */
 export const crossEntropy = (logits: Tensor, targets: Int32Array) => {
+  const d = onDev(logits); if (d) return d.crossEntropy(logits, targets);
   const V = logits.shape[1]!, N = targets.length, p = new Float32Array(logits.size);
   let loss = 0;
   for (let n = 0; n < N; n++) {

@@ -9,7 +9,7 @@ import { Err } from "@/shared/components/bits";
 import { useFields } from "@/shared/lib/form";
 import { Field } from "@/shared/components/field";
 import { PRESETS } from "@/features/training/domain/presets";
-import { useStartTraining } from "@/features/training/io/hooks";
+import { useBackends, useStartTraining } from "@/features/training/io/hooks";
 import { trainBody, validateTrain } from "@/features/training/app/train-body";
 import { opt } from "@/features/training/ui/options";
 import { Mixture } from "@/features/workspace/domain/schemas";
@@ -21,7 +21,7 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
     mixture: "", init: "", strategy: "sync", steps: "200", workers: "2", batch: "8", ctx: "64", dim: "64", heads: "4", layers: "2", lr: "0.003", rank: "0", alpha: "",
     localSteps: "1", codec: "f32", checkpointing: false, teacher: "", temp: "2", backend: "cpu", clip: "0", noise: "0", maxEps: "0", secure: false, viaChunks: false,
   });
-  const n = f.num, v = f.v, start = useStartTraining();
+  const n = f.num, v = f.v, start = useStartTraining(), backends = useBackends();
   const mixture = v.mixture || state?.workspace.mixtures[0]?.id;
   const body = trainBody(v, (k) => n(k as never), mixture);
   const [preset, setPreset] = useState("");
@@ -66,7 +66,7 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                 {num("localSteps", "Local steps (DiLoCo)", "Steps each worker takes before syncing.")}
                 <Field label="Update codec"><NativeSelect className="h-9" {...f.bind("codec")}>{opt(["f32", "bf16", "int8", "topk8:0.1", "topk8:0.02"])}</NativeSelect></Field>
-                <Field label="Backend"><NativeSelect className="h-9" {...f.bind("backend")}>{opt(["cpu", "blocked"])}</NativeSelect></Field>
+                <Field label="Backend"><NativeSelect className="h-9" {...f.bind("backend")}>{opt(backends.data ?? ["cpu", "blocked"])}</NativeSelect></Field>
                 <Field label="Teacher (distillation)"><NativeSelect className="h-9" {...f.bind("teacher")}><option value="">none</option>{opt(state?.bases ?? [])}</NativeSelect></Field>{num("temp", "Temperature")}
               </div>
               <div className="grid grid-cols-3 gap-4">{num("clip", "Clip", "L2 bound per worker update. 0 is off.")}{num("noise", "Noise z")}{num("maxEps", "Max ε")}</div>

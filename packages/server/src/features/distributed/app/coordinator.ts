@@ -1,6 +1,7 @@
 import { bench } from "../../bench/index.ts";
 import { Accountant, rosterTag, type Roster } from "../../privacy/index.ts";
 import { copyBase, GPT, getWeights, setWeights } from "../../model/index.ts";
+import { backends } from "../../tensor/index.ts";
 import { AdamW, applyGrads, applyOuter, lrAt, NesterovSGD } from "../../training/index.ts";
 import { decodePayload, type Payload } from "../helpers/codecs.ts";
 import type { Joined, JobConfig, Update, WorkerStats } from "../domain/protocol.ts";
@@ -34,7 +35,7 @@ export class Coordinator implements Hub {
     this.model = new GPT(job.model, job.seed);
     if (base) copyBase(this.model, base); // LoRA: frozen base lives on every node, only adapters travel
     if (init) setWeights(this.model, init, true);
-    this.opt = new AdamW({ lr: job.lr });
+    this.opt = new AdamW({ lr: job.lr }, backends().find((b) => b.id === job.backend)?.dev);
     this.outer = job.diloco ? new NesterovSGD(job.diloco.outerLr, job.diloco.outerMomentum) : null;
   }
 
