@@ -377,7 +377,7 @@ export const startServer = ({
         return json(compare(body.text, (body.ids as string[]).map((i) => get(i))));
       case "GET /api/evals": {
         const db = await loadDb(dbPath);
-        return json({ tasks: (await loadTasks(evalsDir)).map((t) => ({ id: t.id, kind: t.kind, family: t.family, n: t.items.length, rejected: t.rejected })), results: db.results, queue: db.outputs.filter((o) => o.rating === undefined).slice(0, 10) });
+        return json({ tasks: (await loadTasks(evalsDir)).map((t) => ({ id: t.id, kind: t.kind, family: t.family, n: t.items.length, rejected: t.rejected, sample: t.items.slice(0, 5) })), results: db.results, queue: db.outputs.filter((o) => o.rating === undefined).slice(0, 10) });
       }
       case "GET /api/onboarding/steps": { const l = q.get("lang") === "pt" ? "pt" : "en"; return json(STEPS.map((s) => ({ step: s, text: T[s]![l] }))); }
       case "POST /api/onboarding/recommend": return json({ ...recommend(body.hw, body.net), texts: Object.fromEntries(["en", "pt"].map((l) => [l, recommend(body.hw, body.net).notes.map((k) => T[k]![l as "en"])])) });
@@ -405,6 +405,23 @@ export const startServer = ({
         const f = join(evalsDir, "safety", "pending.jsonl");
         await Bun.write(f, ((await Bun.file(f).exists()) ? await Bun.file(f).text() : "") + JSON.stringify(line) + "\n");
         return json({ saved: f });
+      }
+      case "POST /api/evals/task": { // a new task of the "general" family: data/evals/<id>.jsonl, one item per line
+        const id = String(body.id ?? ""), lines = body.items as unknown;
+        if (!/^[\w-]{1,40}$/.test(id)) throw new Error("name: letters, digits, _ -");
+        if (!Array.isArray(lines) || !lines.length || lines.length > 5000) throw new Error("add between 1 and 5000 items");
+        const ok = (it: any) => typeof it?.prompt === "string" ? (Array.isArray(it.choices) ? it.choices.length > 1 && Number.isInteger(it.answer) && it.answer >= 0 && it.answer < it.choices.length : Array.isArray(it.answers) && it.answers.length > 0) : typeof it?.text === "string" && it.text.trim() !== "";
+        if (!lines.every(ok)) throw new Error("every item needs a prompt with answers or choices, or a text");
+        const file = join(evalsDir, `${id}.jsonl`);
+        if (existsSync(file)) throw new Error("a task with that name exists");
+        mkdirSync(evalsDir, { recursive: true });
+        await Bun.write(file, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+        return json({ id, n: lines.length });
+      }
+      case "DELETE /api/evals/task": { // only tasks you created here (general family); stored scores stay until deleted per model
+        const id = String(q.get("id") ?? ""), file = join(evalsDir, `${id}.jsonl`);
+        if (!/^[\w-]{1,40}$/.test(id) || !existsSync(file)) throw new Error("no such task");
+        unlinkSync(file); return json({ ok: true });
       }
       case "GET /api/evals/report": // checkpoint vs its base on every shared task; regression = worse by more than the threshold (relative)
         return json(compareToBase(await loadDb(dbPath), q.get("ckpt") ?? "latest", q.get("base") ?? "", +(q.get("threshold") ?? 0.05)));

@@ -12,7 +12,7 @@ export const State = type({
 });
 export const Job = type({ step: "number", steps: "number", done: "boolean", workers: "number", strategy: "string", history: "number[]", tokenizer: "string", "port?": "number" }).or("null");
 export const Evals = type({
-  tasks: type({ id: "string", kind: "string", n: "number" }).array(),
+  tasks: type({ id: "string", kind: "string", n: "number", "family?": "string", "rejected?": type({ file: "string", line: "number", reason: "string" }).array(), "sample?": "unknown[]" }).array(),
   results: type({ ckpt: "string", task: "string", metric: "string", score: "number | null", n: "number", "hash?": "string", "extra?": "Record<string, number>" }).array(),
   queue: type({ ckpt: "string", task: "string", prompt: "string", output: "string" }).array(),
 });
