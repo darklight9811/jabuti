@@ -1,4 +1,5 @@
-import type { Tensor } from "../../tensor/index.ts";
+import { backend, type Tensor } from "../../tensor/index.ts";
+import type { AdamState, DeviceOps } from "../../tensor/domain/backend.ts";
 
 export interface AdamWOpts { lr: number; beta1?: number; beta2?: number; eps?: number; weightDecay?: number; clip?: number }
 
@@ -6,17 +7,21 @@ export class AdamW {
   private m: Float32Array[] = [];
   private v: Float32Array[] = [];
   private t = 0;
-  constructor(public opts: AdamWOpts) {}
+  private gpu?: AdamState;
+  /** `dev`: run on this device (the coordinator has no backend of its own); default is the current backend's, if it has one. */
+  constructor(public opts: AdamWOpts, private dev?: DeviceOps) {}
 
   /** Uses each tensor's .grad. `lr` overrides opts.lr (for schedules). */
   step(params: Tensor[], lr = this.opts.lr) {
     const { beta1: b1 = 0.9, beta2: b2 = 0.95, eps = 1e-8, weightDecay: wd = 0.01, clip = 1 } = this.opts;
     let norm = 0;
-    for (const p of params) if (p.grad) for (const g of p.grad) norm += g * g;
+    for (const p of params) if (p.grad) for (let j = 0, g = p.grad; j < g.length; j++) norm += g[j]! * g[j]!;
     norm = Math.sqrt(norm);
     const k = clip > 0 && norm > clip ? clip / norm : 1;
     this.t++;
     const c1 = 1 - b1 ** this.t, c2 = 1 - b2 ** this.t;
+    const dev = this.dev ?? backend().dev;
+    if (dev) { (this.gpu ??= dev.adam(params.map((p) => p.size))).step(params, { lr, b1, b2, eps, wd, k, c1, c2 }); return norm; }
     params.forEach((p, i) => {
       const g = p.grad;
       if (!g) return;

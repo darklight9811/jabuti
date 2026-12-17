@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { GPT } from "../model/index.ts";
 import { cpu, setBackend, useBackend } from "../tensor/index.ts";
 import { cudaAvailable } from "../tensor/app/cuda.ts";
-import { computeGrads } from "./index.ts";
+import { AdamW, applyGrads, computeGrads } from "./index.ts";
 
 test.skipIf(!cudaAvailable())("a step with device-resident tensors gives the same loss and grads as the cpu", () => {
   for (const lora of [undefined, { rank: 4, alpha: 8, targets: ["q", "w1"] as ("q" | "w1")[] }]) {
@@ -16,4 +16,18 @@ test.skipIf(!cudaAvailable())("a step with device-resident tensors gives the sam
     expect(Math.abs(got.loss - want.loss)).toBeLessThan(1e-4);
     want.grads.forEach((v, i) => expect(Math.abs(v - got.grads[i]!)).toBeLessThan(1e-4));
   }
+});
+
+test.skipIf(!cudaAvailable())("AdamW on the device follows the cpu over several steps", () => {
+  const mk = () => new GPT({ vocab: 50, ctx: 16, dim: 32, heads: 2, layers: 1 }, 4), B = 2, T = 8;
+  const x = Int32Array.from({ length: B * T }, (_, i) => (i * 7) % 50), y = Int32Array.from({ length: B * T }, (_, i) => (i * 5 + 1) % 50);
+  const run = (id: "cpu" | "cuda") => {
+    const m = mk(), opt = new AdamW({ lr: 1e-2, clip: 0.5 }); // clip small enough to bite
+    useBackend(id);
+    for (let s = 0; s < 5; s++) applyGrads(m, opt, computeGrads(m, { x, y, B, T }).grads, 1e-2);
+    setBackend(cpu);
+    return m.params.map((p) => p.t.data);
+  };
+  const want = run("cpu"), got = run("cuda");
+  want.forEach((w, k) => w.forEach((v, i) => expect(Math.abs(v - got[k]![i]!)).toBeLessThan(1e-4)));
 });

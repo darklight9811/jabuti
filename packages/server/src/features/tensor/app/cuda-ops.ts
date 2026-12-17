@@ -1,6 +1,6 @@
 import { ptr } from "bun:ffi";
 import { opDev, type Tensor } from "../domain/tensor.ts";
-import type { Dev, DeviceOps } from "../domain/backend.ts";
+import type { AdamState, Dev, DeviceOps } from "../domain/backend.ts";
 
 /**
  * The elementwise / row-wise ops as PTX, generated from small bodies. Every kernel runs one thread per output element (or per row, or per column for the
@@ -70,6 +70,11 @@ const defs: Record<string, [string, string]> = {
     ${loop("%r4", "%V", `add.u32 %r5, %r3, %r4; ${ldg("%f1", "%p", "%r5")} mul.f32 %f1, %f1, %f3; ${stg("%f1", "%p", "%r5")}`)}
     ${ad("%d0", "%tg", "%i")} ld.global.u32 %r6, [%d0]; add.u32 %r6, %r3, %r6; ${ldg("%f4", "%lg", "%r6", "%d2")}
     sub.f32 %f4, %f4, %f0; lg2.approx.f32 %f5, %f2; mul.f32 %f5, %f5, ${LN2}; sub.f32 %f4, %f4, %f5; neg.f32 %f4, %f4; mul.f32 %f4, %f4, %invN; red.global.add.f32 [%loss], %f4;`],
+  adamw: ["w:p g:p m:p v:p n:u lr:f b1:f b2:f eps:f wd:f k:f c1:f c2:f", `${ldg("%f0", "%g", "%i")} mul.f32 %f0, %f0, %k;
+    ${ldg("%f1", "%m", "%i", "%d2")} sub.f32 %f6, ${ONE}, %b1; mul.f32 %f1, %f1, %b1; fma.rn.f32 %f1, %f6, %f0, %f1; ${stg("%f1", "%m", "%i", "%d3")}
+    ${ldg("%f2", "%v", "%i", "%d4")} sub.f32 %f6, ${ONE}, %b2; mul.f32 %f2, %f2, %b2; mul.f32 %f7, %f0, %f0; fma.rn.f32 %f2, %f6, %f7, %f2; ${stg("%f2", "%v", "%i", "%d5")}
+    div.rn.f32 %f1, %f1, %c1; div.rn.f32 %f2, %f2, %c2; sqrt.rn.f32 %f2, %f2; add.f32 %f2, %f2, %eps; div.rn.f32 %f1, %f1, %f2;
+    ${ldg("%f3", "%w", "%i", "%d6")} fma.rn.f32 %f1, %wd, %f3, %f1; mul.f32 %f1, %f1, %lr; sub.f32 %f3, %f3, %f1; ${stg("%f3", "%w", "%i", "%d7")}`],
   xentb: ["y:p p:p tg:p gs:p n:u V:u invN:f", `div.u32 %r3, %i, %V; rem.u32 %r4, %i, %V; ${ad("%d0", "%tg", "%r3")} ld.global.u32 %r5, [%d0]; ${ldg("%f0", "%p", "%i", "%d2")}
     setp.eq.u32 %q1, %r4, %r5; @%q1 sub.f32 %f0, %f0, ${ONE}; ld.global.f32 %f1, [%gs]; mul.f32 %f1, %f1, %invN; ${ldg("%f2", "%y", "%i", "%d3")} fma.rn.f32 %f2, %f0, %f1, %f2; ${stg("%f2", "%y", "%i")}`],
 };
@@ -119,6 +124,8 @@ export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, wha
   };
   const L = (name: string, n: number, ...args: (bigint | number)[]) => { if (n > 0) run(name, [Math.ceil(n / 256), 1], [256, 1], args); };
   const mm = (o: bigint, a: bigint, b: bigint, M: number, K: number, N: number, ta: number, tb: number, acc: number) => run("matmul", [Math.ceil(N / 16), Math.ceil(M / 16)], [16, 16], [o, a, b, M, K, N, ta, tb, acc]);
+  const release = (d: Dev) => { live.delete(d); (pool.get(d.bytes) ?? pool.set(d.bytes, []).get(d.bytes)!).push(d.p); pooled += d.bytes; };
+  const moments = new FinalizationRegistry<bigint[]>((ps) => ps.forEach((p) => c.cuMemFree_v2(p)));
   const at = (d: Dev, elems: number) => d.p + BigInt(elems * 4);
 
   return {
@@ -129,6 +136,23 @@ export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, wha
       for (const d of live) { (pool.get(d.bytes) ?? pool.set(d.bytes, []).get(d.bytes)!).push(d.p); pooled += d.bytes; }
       live.clear(); attached.length = 0; params = [];
       if (pooled > 3e9) { for (const [, ps] of pool) for (const p of ps) c.cuMemFree_v2(p); pool.clear(); pooled = 0; } // shapes changed: give the memory back
+    },
+    adam(sizes) {
+      const total = sizes.reduce((x, y) => x + y, 0), offs = sizes.map((_, i) => sizes.slice(0, i).reduce((x, y) => x + y, 0));
+      const [m, v] = [0, 1].map(() => { ck(c.cuMemAlloc_v2(cell, total * 4), "alloc"); const p = cell[0]!; ck(c.cuMemsetD32_v2(p, 0, total), "memset"); return p; }) as [bigint, bigint];
+      const hw = new Float32Array(total), hg = new Float32Array(total); // host staging: one upload and one download per step instead of one per tensor
+      const state: AdamState = {
+        step(ps, o) {
+          ps.forEach((p, i) => { hw.set(p.data, offs[i]!); if (p.grad) hg.set(p.grad, offs[i]!); else hg.fill(0, offs[i]!, offs[i]! + p.size); });
+          const w = put(hw), g = put(hg);
+          ps.forEach((p, i) => { if (p.grad) L("adamw", p.size, at(w, offs[i]!), at(g, offs[i]!), m + BigInt(offs[i]! * 4), v + BigInt(offs[i]! * 4), p.size, o.lr, o.b1, o.b2, o.eps, p.shape.length >= 2 ? o.wd : 0, o.k, o.c1, o.c2); });
+          ck(c.cuMemcpyDtoH_v2(hw, w.p, w.bytes), "download"); // blocks until the kernels are done
+          ps.forEach((p, i) => { if (p.grad) p.data.set(hw.subarray(offs[i]!, offs[i]! + p.size)); });
+          release(w); release(g);
+        },
+      };
+      moments.register(state, [m, v]);
+      return state;
     },
     download(t) { const h = new Float32Array(t.size); ck(c.cuMemcpyDtoH_v2(h, t.dev!.p, t.size * 4), "download"); return h; },
     seed(t) { t.gdev = put(Float32Array.of(1)); },
