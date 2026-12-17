@@ -35,6 +35,7 @@ const sym = {
   jb_scatter_add: { args: ["ptr", "ptr", "ptr", "u32", "u32"], returns: "void" },
   jb_combine: { args: ["ptr", "ptr", "ptr", "ptr", "u32", "u32"], returns: "void" },
   jb_combine_back: { args: ["ptr", "ptr", "ptr", "ptr", "ptr", "ptr", "u32", "u32"], returns: "void" },
+  jb_fp8_fq: { args: ["ptr", "ptr", "u32", "u32", "u32", "u32", "u32"], returns: "void" },
   jb_adamw: { args: ["ptr", "ptr", "ptr", "ptr", "u32", "f32", "f32", "f32", "f32", "f32", "f32", "f32", "f32"], returns: "void" },
 } as const;
 
@@ -73,6 +74,7 @@ export const native = (): Backend => {
     scatterAdd: (y, g, rows, D) => s.jb_scatter_add(y, g, rows, rows.length, D),
     combine: (o, y, rows, w, D) => s.jb_combine(o, y, rows, w, rows.length, D),
     combineBack: (gy, gw, g, y, rows, w, D) => s.jb_combine_back(gy, gw, g, y, rows, w, rows.length, D),
+    fq: (o, src, rows, cols, tr, tc, fmt) => s.jb_fp8_fq(o, src, rows, cols, tr, tc, fmt),
     adamw: (w, g, m, v, o) => s.jb_adamw(w, g, m, v, w.length, o.lr, o.b1, o.b2, o.eps, o.wd, o.k, o.c1, o.c2),
   };
   return { id: "native", kernels, matmul: (o, a, b, M, K, N, ta, tb, acc) => s.jb_matmul(o, a, b, M, K, N, +ta, +tb, +acc) };

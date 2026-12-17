@@ -44,6 +44,7 @@ Pick one per job (studio: new run, Backend; CLI/API: `backend`). Everything work
 |---|---|---|---|
 | `cpu`, `blocked` | nothing | plain TypeScript loops | about 9 s |
 | `native` | the prebuilt library (`bun run fetch:native`, Linux/macOS/Windows, x64 and arm64) or a Rust toolchain (`bun run build:native`) | threaded AVX2+FMA matmul and every tensor op and AdamW in Rust, plus a 16x faster BPE encode and an 8x faster BPE trainer, and the update codecs, DP clipping/noise, secure-aggregation masks weight averaging (5-10x) and the source PII scan/redact pass (14x on PII-dense text) | about 0.4 s |
+| `native-fp8` | same as `native` | weight matmuls with FP8 operands (E4M3 forward, E5M2 gradients, per-tile scales, f32 accumulate and master weights): the FP8 training recipe's numerics, emulated. Not faster (about 1.5x slower): it is for checking that a run converges in FP8 | about 0.3 s |
 | `cuda` | an NVIDIA GPU and its driver (no CUDA toolkit) | matmul, the tensor ops and AdamW on the GPU through the driver API, weights uploaded once per step | about 55 ms |
 
 \* dim 128, 4 layers, batch 16 x ctx 128, on an i7-13620H and an RTX 4050 laptop GPU. `JABUTI_THREADS` sets the `native` thread count, `JABUTI_NATIVE` points at another build of the library (otherwise a local build is used, then `native/bin/`), `JABUTI_NATIVE_BPE=0` forces the TypeScript tokenizer. Details in `packages/server/src/features/tensor/README.md`.

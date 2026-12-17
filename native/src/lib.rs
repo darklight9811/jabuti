@@ -2,6 +2,7 @@
 //! Everything is f32 row-major and mirrors the TypeScript ops in `packages/server/src/features/tensor`, which remain the fallback and the reference in the tests.
 mod bpe;
 mod dedup;
+mod fp8;
 mod matmul;
 mod moe;
 mod ops;
@@ -12,6 +13,7 @@ mod vec;
 pub use matmul::*;
 pub use bpe::*;
 pub use dedup::*;
+pub use fp8::*;
 pub use moe::*;
 pub use ops::*;
 pub use pii::*;
