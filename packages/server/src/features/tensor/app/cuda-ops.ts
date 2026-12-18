@@ -1,3 +1,4 @@
+import { nvmlFree } from "./nvml.ts";
 import { ptr } from "bun:ffi";
 import { deviceLeaf, opDev, type Tensor } from "../domain/tensor.ts";
 import type { AdamState, Dev, DeviceOps } from "../domain/backend.ts";
@@ -112,11 +113,17 @@ export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, wha
   for (let i = 0; i < 16; i++) slotPtrs[i] = BigInt(ptr(slots, i * 8));
 
   const flush = () => { for (const [, ps] of pool) for (const p of ps) c.cuMemFree_v2(p); pool.clear(); };
+  const info = new BigUint64Array(2); // free, total
+  const fits = (bytes: number) => ops.reserve === undefined || (c.cuMemGetInfo_v2(info, info.subarray(1)), Number(info[0]) - bytes >= ops.reserve);
   const alloc = (bytes: number): Dev => {
     bytes = Math.max(4, bytes);
     let p = pool.get(bytes)?.pop();
     if (p === undefined) {
-      if (c.cuMemAlloc_v2(cell, bytes) !== 0) { flush(); ck(c.cuMemAlloc_v2(cell, bytes), "alloc"); } // out of memory: the pool is what we can give back
+      if (!fits(bytes) || c.cuMemAlloc_v2(cell, bytes) !== 0) { // out of memory: the pool is what we can give back
+        flush();
+        if (!fits(bytes)) throw new Error(`CUDA out of memory: ${bytes} bytes would not leave the ${ops.reserve} reserved bytes free`);
+        ck(c.cuMemAlloc_v2(cell, bytes), "alloc");
+      }
       p = cell[0]!;
     }
     const d = { p, bytes }; live.add(d); return d;
@@ -154,7 +161,9 @@ export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, wha
   const moments = new FinalizationRegistry<bigint[]>((ps) => ps.forEach((p) => c.cuMemFree_v2(p)));
   const at = (d: Dev, elems: number) => d.p + BigInt(elems * 4);
 
-  return {
+  const ops: DeviceOps = {
+    free: nvmlFree,
+    trim: flush,
     begin(ps) { params = ps; ps.forEach(dev); },
     end() {
       for (const t of params) if (t.gdev) { t.grad = new Float32Array(t.size); ck(c.cuMemcpyDtoH_v2(t.grad, t.gdev.p, t.size * 4), "download"); }
@@ -287,4 +296,5 @@ export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, wha
       return mk(loss, [1], [logits], (g) => L("xentb", logits.size, gd(logits).p, p.p, dt.p, g.p, logits.size, V, 1 / N));
     },
   };
+  return ops;
 };

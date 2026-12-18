@@ -5,7 +5,7 @@ export { Coordinator } from "./app/coordinator.ts";
 export { Aggregator } from "./app/aggregator.ts";
 export { sync } from "./app/strategies/sync.ts";
 export { asynchronous } from "./app/strategies/asynchronous.ts";
-export { httpHandler, serveHttp, httpLink } from "./io/transports/http.ts";
+export { COORDINATOR_LIMITS, httpHandler, serveHttp, httpLink } from "./io/transports/http.ts";
 export { wsRoutes, serveWs, wsLink } from "./io/transports/ws.ts";
 export { connect } from "./domain/link.ts";
 export { runWorker } from "./app/worker.ts";

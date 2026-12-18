@@ -1,7 +1,7 @@
 import { makeBatcher } from "../../datasets/index.ts";
 import { bench } from "../../bench/index.ts";
 import { refFile } from "../../chunks/index.ts";
-import { useBackend } from "../../tensor/index.ts";
+import { backend, useBackend } from "../../tensor/index.ts";
 import { copyBase, getWeights, GPT, setWeights } from "../../model/index.ts";
 import { loadCheckpoint } from "../../training/index.ts";
 import { ensureTokenizers } from "../../tokenizers/index.ts";
@@ -34,8 +34,11 @@ export const runWorker = async (link: Link, onStep?: (step: number, loss: number
   await ensureTokenizers(job.tokenizers);
   const data = await makeBatcher(job.sources, job.mixture, { ctx: job.window ?? job.model.ctx, B: job.batch, seed: job.seed * 1000 + shard });
   let u = update, steps = 0;
+  // memory safe mode: keep the GPU from spilling into system RAM. Before the first step the coordinator has not yet allocated its optimizer (4 floats per parameter) on the same GPU.
+  const gpu = job.model.safeMemory ? backend().dev : undefined;
   const comp = new Compressor(job.codec ?? "f32"), inner = job.diloco ? new AdamW({ lr: job.lr }) : null;
   while (!u.done) {
+    if (gpu) gpu.reserve = 256 * 2 ** 20 + (u.step === 0 ? u.weights.length * 16 : 0);
     let loss: number, out: Float32Array;
     if (inner) { // local steps: drift away from the shared weights, then send how far we moved
       const start = getWeights(model, true);
@@ -55,7 +58,7 @@ export const runWorker = async (link: Link, onStep?: (step: number, loss: number
         : { codec: "sitout", n: 0, bytes: new Uint8Array(0) };
     } else payload = comp.compress(out);
     const t = performance.now();
-    u = await link.push(worker, u.step, loss, payload, workerStats());
+    u = await link.push(worker, u.step, loss, payload, { ...workerStats(), ...(job.model.safeMemory ? { "mem.micro": model.cfg.microBatch ?? 0, "mem.blocks": +!!model.cfg.checkpoint, "mem.heads": +!!model.cfg.headCheckpoint } : {}) });
     const wait = u.waitMs ?? 0; // barrier wait on the coordinator = idle; the rest of the round trip = transfer
     bench.add("net.wait", wait);
     bench.add("net.rtt", Math.max(0, performance.now() - t - wait));
