@@ -98,7 +98,7 @@ Environment variables read by `bun run serve`:
 
 `native/` is a Rust library that Bun loads over `bun:ffi`: threaded matmul (AVX2+FMA on x64, NEON on arm64), the tensor ops, AdamW, the BPE tokenizer and more. It adds the `native` and `native-fp8` backends and takes a medium-model step from about 9 s to about 0.4 s. Without it everything still works, in plain TypeScript.
 
-**Build it** (the way to get it today):
+**Build it** from source:
 
 1. Install Rust with [rustup](https://rustup.rs). On Windows also install the Visual Studio C++ Build Tools, which rustup offers to do. On macOS run `xcode-select --install`; on Linux install a C toolchain such as `build-essential`.
 2. From the repo root:
@@ -109,7 +109,7 @@ Environment variables read by `bun run serve`:
 
 Run it again after pulling changes to `native/`. To test the crate itself: `cargo test --release --manifest-path native/Cargo.toml`.
 
-**Or download it** without a Rust toolchain: `bun run fetch:native` saves the library for your OS and CPU into `native/bin/`. It downloads from GitHub releases, and **no release is published yet**, so build from source until one is.
+**Or download it** without a Rust toolchain: `bun run fetch:native` saves the library for your OS and CPU into `native/bin/`. It comes from the latest [GitHub release](https://github.com/darklight9811/jabuti/releases), so it can be older than `native/` on `main`; `JABUTI_RELEASE=<tag>` picks another one.
 
 The library is looked up in this order: `JABUTI_NATIVE` (a path to the file), then your local build in `native/target/release/`, then `native/bin/`. `JABUTI_THREADS` sets the thread count (default: all logical cores).
 
