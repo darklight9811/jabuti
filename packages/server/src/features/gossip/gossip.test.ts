@@ -66,3 +66,32 @@ test("rotating publisher: turns rotate, and the ref downloads byte-exact", async
   seeder.stop(true);
   expect((await readManifest(store, sc.ref))!.kind).toBe("base");
 }, 60_000);
+
+/** Three node processes (a <- b <- c bootstrap chain, or all alone); returns how far apart a's and c's weights end up. */
+const trio = async (connected: boolean) => {
+  const procs: ReturnType<typeof Bun.spawn>[] = [], lines = new Map<number, string[]>(), waiters: (() => void)[] = [];
+  const spawn = (i: number, name: string, seed: number, boot?: string) => {
+    const p = Bun.spawn(["bun", join(import.meta.dir, "node-proc.ts"), name, String(seed), "25", ...(boot && connected ? [boot] : [])], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
+    procs.push(p); lines.set(i, []);
+    (async () => { let buf = ""; for await (const c of p.stdout as ReadableStream<Uint8Array>) { buf += new TextDecoder().decode(c); const ls = buf.split("\n"); buf = ls.pop()!; lines.get(i)!.push(...ls); waiters.forEach((w) => w()); } })();
+  };
+  const until = async (i: number, prefix: string) => {
+    const t0 = Date.now();
+    for (;;) { const l = lines.get(i)!.find((x) => x.startsWith(prefix)); if (l) return l.slice(prefix.length + 1); if (Date.now() - t0 > 50_000) throw new Error(`process ${i} never printed ${prefix}`); await new Promise<void>((r) => { waiters.push(r); setTimeout(r, 200); }); }
+  };
+  const f32 = (b64: string) => { const b = Buffer.from(b64, "base64"); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); };
+  try {
+    spawn(0, "a", 1); const a = await until(0, "url");
+    spawn(1, "b", 2, a); const b = await until(1, "url");
+    spawn(2, "c", 3, b); // c knows only b
+    const end = await Promise.all([0, 1, 2].map(async (i) => (await until(i, "done")).split(" ")));
+    expect(end.every((e) => Number.isFinite(+e[0]!))).toBe(true);
+    const x = f32(end[0]![1]!), y = f32(end[2]![1]!);
+    return Math.sqrt(x.reduce((s, v, k) => s + (v - y[k]!) ** 2, 0));
+  } finally { for (const p of procs) { try { (p.stdin as { end(): void }).end(); } catch {} setTimeout(() => p.kill(), 1000); } }
+};
+
+test("issue 24: three separate OS processes, no coordinator, pull their weights together through gossip (isolated ones drift apart)", async () => {
+  const gossiping = await trio(true), alone = await trio(false);
+  expect(gossiping).toBeLessThan(alone / 2);
+}, 180_000);
