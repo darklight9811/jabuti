@@ -174,6 +174,8 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
       try {
         await recordPerf(`${mix.id}${rank ? "+lora" : ""}`);
         const id = `${mix.id}-${Date.now().toString(36)}`;
+        mkdirSync(runsDir, { recursive: true }); // the loss curve next to the checkpoint, so it can be downloaded later: GET /api/run/loss?name=<id>
+        await Bun.write(join(runsDir, `${id}.csv`), "step,loss\n" + c.history.map((h) => `${h.step},${h.loss}`).join("\n") + "\n");
         mkdirSync(join(govDir, "lineage"), { recursive: true });
         await Bun.write(join(govDir, "lineage", `${id}.json`), JSON.stringify({ run: id, startedAt, sources: usedSources }));
         if (rank) { // adapters only: tiny file, base stays untouched

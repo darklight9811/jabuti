@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { addEntry, deleteEntry, describeSource, folderSource, fromGit, fromText, listEntries, loadWorkspace, saveDataset, readEntry, saveWorkspace, scrape } from "../index.ts";
+import { addEntry, deleteEntry, describeSource, folderSource, fromGit, fromText, entryTotals, pageEntries, loadWorkspace, saveDataset, readEntry, saveWorkspace, scrape } from "../index.ts";
 import { PRESETS } from "../../bilingual/index.ts";
 import { generate } from "../../inference/index.ts";
 import { hfInfo, runImport, searchHf, type HfJob } from "../io/huggingface.ts";
@@ -76,8 +76,8 @@ export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: 
     case "GET /api/datasets": { // per-source summary: entries and size for folders
         const w = await loadWorkspace(workspacePath);
         return json(await Promise.all(w.sources.map(async (x) => {
-          const es = x.kind === "folder" ? await listEntries(x.path).catch(() => null) : null;
-          return { id: x.id, kind: x.kind, modality: x.modality, license: x.license ?? null, origin: x.origin ?? null, dedup: !!x.dedup, entries: es?.length ?? null, bytes: es ? es.reduce((n, e) => n + e.bytes, 0) : null };
+          const es = x.kind === "folder" ? await entryTotals(x.path).catch(() => null) : null; // sizes only: no file is opened for the overview
+          return { id: x.id, kind: x.kind, modality: x.modality, license: x.license ?? null, origin: x.origin ?? null, dedup: !!x.dedup, entries: es?.count ?? null, bytes: es?.bytes ?? null };
         })));
       }
     case "GET /api/settings/openrouter": { // never returns the key itself, only whether one is stored and its last 4 characters
@@ -142,7 +142,7 @@ export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: 
     case "DELETE /api/entries": { // entries = the files of a folder source
         const id = String(q.get("source") ?? body?.source ?? ""), src = (await loadWorkspace(workspacePath)).sources.find((x) => x.id === id);
         if (!src || src.kind !== "folder") throw new Error("entries are only available for folder sources");
-        if (method === "GET") return path.endsWith("/view") ? json({ text: await readEntry(src.path, String(q.get("name"))) }) : json(await listEntries(src.path));
+        if (method === "GET") return path.endsWith("/view") ? json({ text: await readEntry(src.path, String(q.get("name"))) }) : json(await pageEntries(src.path, { offset: +(q.get("offset") ?? 0), limit: +(q.get("limit") ?? 50), q: q.get("q") ?? "" }));
         if (method === "POST") return json({ name: await addEntry(src.path, String(body.text ?? ""), body.name) });
         await deleteEntry(src.path, String(q.get("name"))); return json({ ok: true });
       }

@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { createEntry, datasetsQuery, deleteEntry, describeSource, dismissJob, entriesQuery, entryTextQuery, hfInfoQuery, hfJobsQuery, importGit, importOpenRouter, importScrape, importText, parallelReport, REFRESH, retryJob, searchHf, startHfImport } from "./query";
 
 export const useDatasets = () => useQuery(datasetsQuery());
-export const useEntries = (source: string) => useQuery(entriesQuery(source));
+export const useEntries = (source: string, page = 0, q = "") => useQuery(entriesQuery(source, page, q));
 export const useEntryText = (source: string, name: string | null) => useQuery(entryTextQuery(source, name));
 export const useCreateEntry = (source: string) => useMutation(createEntry(source)());
 export const useDeleteEntry = (source: string) => useMutation(deleteEntry(source)());

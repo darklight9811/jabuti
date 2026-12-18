@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Err } from "@/shared/components/bits";
 import { LineChart } from "@/shared/components/charts";
 import { Runs } from "@/features/training/domain/schemas";
+import { getServerUrl } from "@/shared/lib/server-url";
 import { useJob, useRuns, useStopTraining, useDeleteRun } from "@/features/training/io/hooks";
 import { GossipSwarm } from "@/features/gossip/ui/gossip-swarm";
 
@@ -40,6 +41,11 @@ export function Training() {
           </CardHeader>
           <CardContent className="grid gap-3">
             <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${Math.min(100, (job.step / Math.max(1, job.steps)) * 100)}%` }} /></div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+              {([["Elapsed", time(job.stats.elapsedMs)], [running ? "Time left" : "Finished", running ? (job.stats.etaMs === null ? "–" : time(job.stats.etaMs)) : "done"], ["Speed", job.stats.stepsPerSec === null ? "–" : `${job.stats.stepsPerSec.toFixed(2)} steps/s`], ["Latest loss", num(job.stats.last)], ["Lowest loss", job.stats.min === null ? "–" : `${num(job.stats.min)} (step ${job.stats.minStep})`], ["Average loss", num(job.stats.avg)], ["Last 50 avg", num(job.stats.recent)], ["First loss", num(job.stats.first)]] as [string, string][]).map(([k, v]) => (
+                <div key={k} className="rounded-md border px-3 py-2"><div className="text-xs text-muted-foreground">{k}</div><div className="font-mono text-sm tabular-nums">{v}</div></div>
+              ))}
+            </div>
             <LineChart values={job.history} label="loss" />
             <Err m={stop} />
           </CardContent>
@@ -57,7 +63,7 @@ export function Training() {
               <TableCell><Badge variant={r.kind === "adapter" ? "outline" : "secondary"}>{r.kind === "adapter" ? "LoRA adapter" : "checkpoint"}</Badge></TableCell>
               <TableCell className="text-right whitespace-nowrap text-muted-foreground tabular-nums">{fileSize(r.bytes)}</TableCell>
               <TableCell className="whitespace-nowrap text-muted-foreground">{new Date(r.at).toLocaleString()}</TableCell>
-              <TableCell className="w-px"><Button size="sm" variant="ghost" className="h-7 px-2 text-destructive hover:bg-destructive/15" disabled={del.isPending} onClick={() => confirm(`Delete ${r.name}? The file is removed from the server.`) && del.mutate({ name: r.name, kind: r.kind })}><Trash2 /> Delete</Button></TableCell>
+              <TableCell className="w-px whitespace-nowrap"><Button asChild size="sm" variant="ghost" className="h-7 px-2"><a href={`${getServerUrl()}/api/run/loss?name=${encodeURIComponent(r.name)}`} download>Loss CSV</a></Button><Button size="sm" variant="ghost" className="h-7 px-2 text-destructive hover:bg-destructive/15" disabled={del.isPending} onClick={() => confirm(`Delete ${r.name}? The file is removed from the server.`) && del.mutate({ name: r.name, kind: r.kind })}><Trash2 /> Delete</Button></TableCell>
             </TableRow>
           ))}</TableBody>
         </Table></section>
@@ -70,3 +76,6 @@ export function Training() {
     </div>
   );
 }
+
+const num = (x: number | null) => (x === null ? "–" : x.toFixed(3));
+const time = (ms: number) => { const s = Math.round(ms / 1000); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`; };

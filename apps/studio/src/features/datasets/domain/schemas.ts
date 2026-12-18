@@ -3,7 +3,7 @@ import { type } from "arktype";
 /** One dataset source as listed: folders know their entries and size. */
 export const DatasetRow = type({ id: "string", kind: "string", modality: "string", license: "string | null", origin: "string | null", dedup: "boolean", entries: "number | null", bytes: "number | null" });
 export const DatasetRows = DatasetRow.array();
-export const EntryRows = type({ name: "string", bytes: "number", preview: "string" }).array();
+export const EntryRows = type({ items: type({ name: "string", bytes: "number", preview: "string" }).array(), total: "number", bytes: "number" });
 export const EntryText = type({ text: "string" });
 export const EntryCreated = type({ name: "string" });
 /** What starting an import answers with: the id of its job (see HfJobList). */
