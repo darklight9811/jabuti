@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { hfInfo, runImport, searchHf, type HfJob, type OpenedFile } from "./io/huggingface.ts";
 
 const reply = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
-const job = (): HfJob => ({ id: "j", name: "n", dataset: "o/n", state: "running", rows: 0, shards: 0, bytes: 0, filesDone: 0, filesTotal: 2, column: "", startedAt: 0, cancel: false });
+const job = (): HfJob => ({ id: "j", kind: "huggingface", name: "n", dataset: "o/n", state: "running", rows: 0, shards: 0, bytes: 0, filesDone: 0, filesTotal: 2, column: "", startedAt: 0, cancel: false });
 // two files of 5 rows each, in row groups of 2/3; every 3rd row empty
 const fake = (async (): Promise<OpenedFile> => ({ groups: [[0, 2], [2, 5]], textColumns: ["body", "id"], read: async (s, e) => Array.from({ length: e - s }, (_, i) => ((s + i) % 3 === 2 ? "  " : `doc${s + i}`)) })) as never;
 const files = [{ url: "u1", filename: "0.parquet", size: 1 }, { url: "u2", filename: "1.parquet", size: 1 }];
@@ -40,4 +40,27 @@ test("a row limit stops early; cancel keeps what was written; a bad column fails
   const c = job(); c.cancel = true;
   const r = await run({}, c); expect(r.j.state).toBe("cancelled"); expect(r.j.rows).toBe(0);
   const bad = await run({ column: "nope" }); expect(bad.j.state).toBe("failed"); expect(bad.j.error).toContain("not a text column");
+});
+
+test("a dropped connection is retried with waits, not fatal; other errors are not retried", async () => {
+  const { retrying, transient } = await import("./helpers/retry.ts");
+  expect(transient(new Error("ECONNRESET: The socket connection was closed unexpectedly"))).toBe(true);
+  expect(transient(new Error("Hugging Face answered HTTP 503"))).toBe(true);
+  expect(transient(new Error("no such config or split"))).toBe(false);
+  const waits: number[] = []; let n = 0;
+  expect(await retrying(async () => { if (++n < 3) throw new Error("ECONNRESET"); return "ok"; }, { wait: async (ms) => void waits.push(ms) })).toBe("ok");
+  expect(waits).toEqual([1000, 2000]);
+  let m = 0;
+  await expect(retrying(async () => { m++; throw new Error("column x is not a text column"); }, { wait: async () => {} })).rejects.toThrow("not a text column");
+  expect(m).toBe(1);
+});
+
+test("runImport survives connection drops while reading and finishes with the same rows", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hf-retry-")), j = job();
+  let drops = 0;
+  const flaky = (async (): Promise<OpenedFile> => ({ groups: [[0, 2]], textColumns: ["text"], read: async (s, e) => { if (drops++ < 2) throw new Error("ECONNRESET: The socket connection was closed unexpectedly"); return Array.from({ length: e - s }, (_, i) => `doc${s + i}`); } })) as any;
+  await runImport(j, { files: [files[0]!], dir, open: flaky, wait: async () => {} });
+  expect(j.state).toBe("done");
+  expect(j.rows).toBe(2);
+  expect(j.note).toBeUndefined();
 });

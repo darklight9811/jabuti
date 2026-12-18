@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { createEntry, datasetsQuery, deleteEntry, describeSource, dismissJob, entriesQuery, entryTextQuery, hfInfoQuery, hfJobsQuery, importGit, importOpenRouter, importScrape, importText, parallelReport, REFRESH, searchHf, startHfImport } from "./query";
+import { createEntry, datasetsQuery, deleteEntry, describeSource, dismissJob, entriesQuery, entryTextQuery, hfInfoQuery, hfJobsQuery, importGit, importOpenRouter, importScrape, importText, parallelReport, REFRESH, retryJob, searchHf, startHfImport } from "./query";
 
 export const useDatasets = () => useQuery(datasetsQuery());
 export const useEntries = (source: string) => useQuery(entriesQuery(source));
@@ -18,6 +18,7 @@ export const useHfSearch = () => useMutation({ mutationFn: searchHf });
 export const useHfInfo = (dataset: string) => useQuery(hfInfoQuery(dataset));
 export const useStartHfImport = () => useMutation(startHfImport());
 export const useDismissJob = () => useMutation(dismissJob());
+export const useRetryJob = () => useMutation(retryJob());
 /** Imports since the server started; polls while any runs and refreshes the dataset lists when one finishes. */
 export const useHfJobs = () => {
   const qc = useQueryClient(), jobs = useQuery(hfJobsQuery()), was = useRef<number | null>(null), ended = jobs.data?.filter((j) => j.state !== "running" && j.state !== "queued").length;

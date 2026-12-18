@@ -7,6 +7,7 @@ import { routes as cardsRoutes } from "./features/cards/api/routes.ts";
 import { routes as charterRoutes } from "./features/charter/api/routes.ts";
 import { routes as chunksRoutes } from "./features/chunks/api/routes.ts";
 import { routes as datasetsRoutes } from "./features/datasets/api/routes.ts";
+import { routes as notificationsRoutes } from "./features/notifications/api/routes.ts";
 import { routes as evalsRoutes } from "./features/evals/api/routes.ts";
 import { routes as gossipRoutes } from "./features/gossip/api/routes.ts";
 import { routes as governanceRoutes } from "./features/governance/api/routes.ts";
@@ -22,6 +23,15 @@ import { routes as tokenizersRoutes } from "./features/tokenizers/api/routes.ts"
 import { routes as trainingRoutes } from "./features/training/api/routes.ts";
 
 /** JSON API. Also hosts the coordinator of the running job, so external workers can join the same port. */
+/** Calls that can take long enough for you to leave the page: when one ends, you are told. */
+const TASKS: Record<string, [label: string, page: string]> = {
+  "POST /api/tokenizer/train": ["Tokenizer training", "/tokenizers"],
+  "POST /api/evals/run": ["Evaluation", "/evals"],
+  "POST /api/quantize": ["Quantization", "/models"],
+  "POST /api/adapter/merge": ["Adapter merge", "/models"],
+  "POST /api/perf/micro": ["Benchmark", "/performance"],
+};
+
 export const startServer = ({
   port = 3000,
   workspacePath = "data/workspace.json",
@@ -35,12 +45,13 @@ export const startServer = ({
   host?: string;
 } = {}) => {
   const bindHost = host ?? "127.0.0.1", c = makeContext({ workspacePath, ckptPath }), { st, seed, killWorkers } = c;
-  const handlers = [annotationsRoutes(c), benchRoutes(c), bilingualRoutes(c), cardsRoutes(c), charterRoutes(c), chunksRoutes(c), datasetsRoutes(c), evalsRoutes(c), gossipRoutes(c), governanceRoutes(c), inferenceRoutes(c), mcpRoutes(c), modelRoutes(c), networkRoutes(c), onboardingRoutes(c), qualityRoutes(c), ragRoutes(c), simulatorRoutes(c), tokenizersRoutes(c), trainingRoutes(c)];
+  const handlers = [annotationsRoutes(c), benchRoutes(c), bilingualRoutes(c), cardsRoutes(c), charterRoutes(c), chunksRoutes(c), datasetsRoutes(c), evalsRoutes(c), gossipRoutes(c), governanceRoutes(c), inferenceRoutes(c), mcpRoutes(c), modelRoutes(c), networkRoutes(c), notificationsRoutes(c), onboardingRoutes(c), qualityRoutes(c), ragRoutes(c), simulatorRoutes(c), tokenizersRoutes(c), trainingRoutes(c)];
 
   const api = async (req: Request, path: string): Promise<Response> => {
     const q = new URL(req.url).searchParams, body = req.method === "GET" ? null : await req.json().catch(() => ({})), key = `${req.method} ${path}`;
-    for (const h of handlers) { const r = await h(key, q, body); if (r) return r; }
-    return json({ error: "not found" }, 404);
+    const task = TASKS[key], run = async () => { for (const h of handlers) { const r = await h(key, q, body); if (r) return r; } return json({ error: "not found" }, 404); };
+    if (!task) return run();
+    try { const r = await run(); c.notify(r.ok ? "success" : "error", `${task[0]} ${r.ok ? "finished" : "failed"}`, task[1]); return r; } catch (e) { c.notify("error", `${task[0]} failed`, task[1], String((e as Error).message ?? e)); throw e; }
   };
 
   const websocket = { message: (ws: Bun.ServerWebSocket<undefined>, d: string | Buffer) => st.job?.ws.websocket.message(ws, d) };
