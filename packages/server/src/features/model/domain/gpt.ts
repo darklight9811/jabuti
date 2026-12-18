@@ -1,4 +1,4 @@
-import { add, checkpoint, embedding, gatherRows, gelu, layerNorm, matmul, moeCombine, mul, reshape, scale, softmax, sum, tensor, Tensor, topkGate, transpose, rng, randn } from "../../tensor/index.ts";
+import { add, attention, checkpoint, embedding, gatherRows, gelu, layerNorm, matmul, moeCombine, mul, reshape, scale, softmax, sum, tensor, Tensor, topkGate, transpose, rng, randn } from "../../tensor/index.ts";
 
 export type LoraTarget = "q" | "k" | "v" | "o" | "w1" | "w2";
 /** Low-rank adapters on the chosen matrices: y = xW + (x A B) * alpha/rank. The base is frozen; only A and B train. */
@@ -15,17 +15,6 @@ export interface GPTConfig { vocab: number; ctx: number; dim: number; heads: num
   /** training only: compute the loss over this many rows of logits at a time, recomputing each slice in backward, so [tokens, vocab] never exists whole */
   lossChunk?: number }
 export interface Param { name: string; t: Tensor; adapter?: boolean }
-
-const maskCache = new Map<number, Tensor>();
-const causal = (T: number) => {
-  let m = maskCache.get(T);
-  if (!m) {
-    const d = new Float32Array(T * T);
-    for (let i = 0; i < T; i++) for (let j = i + 1; j < T; j++) d[i * T + j] = -1e9;
-    maskCache.set(T, (m = tensor(d, [T, T])));
-  }
-  return m;
-};
 
 /** GPT-style decoder. Heads are separate weight matrices (no permute op needed): outputs are summed, which equals concat + Wo. */
 export class GPT {
@@ -171,7 +160,7 @@ export class GPT {
         const q = reshape(add(lin(mla ? cq : h, `${l}.${i}.q`), w(`${l}.${i}.qb`)), [B, T, hs]);
         const k = reshape(mla ? lin(c!, `${l}.${i}.uk`) : add(lin(h, `${l}.${i}.k`), w(`${l}.${i}.kb`)), [B, T, hs]);
         const v = reshape(mla ? lin(c!, `${l}.${i}.uv`) : add(lin(h, `${l}.${i}.v`), w(`${l}.${i}.vb`)), [B, T, hs]);
-        const a = matmul(softmax(add(scale(matmul(q, transpose(k)), 1 / Math.sqrt(hs)), causal(T))), v);
+        const a = attention(q, k, v);
         return lin(reshape(a, [B * T, hs]), `${l}.${i}.o`);
       };
       const shared = this.cfg.headCheckpoint ? null : proj(h);

@@ -15,7 +15,7 @@ thread_local! { static BUF: RefCell<(Vec<f32>, Vec<f32>)> = const { RefCell::new
 #[derive(Clone, Copy)]
 struct Op { a: *const f32, b: *const f32, m: usize, k: usize, n: usize, ta: bool, tb: bool }
 
-fn use_avx2() -> bool {
+pub(crate) fn use_avx2() -> bool {
     #[cfg(target_arch = "x86_64")]
     { static F: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *F.get_or_init(|| is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma")) }
     #[cfg(not(target_arch = "x86_64"))]
@@ -117,10 +117,39 @@ unsafe fn ukr_avx2(kc: usize, ap: *const f32, bp: *const f32, c: *mut f32, ldc: 
     store(&tile, c, ldc, mr, nr, first);
 }
 
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn ukr_neon(kc: usize, ap: *const f32, bp: *const f32, c: *mut f32, ldc: usize, mr: usize, nr: usize, first: bool) {
+    use std::arch::aarch64::*;
+    let mut acc = [[vdupq_n_f32(0.0); 4]; MR]; // 24 of the 32 vector registers
+    for p in 0..kc {
+        let a = ap.add(p * MR);
+        let b = bp.add(p * NR);
+        let (b0, b1, b2, b3) = (vld1q_f32(b), vld1q_f32(b.add(4)), vld1q_f32(b.add(8)), vld1q_f32(b.add(12)));
+        let (a03, a45) = (vld1q_f32(a), vld1_f32(a.add(4))); // two floats for the last rows: never read past the panel
+        macro_rules! row { ($i:expr, $f:ident, $l:literal, $v:expr) => { acc[$i][0] = $f::<$l>(acc[$i][0], b0, $v); acc[$i][1] = $f::<$l>(acc[$i][1], b1, $v); acc[$i][2] = $f::<$l>(acc[$i][2], b2, $v); acc[$i][3] = $f::<$l>(acc[$i][3], b3, $v); } }
+        row!(0, vfmaq_laneq_f32, 0, a03); row!(1, vfmaq_laneq_f32, 1, a03); row!(2, vfmaq_laneq_f32, 2, a03); row!(3, vfmaq_laneq_f32, 3, a03);
+        row!(4, vfmaq_lane_f32, 0, a45); row!(5, vfmaq_lane_f32, 1, a45);
+    }
+    if mr == MR && nr == NR { // full tile: straight to C
+        for i in 0..MR {
+            let r = c.add(i * ldc);
+            for q in 0..4 { let d = r.add(q * 4); vst1q_f32(d, if first { acc[i][q] } else { vaddq_f32(vld1q_f32(d), acc[i][q]) }); }
+        }
+        return;
+    }
+    let mut tile = [0f32; MR * NR];
+    for i in 0..MR { for q in 0..4 { vst1q_f32(tile.as_mut_ptr().add(i * NR + q * 4), acc[i][q]); } }
+    store(&tile, c, ldc, mr, nr, first);
+}
+
 unsafe fn micro(avx: bool, kc: usize, ap: *const f32, bp: *const f32, c: *mut f32, ldc: usize, mr: usize, nr: usize, first: bool) {
+    let _ = avx;
     #[cfg(target_arch = "x86_64")]
     if avx { return ukr_avx2(kc, ap, bp, c, ldc, mr, nr, first); }
-    let _ = avx;
+    #[cfg(target_arch = "aarch64")]
+    { ukr_neon(kc, ap, bp, c, ldc, mr, nr, first) } // NEON is part of every aarch64 CPU
+    #[cfg(not(target_arch = "aarch64"))]
     ukr_generic(kc, ap, bp, c, ldc, mr, nr, first)
 }
 
@@ -193,4 +222,58 @@ unsafe fn gemm_serial(c: *mut f32, o: Op, acc: bool) {
     if o.k == 0 { if !acc { std::slice::from_raw_parts_mut(c, o.m * o.n).fill(0.0); } return; }
     let avx = use_avx2();
     for blk in 0..o.m.div_ceil(MC) { row_block(o, c, blk * MC, avx, acc) }
+}
+
+/// `c (+)= op(a) . op(b)` on the calling thread (for kernels that already run inside a parallel loop).
+///
+/// # Safety
+/// As `jb_matmul`.
+pub(crate) unsafe fn sgemm(c: *mut f32, a: *const f32, b: *const f32, m: usize, k: usize, n: usize, ta: bool, tb: bool, acc: bool) {
+    gemm_serial(c, Op { a, b, m, k, n, ta, tb }, acc)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn naive(a: &[f32], b: &[f32], m: usize, k: usize, n: usize, ta: bool, tb: bool) -> Vec<f32> {
+        let mut c = vec![0f32; m * n];
+        for i in 0..m { for j in 0..n { for p in 0..k {
+            let x = if ta { a[p * m + i] } else { a[i * k + p] };
+            let y = if tb { b[j * k + p] } else { b[p * n + j] };
+            c[i * n + j] += x * y;
+        } } }
+        c
+    }
+
+    fn fill(n: usize, seed: u32) -> Vec<f32> { let mut s = seed; (0..n).map(|_| { s = s.wrapping_mul(1664525).wrapping_add(1013904223); (s >> 8) as f32 / 16777216.0 - 0.5 }).collect() }
+
+    /// Every transpose combination on shapes that are not multiples of the tile (6x16), the panel depth (256) or the row block (96): the kernel in use on this CPU against the obvious loop.
+    #[test]
+    fn gemm_matches_the_naive_loop() {
+        for &(m, k, n) in &[(1, 1, 1), (5, 7, 3), (6, 16, 16), (7, 17, 33), (97, 300, 19), (100, 257, 130)] {
+            for &(ta, tb) in &[(false, false), (true, false), (false, true), (true, true)] {
+                let (a, b) = (fill(m * k, 1), fill(k * n, 2));
+                let mut c = vec![0f32; m * n];
+                unsafe { jb_matmul(c.as_mut_ptr(), a.as_ptr(), b.as_ptr(), m as u32, k as u32, n as u32, ta as u32, tb as u32, 0) };
+                let want = naive(&a, &b, m, k, n, ta, tb);
+                let err = c.iter().zip(&want).map(|(x, y)| (x - y).abs()).fold(0f32, f32::max);
+                assert!(err < 1e-3 * (k as f32).sqrt(), "{m}x{k}x{n} ta={ta} tb={tb}: max error {err}");
+                unsafe { jb_matmul(c.as_mut_ptr(), a.as_ptr(), b.as_ptr(), m as u32, k as u32, n as u32, ta as u32, tb as u32, 1) }; // accumulate: twice the result
+                let err2 = c.iter().zip(&want).map(|(x, y)| (x - 2.0 * y).abs()).fold(0f32, f32::max);
+                assert!(err2 < 2e-3 * (k as f32).sqrt(), "accumulate {m}x{k}x{n}: {err2}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_portable_kernel_agrees_too() {
+        let (m, k, n) = (MR, 37, NR);
+        let (a, b) = (fill(m * k, 3), fill(k * n, 4));
+        let o = Op { a: a.as_ptr(), b: b.as_ptr(), m, k, n, ta: false, tb: false };
+        let (mut ap, mut bp, mut c) = (vec![0f32; MR * k], vec![0f32; NR * k], vec![0f32; m * n]);
+        unsafe { pack_a(&mut ap, o, 0, m, 0, k); pack_b(&mut bp, o, 0, k, 0, n); ukr_generic(k, ap.as_ptr(), bp.as_ptr(), c.as_mut_ptr(), n, m, n, true); }
+        let want = naive(&a, &b, m, k, n, false, false);
+        assert!(c.iter().zip(&want).all(|(x, y)| (x - y).abs() < 1e-3));
+    }
 }

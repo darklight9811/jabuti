@@ -1,4 +1,5 @@
 //! Elementwise and row-wise ops with their backward passes. Naming follows the TypeScript ops they replace; `y` is an accumulator (`y += ...`), `out` is overwritten.
+use crate::fastmath::{fexp, ftanh};
 use crate::par::{ranges, P};
 use rayon::prelude::*;
 
@@ -137,6 +138,22 @@ pub unsafe extern "C" fn jb_transpose(out: Mf, a: Cf, batch: u32, r: u32, c: u32
     if total < crate::par::PAR { (0..batch * tiles).for_each(task) } else { (0..batch * tiles).into_par_iter().for_each(task) }
 }
 
+#[inline(always)]
+fn softmax_body(y: &mut [f32], x: &[f32], m: f32) {
+    for (y, &x) in y.iter_mut().zip(x) { *y = fexp(x - m); } // the exponentials vectorize on their own; the sum below is a plain running sum
+    let s: f32 = y.iter().sum();
+    let inv = 1.0 / s;
+    for v in y.iter_mut() { *v *= inv; }
+}
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn softmax_avx(y: &mut [f32], x: &[f32], m: f32) { softmax_body(y, x, m) }
+fn softmax_row(y: &mut [f32], x: &[f32], m: f32) {
+    #[cfg(target_arch = "x86_64")]
+    if crate::matmul::use_avx2() { return unsafe { softmax_avx(y, x, m) }; }
+    softmax_body(y, x, m)
+}
+
 /// Softmax over the last dim of `rows` x `d`.
 ///
 /// # Safety
@@ -150,10 +167,7 @@ pub unsafe extern "C" fn jb_softmax(out: Mf, a: Cf, rows: u32, d: u32) {
         for r in lo..hi {
             let (x, y) = (&a[r * d..(r + 1) * d], &mut o[r * d..(r + 1) * d]);
             let m = x.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
-            let mut s = 0f32;
-            for j in 0..d { let e = (x[j] - m).exp(); y[j] = e; s += e; }
-            let inv = 1.0 / s;
-            for v in y.iter_mut() { *v *= inv; }
+            softmax_row(y, x, m);
         }
     });
 }
@@ -179,6 +193,33 @@ pub unsafe extern "C" fn jb_softmax_back(y: Mf, g: Cf, o: Cf, rows: u32, d: u32)
 const GC: f32 = 0.797_884_6; // sqrt(2 / pi)
 const G3: f32 = 0.044715;
 
+#[inline(always)]
+fn gelu_body(o: &mut [f32], a: &[f32]) { for (o, &x) in o.iter_mut().zip(a) { *o = 0.5 * x * (1.0 + ftanh(GC * (x + G3 * x * x * x))); } }
+#[inline(always)]
+fn gelu_back_body(y: &mut [f32], g: &[f32], a: &[f32]) {
+    for ((y, &g), &x) in y.iter_mut().zip(g).zip(a) {
+        let t = ftanh(GC * (x + G3 * x * x * x));
+        *y += g * (0.5 * (1.0 + t) + 0.5 * x * (1.0 - t * t) * GC * (1.0 + 3.0 * G3 * x * x));
+    }
+}
+/// The same loops compiled for AVX2+FMA as well, picked at run time: the polynomial exp vectorizes to 8 lanes there.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn gelu_avx(o: &mut [f32], a: &[f32]) { gelu_body(o, a) }
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn gelu_back_avx(y: &mut [f32], g: &[f32], a: &[f32]) { gelu_back_body(y, g, a) }
+fn gelu_run(o: &mut [f32], a: &[f32]) {
+    #[cfg(target_arch = "x86_64")]
+    if crate::matmul::use_avx2() { return unsafe { gelu_avx(o, a) }; }
+    gelu_body(o, a)
+}
+fn gelu_back_run(y: &mut [f32], g: &[f32], a: &[f32]) {
+    #[cfg(target_arch = "x86_64")]
+    if crate::matmul::use_avx2() { return unsafe { gelu_back_avx(y, g, a) }; }
+    gelu_back_body(y, g, a)
+}
+
 /// # Safety
 /// `out` and `a` hold `n` floats.
 #[no_mangle]
@@ -187,7 +228,7 @@ pub unsafe extern "C" fn jb_gelu(out: Mf, a: Cf, n: u32) {
     let (po, pa) = (P(out), P::new(a));
     ranges(n, 8, move |lo, hi| {
         let (o, a) = (po.s(n), pa.s(n));
-        for i in lo..hi { let x = a[i]; o[i] = 0.5 * x * (1.0 + (GC * (x + G3 * x * x * x)).tanh()); }
+        gelu_run(&mut o[lo..hi], &a[lo..hi]);
     });
 }
 
@@ -201,11 +242,7 @@ pub unsafe extern "C" fn jb_gelu_back(y: Mf, g: Cf, a: Cf, n: u32) {
     let (py, pg, pa) = (P(y), P::new(g), P::new(a));
     ranges(n, 8, move |lo, hi| {
         let (y, g, a) = (py.s(n), pg.s(n), pa.s(n));
-        for i in lo..hi {
-            let x = a[i];
-            let t = (GC * (x + G3 * x * x * x)).tanh();
-            y[i] += g[i] * (0.5 * (1.0 + t) + 0.5 * x * (1.0 - t * t) * GC * (1.0 + 3.0 * G3 * x * x));
-        }
+        gelu_back_run(&mut y[lo..hi], &g[lo..hi], &a[lo..hi]);
     });
 }
 

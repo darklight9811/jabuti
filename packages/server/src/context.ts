@@ -37,6 +37,16 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
   const notifications = (): Notification[] => { try { return JSON.parse(kv().get("notifications") ?? "[]"); } catch { return []; } };
   const saveNotifications = (l: Notification[]) => kv().set("notifications", JSON.stringify(l.slice(0, 100)));
   const notify = (level: Notification["level"], title: string, to: string, detail?: string, job?: string) => saveNotifications([{ id: crypto.randomUUID().slice(0, 8), level, title, to, ...(detail ? { detail } : {}), ...(job ? { job } : {}), at: Date.now(), read: false }, ...notifications()]);
+  // Imports are in-memory jobs. Remember which ones are unfinished, so after a restart they show up as interrupted (and in the notifications) instead of vanishing.
+  type OpenJob = Pick<HfJob, "id" | "kind" | "name" | "dataset" | "startedAt">;
+  const openJobs = (): OpenJob[] => { try { return JSON.parse(kv().get("jobs.open") ?? "[]"); } catch { return []; } };
+  const trackJob = (j: HfJob) => kv().set("jobs.open", JSON.stringify([...openJobs().filter((x) => x.id !== j.id), { id: j.id, kind: j.kind, name: j.name, dataset: j.dataset, startedAt: j.startedAt }]));
+  const untrackJob = (id: string) => kv().set("jobs.open", JSON.stringify(openJobs().filter((x) => x.id !== id)));
+  for (const j of openJobs()) {
+    hfJobs.set(j.id, { ...j, state: "failed", rows: 0, shards: 0, bytes: 0, filesDone: 0, filesTotal: 1, column: "", cancel: false, error: "The server stopped while this was running. Start it again." });
+    notify("error", `Import of "${j.name}" was interrupted`, j.kind === "model" ? "/models" : "/datasets", "The server stopped while it was running. Start it again.", j.id);
+  }
+  kv().set("jobs.open", "[]");
   const pool = mcpPool(), MASK = "•••";
   const mcpServers = (): McpServer[] => { try { return JSON.parse(kv().get("mcp.servers") ?? "[]"); } catch { return []; } };
   const masked = (o?: Record<string, string>) => (o ? Object.fromEntries(Object.keys(o).map((k) => [k, MASK])) : undefined);
@@ -183,6 +193,6 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     for (const p of procs) void p.exited.then((code) => { if (!stopped.has(p) && !c.done && code) notify("error", `A training worker stopped unexpectedly`, "/training", `${label0} worker process exited with code ${code}`); });
     st.job = { c, http: httpHandler(c), ws: wsRoutes(c), procs, tokenizer, strategy: b.strategy };
   };
-  return { workspacePath, ckptPath, st, root, baseDir, runsDir, evalsDir, dbPath, sqlite, hfJobs, kv, notifications, saveNotifications, notify, stopped, pool, MASK, mcpServers, masked, keepSecrets, openrouter, govDir, jsonOr, policyOf, requestsOf, manifestOf, annPath, withAnn, syncOpts, store, seed, refsPath, peersPath, downloads, registry, self, GROUP_TEXT, swarmState, perfPath, perfLive, recordPerf, names, adaptersDir, adapterNames, ckptFile, modelFor, evalCkpt, killWorkers, startJob };
+  return { trackJob, untrackJob, workspacePath, ckptPath, st, root, baseDir, runsDir, evalsDir, dbPath, sqlite, hfJobs, kv, notifications, saveNotifications, notify, stopped, pool, MASK, mcpServers, masked, keepSecrets, openrouter, govDir, jsonOr, policyOf, requestsOf, manifestOf, annPath, withAnn, syncOpts, store, seed, refsPath, peersPath, downloads, registry, self, GROUP_TEXT, swarmState, perfPath, perfLive, recordPerf, names, adaptersDir, adapterNames, ckptFile, modelFor, evalCkpt, killWorkers, startJob };
 };
 export type Ctx = ReturnType<typeof makeContext>;

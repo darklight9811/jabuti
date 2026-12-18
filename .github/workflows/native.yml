@@ -23,6 +23,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run build:native
+      - run: cargo test --release --manifest-path native/Cargo.toml # the kernels against plain loops, on this CPU's instruction set (AVX2 on x64, NEON on arm64)
+      - run: cargo clippy --release --manifest-path native/Cargo.toml -- -D clippy::correctness -D clippy::suspicious
+        if: matrix.os == 'ubuntu-latest'
       - run: bun test --timeout 60000 packages/server/src/features
       - name: name the artifact
         shell: bash
