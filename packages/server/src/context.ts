@@ -147,6 +147,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     if (b.checkpointing || (lean && !moe)) Object.assign(model, { checkpoint: true });
     if (lean) Object.assign(model, { headCheckpoint: true, lossChunk: 1024 });
     if (micro) Object.assign(model, { microBatch: micro });
+    if (b.safeMemory) Object.assign(model, { safeMemory: true, ...(b.greedyMemory ? { greedyMemory: true } : {}) }); // step down when a step does not fit, rather than assuming everything up front
     if (base && ctx > model.ctx) throw new Error(`window ${ctx} > base model ctx ${model.ctx}`);
     const spec: JobConfig = { model, window: ctx, seed: 1, lr: +b.lr, steps: +b.steps, batch: +b.batch, sources: w.sources, mixture: mix, tokenizers: w.tokenizers, ...(rank ? { base: ckptFile(`base:${b.init}`) } : {}), ...syncOpts(b) };
     if (b.teacher) {
@@ -191,10 +192,16 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
       } catch (e) { notify("error", `Saving the result of ${label} failed`, "/training", String((e as Error).message ?? e)); }
     };
     const env = { ...process.env, JABUTI_CHUNKS: join(root, "worker-chunks"), JABUTI_CACHE: join(root, "worker-cache") }; // workers keep their own store: assets reach them over the network
-    const procs = Array.from({ length: +b.workers }, () => Bun.spawn([process.execPath, cli, "worker", "--url", self()], { stdout: "ignore", stderr: "ignore", env }));
-    for (const p of procs) void p.exited.then((code) => { if (!stopped.has(p) && !c.done && code) notify("error", `A training worker stopped unexpectedly`, "/training", `${label0} worker process exited with code ${code}`); });
+    const procs = Array.from({ length: +b.workers }, () => Bun.spawn([process.execPath, cli, "worker", "--url", self()], { stdout: "ignore", stderr: "pipe", env }));
+    for (const p of procs) {
+      const stderr = new Response(p.stderr).text(); // read as it comes (a full pipe would block the worker); it says why a worker died
+      void p.exited.then(async (code) => { if (!stopped.has(p) && !c.done && code) notify("error", `A training worker stopped unexpectedly`, "/training", `${label0} worker process exited with code ${code}: ${workerError(await stderr)}`); });
+    }
     st.job = { c, http: httpHandler(c), ws: wsRoutes(c), procs, tokenizer, strategy: b.strategy };
   };
   return { trackJob, untrackJob, workspacePath, ckptPath, st, root, baseDir, runsDir, evalsDir, dbPath, sqlite, hfJobs, kv, notifications, saveNotifications, notify, stopped, pool, MASK, mcpServers, masked, keepSecrets, openrouter, govDir, jsonOr, policyOf, requestsOf, manifestOf, annPath, withAnn, syncOpts, store, seed, refsPath, peersPath, downloads, registry, self, GROUP_TEXT, swarmState, perfPath, perfLive, recordPerf, names, adaptersDir, adapterNames, ckptFile, modelFor, evalCkpt, killWorkers, startJob };
 };
+/** The line of a dead worker's output that says what went wrong. */
+export const workerError = (stderr: string) => (stderr.match(/^.*(Error|error:|panic|out of memory).*$/m)?.[0] ?? stderr.trim().split("\n").at(-1) ?? "").trim().slice(0, 300) || "no error output (killed by the system? check free memory)";
+
 export type Ctx = ReturnType<typeof makeContext>;

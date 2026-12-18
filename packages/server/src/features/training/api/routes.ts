@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
+import { memoryMode } from "../app/step.ts";
 import { quantizeCheckpoint } from "../index.ts";
 import { get } from "../../tokenizers/index.ts";
 import { json, type Ctx } from "../../../context.ts";
@@ -14,6 +15,23 @@ export const runStats = (h: { step: number; loss: number; at: number }[], starte
   let m = 0; for (let i = 1; i < losses.length; i++) if (losses[i]! < losses[m]!) m = i;
   const end = done ? h.at(-1)!.at : now, elapsedMs = end - startedAt, stepsPerSec = h.length / Math.max(1e-3, elapsedMs / 1000);
   return { elapsedMs, first: losses[0]!, last: losses.at(-1)!, min: losses[m]!, minStep: h[m]!.step, avg: mean(losses), recent: mean(losses.slice(-50)), stepsPerSec, etaMs: done ? 0 : Math.max(0, steps - h.at(-1)!.step) / stepsPerSec * 1000 };
+};
+
+/** What safe mode settled on, from the workers' reports (the leanest one wins). */
+const safeSettings = (w: Record<string, number>[]) => {
+  const s = w.filter((x) => "mem.micro" in x);
+  if (!s.length) return undefined;
+  const micro = s.map((x) => x["mem.micro"]!).filter((x) => x > 0);
+  return memoryMode({ microBatch: micro.length ? Math.min(...micro) : 0, checkpoint: s.some((x) => x["mem.blocks"]), headCheckpoint: s.some((x) => x["mem.heads"]) } as Parameters<typeof memoryMode>[0]) || "everything fits";
+};
+
+/** What the run is doing right now, for the page: before the first step there is no loss to show, and a silent card looks dead. */
+export const runPhase = (j: { done: boolean; step: number; joined: number; spawned: number; alive: number; memory?: string }) => {
+  if (j.done) return { stalled: false, phase: "Finished" };
+  if (j.spawned && !j.alive) return { stalled: true, phase: "The training workers stopped, so nothing is computing. The notifications page says why; stop the run and start it again." };
+  if (!j.joined) return { stalled: false, phase: j.spawned ? "Workers are starting" : "Waiting for a worker to join" };
+  if (!j.step) return { stalled: false, phase: "Loading data and computing the first step. A large model can take minutes per step." };
+  return { stalled: false, phase: j.memory ? `Training · memory safe mode: ${j.memory}` : "Training" };
 };
 
 /** HTTP routes of the training feature; `undefined` means "not mine". */
@@ -47,6 +65,6 @@ export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: 
     case "POST /api/train": await startJob(body); return json({ ok: true });
     case "POST /api/stop": if (st.job && !st.job.c.done) c.notify("info", "Training stopped", "/training", `Stopped at step ${st.job.c.step} of ${st.job.c.job.steps}`); killWorkers(); st.job = null; return json({ ok: true });
     case "GET /api/job":
-        return json(st.job && { step: st.job.c.step, steps: st.job.c.job.steps, done: st.job.c.done, workers: st.job.c.workers.size, strategy: st.job.strategy, history: thin(st.job.c.history.map((h) => h.loss)), stats: runStats(st.job.c.history, st.job.c.startedAt, st.job.c.job.steps, st.job.c.done), tokenizer: st.job.tokenizer, privacy: st.job.c.job.privacy ? { ...st.job.c.job.privacy, epsilon: st.job.c.accountant.epsilon, rounds: st.job.c.accountant.rounds, delta: st.job.c.accountant.delta } : null, port: st.server!.port });
+        return json(st.job && { step: st.job.c.step, steps: st.job.c.job.steps, done: st.job.c.done, workers: st.job.c.workers.size, strategy: st.job.strategy, history: thin(st.job.c.history.map((h) => h.loss)), stats: runStats(st.job.c.history, st.job.c.startedAt, st.job.c.job.steps, st.job.c.done), ...runPhase({ done: st.job.c.done, step: st.job.c.step, joined: st.job.c.workers.size, spawned: st.job.procs.length, alive: st.job.procs.filter((p) => p.exitCode === null && p.signalCode === null).length, memory: safeSettings([...st.job.c.workerStats.values()]) }), sinceStepMs: Date.now() - (st.job.c.history.at(-1)?.at ?? st.job.c.startedAt), tokenizer: st.job.tokenizer, privacy: st.job.c.job.privacy ? { ...st.job.c.job.privacy, epsilon: st.job.c.accountant.epsilon, rounds: st.job.c.accountant.rounds, delta: st.job.c.accountant.delta } : null, port: st.server!.port });
   }
 };

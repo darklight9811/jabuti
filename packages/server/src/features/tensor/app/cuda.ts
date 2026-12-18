@@ -24,6 +24,7 @@ const lib = () => dlopen(process.platform === "win32" ? "nvcuda.dll" : "libcuda.
   cuCtxCreate_v2: { args: ["ptr", "u32", "i32"], returns: "i32" },
   cuModuleLoadData: { args: ["ptr", "ptr"], returns: "i32" },
   cuModuleGetFunction: { args: ["ptr", "u64", "ptr"], returns: "i32" },
+  cuMemGetInfo_v2: { args: ["ptr", "ptr"], returns: "i32" },
   cuMemAlloc_v2: { args: ["ptr", "u64"], returns: "i32" },
   cuMemFree_v2: { args: ["u64"], returns: "i32" },
   cuMemsetD32_v2: { args: ["u64", "u32", "u64"], returns: "i32" },

@@ -41,7 +41,85 @@ const chunkedLoss = (model: GPT, b: Batch, kd: Distill | undefined, rows: number
 
 /** Forward + backward on one batch. Workers call this and ship the flat grads.
  *  With `cfg.microBatch` the batch runs in slices and the slices' gradients are averaged (same result as one pass, much less memory). */
+/** The next leaner way to run a step, cheapest slowdown first: fewer sequences per pass, then recomputing blocks, then single heads. Changes `cfg`; false when there is nothing left to give up. */
+export const leaner = (cfg: GPT["cfg"], B: number) => {
+  const m = cfg.microBatch || B;
+  if (m > 1) cfg.microBatch = Math.ceil(m / 2);
+  else if (!cfg.checkpoint && !cfg.moe) cfg.checkpoint = true;
+  else if (!cfg.headCheckpoint || !cfg.lossChunk) { cfg.headCheckpoint = true; cfg.lossChunk = 1024; }
+  else if (cfg.lossChunk > 64) cfg.lossChunk = Math.ceil(cfg.lossChunk / 2);
+  else return false;
+  return true;
+};
+
+/** How far safe mode has stepped down, for the run card. */
+export const memoryMode = (cfg: GPT["cfg"]) => [cfg.microBatch ? `${cfg.microBatch} sequence(s) per pass` : "", cfg.checkpoint ? "block recompute" : "", cfg.headCheckpoint ? "head recompute" : ""].filter(Boolean).join(", ");
+
+const outOfMemory = (e: unknown) => /out of memory|CUDA alloc failed/i.test(String((e as Error)?.message ?? e));
+
+type Settings = Pick<GPT["cfg"], "microBatch" | "checkpoint" | "headCheckpoint" | "lossChunk">;
+const settings = ({ microBatch, checkpoint, headCheckpoint, lossChunk }: GPT["cfg"]): Settings => ({ microBatch, checkpoint, headCheckpoint, lossChunk });
+
+export const PROBE_STEPS = 200, PROBE_MAX = 3200, SWING = 512 * 2 ** 20;
+
+/**
+ * When safe mode tries faster settings again, and what it does when other programs take or free GPU memory.
+ * - now and then: after `wait` steps without trouble, one level up; if that does not fit, the wait doubles (200, 400, ... 3200 steps).
+ * - others suddenly take more: the buffer pool is given back, so the next allocations are checked against what is really left.
+ * - greedy mode, others suddenly free memory: straight back to the fastest settings; steps that do not fit step down again.
+ */
+export class Recovery {
+  /** settings stepped down from, the fastest first */
+  readonly above: Settings[] = [];
+  wait = PROBE_STEPS;
+  private calm = 0;
+  private probing = false;
+  private avg?: number;
+
+  /** Call before each step with the free device memory (undefined: unknown). True when the buffer pool should be given back. */
+  before(cfg: GPT["cfg"], free?: number) {
+    if (free !== undefined) {
+      if (this.avg === undefined) this.avg = free; // first reading at these settings
+      else if (this.avg - free > SWING) { this.forget(); return true; } // others took memory
+      else if (cfg.greedyMemory && free - this.avg > SWING && this.above.length) { Object.assign(cfg, this.above[0]); this.above.length = 0; this.calm = 0; this.probing = false; this.forget(); } // others freed memory
+      else this.avg = free - this.avg > SWING ? free : this.avg * 0.9 + free * 0.1;
+    }
+    if (this.above.length && ++this.calm > this.wait) { Object.assign(cfg, this.above.pop()); this.calm = 0; this.probing = true; this.forget(); }
+    return false;
+  }
+  /** our own memory use is about to change, so the next reading starts a new baseline: only others may move it after that */
+  private forget() { this.avg = undefined; }
+  /** a step ran out of memory and `cfg` went one level down from `from` */
+  steppedDown(from: Settings) {
+    this.above.push(from);
+    if (this.probing) this.wait = Math.min(PROBE_MAX, this.wait * 2);
+    this.probing = false; this.calm = 0; this.forget();
+  }
+  /** a step fit */
+  fit() { if (this.probing) { this.probing = false; this.wait = PROBE_STEPS; } }
+}
+
+const recoveries = new WeakMap<GPT, Recovery>();
+
+/** Gradients of one batch. In safe mode a step that runs out of memory is retried leaner; the model keeps the setting until `Recovery` tries a faster one. */
 export const computeGrads = (model: GPT, b: Batch, kd?: Distill) => {
+  if (!model.cfg.safeMemory) return accumulate(model, b, kd);
+  let rec = recoveries.get(model);
+  const first = !rec; // before the first step the buffer pool is empty, so free memory then is no baseline
+  if (!rec) recoveries.set(model, (rec = new Recovery()));
+  const dev = backend().dev;
+  if (rec.before(model.cfg, first ? undefined : dev?.free?.())) dev!.trim?.();
+  for (;;) {
+    try { const r = accumulate(model, b, kd); rec.fit(); return r; } catch (e) {
+      if (!outOfMemory(e)) throw e;
+      const from = settings(model.cfg);
+      if (!leaner(model.cfg, b.B)) throw new Error(`out of memory even with the leanest settings (${memoryMode(model.cfg)}): shorten the window or use a smaller model. ${(e as Error).message}`);
+      rec.steppedDown(from);
+    }
+  }
+};
+
+const accumulate = (model: GPT, b: Batch, kd?: Distill) => {
   const m = model.cfg.microBatch;
   if (!m || m >= b.B) return gradsOnce(model, b, kd);
   let grads: Float32Array | undefined, loss = 0;

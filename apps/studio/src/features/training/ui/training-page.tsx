@@ -2,7 +2,7 @@ import { NewRun } from "@/features/training/ui/new-run-dialog";
 import { fileSize } from "@/features/training/helpers/format";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
-import { Plus, Square, Trash2 } from "lucide-react";
+import { Loader2, Plus, Square, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -40,7 +40,13 @@ export function Training() {
             <CardDescription>Step {job.step}/{job.steps} · {job.workers} workers · {job.strategy} · loss {job.history.at(-1)?.toFixed(3) ?? "–"}{running && job.port && <> · external workers: <code>bun packages/server/src/cli.ts worker --url http://HOST:{job.port}</code></>}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3">
-            <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${Math.min(100, (job.step / Math.max(1, job.steps)) * 100)}%` }} /></div>
+            {running && job.phase && (
+              <p role="status" className={`flex items-center gap-2 text-sm ${job.stalled ? "text-destructive" : "text-muted-foreground"}`}>
+                {job.stalled ? <TriangleAlert className="size-4 shrink-0" /> : <Loader2 className="size-4 shrink-0 animate-spin" />}
+                <span>{job.phase}{!job.stalled && job.sinceStepMs !== undefined && <> · {job.step ? "last step" : "started"} {time(job.sinceStepMs)} ago</>}</span>
+              </p>
+            )}
+            <div className="h-2 overflow-hidden rounded-full bg-muted"><div className={`h-full bg-primary transition-all ${running && !job.stalled && !job.step ? "animate-pulse" : ""}`} style={{ width: running && !job.stalled && !job.step ? "100%" : `${Math.min(100, (job.step / Math.max(1, job.steps)) * 100)}%`, opacity: running && !job.step ? 0.4 : 1 }} /></div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
               {([["Elapsed", time(job.stats.elapsedMs)], [running ? "Time left" : "Finished", running ? (job.stats.etaMs === null ? "–" : time(job.stats.etaMs)) : "done"], ["Speed", job.stats.stepsPerSec === null ? "–" : `${job.stats.stepsPerSec.toFixed(2)} steps/s`], ["Latest loss", num(job.stats.last)], ["Lowest loss", job.stats.min === null ? "–" : `${num(job.stats.min)} (step ${job.stats.minStep})`], ["Average loss", num(job.stats.avg)], ["Last 50 avg", num(job.stats.recent)], ["First loss", num(job.stats.first)]] as [string, string][]).map(([k, v]) => (
                 <div key={k} className="rounded-md border px-3 py-2"><div className="text-xs text-muted-foreground">{k}</div><div className="font-mono text-sm tabular-nums">{v}</div></div>

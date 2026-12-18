@@ -1,3 +1,4 @@
+import { COORDINATOR_LIMITS } from "./features/distributed/index.ts";
 import { fileURLToPath } from "node:url";
 import { json, makeContext } from "./context.ts";
 import { routes as annotationsRoutes } from "./features/annotations/api/routes.ts";
@@ -68,7 +69,7 @@ export const startServer = ({
       return json({ error: "not found" }, 404); // API only: the UI lives in apps/studio
     }
   };
-  const server: Bun.Server<undefined> = Bun.serve({ port, hostname: bindHost, websocket, fetch: handle }); // loopback unless you pass host
+  const server: Bun.Server<undefined> = Bun.serve({ port, hostname: bindHost, websocket, fetch: handle, ...COORDINATOR_LIMITS }); // loopback unless you pass host
   st.server = server;
   return { server, handle, websocket, stop: () => { killWorkers(); server.stop(true); } };
 };

@@ -18,7 +18,7 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
   const { data: state } = useServerState();
   const f = useFields({
     mixture: "", init: "", strategy: "sync", ...FORM_DEFAULTS, ...PRESETS[1]!.set,
-    localSteps: "1", codec: "f32", checkpointing: false, teacher: "", temp: "2", backend: "cpu", clip: "0", noise: "0", maxEps: "0", secure: false, viaChunks: false, lowMem: false, microBatch: "0",
+    localSteps: "1", codec: "f32", checkpointing: false, teacher: "", temp: "2", backend: "cpu", clip: "0", noise: "0", maxEps: "0", secure: false, viaChunks: false, lowMem: false, safeMemory: true, greedyMemory: false, microBatch: "0",
   });
   const n = f.num, v = f.v, start = useStartTraining(), backends = useBackends();
   const mixture = v.mixture || state?.workspace.mixtures[0]?.id;
@@ -34,7 +34,7 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
   const apply = (p: (typeof PRESETS)[number]) => { setPreset(p.id); f.set((x) => ({ ...x, ...FORM_DEFAULTS, ...p.set }) as typeof x); };
   const form = validateTrain(body), bad = form instanceof type.errors;
   const num = (k: Parameters<typeof f.bind>[0], label: string, hint?: string) => <Field label={label} hint={hint}><Input type="number" step="any" {...f.bind(k)} /></Field>;
-  const check = (k: "checkpointing" | "secure" | "viaChunks" | "lowMem", label: string, hint: string) => (
+  const check = (k: "checkpointing" | "secure" | "viaChunks" | "lowMem" | "safeMemory" | "greedyMemory", label: string, hint: string) => (
     <label className="flex items-start gap-3 rounded-md border p-3 text-sm"><Input type="checkbox" className="mt-0.5" {...f.check(k)} /><span><span className="font-medium">{label}</span><span className="block text-muted-foreground">{hint}</span></span></label>
   );
   return (
@@ -55,6 +55,8 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
                 <Field label="Start from" hint="A base model to continue from, or a fresh one."><NativeSelect className="h-9" {...f.bind("init")}><option value="">scratch</option>{opt(state?.bases ?? [])}</NativeSelect></Field>
                 {num("steps", "Steps", "More steps train longer.")}
               </div>
+              {check("safeMemory", "Memory safe mode", "Uses as much of the GPU as it can, and when a step does not fit, switches to leaner settings (smaller passes, then recomputing) instead of crashing or spilling into system RAM.")}
+              {v.safeMemory && check("greedyMemory", "Greedy mode", "When other programs free GPU memory, go straight back to the fastest settings instead of waiting for the next periodic retry. A try that does not fit costs part of a step.")}
               {check("lowMem", "Low memory mode", "Fits long windows on small GPUs and low-RAM machines by recomputing attention one head at a time, running one sequence per pass and building the output layer in slices. Works with every model type. Same result, but several times slower.")}
               <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
                 {Number.isFinite(tokens) && tokens > 0 ? `${n("steps").toLocaleString()} steps over about ${(tokens / 1e6).toFixed(tokens < 1e7 ? 1 : 0)}M tokens` : "Set the steps"}{!v.init && params > 0 ? `, about ${(params / 1e6).toFixed(1)}M parameters` : ""} on the {v.backend} backend.
@@ -100,6 +102,8 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
                 <Field label="Teacher (distillation)"><NativeSelect className="h-9" {...f.bind("teacher")}><option value="">none</option>{opt(state?.bases ?? [])}</NativeSelect></Field>{num("temp", "Temperature")}
               </div>
               <div className="grid grid-cols-3 gap-4">{num("clip", "Clip", "L2 bound per worker update. 0 is off.")}{num("noise", "Noise z")}{num("maxEps", "Max ε")}</div>
+              {check("safeMemory", "Memory safe mode", "Uses as much of the GPU as it can, and when a step does not fit, switches to leaner settings (smaller passes, then recomputing) instead of crashing or spilling into system RAM.")}
+              {v.safeMemory && check("greedyMemory", "Greedy mode", "When other programs free GPU memory, go straight back to the fastest settings instead of waiting for the next periodic retry. A try that does not fit costs part of a step.")}
               {check("lowMem", "Low memory mode", "Block and per-head checkpointing (blocks are skipped for mixture-of-experts), micro-batches of one sequence and a sliced output layer. Attention memory drops by about the number of heads, and neither the batch nor the vocabulary sets memory. Several times slower.")}
               {num("microBatch", "Micro-batch (sequences)", "Sequences per pass, gradients are summed. 0 runs the whole batch at once (1 with low memory mode).")}
               {check("checkpointing", "Gradient checkpointing", "Recompute activations in the backward pass: less memory, about a third more compute.")}

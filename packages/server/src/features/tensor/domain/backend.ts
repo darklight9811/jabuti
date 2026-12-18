@@ -10,6 +10,13 @@ export interface AdamState { step(params: Tensor[], o: AdamStep): void }
 
 /** Ops that run on tensors living on the device: only the weights go up and the grads come back, activations never leave. */
 export interface DeviceOps {
+  /** When set, never allocate unless this many bytes of device memory stay free afterwards; the allocation fails as out of memory instead.
+   *  Without it Windows drivers quietly spill into system RAM and a step crawls rather than failing. */
+  reserve?: number;
+  /** device bytes free on the whole machine; undefined when it cannot be read */
+  free?(): number | undefined;
+  /** give the buffer pool back to the device, so the next allocations are checked against what is really free now */
+  trim?(): void;
   /** Upload `params` for one forward/backward. `end` copies their grads back into `.grad` and frees everything made since. */
   begin(params: Tensor[]): void;
   end(): void;

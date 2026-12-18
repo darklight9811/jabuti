@@ -1,5 +1,6 @@
 import { Elysia } from "elysia";
 import { startServer } from "@jabuti/server/src/server.ts";
+import { COORDINATOR_LIMITS } from "@jabuti/server/src/features/distributed/index.ts";
 import { storage } from "@jabuti/server/src/features/storage/index.ts";
 
 /** The model server's one public URL. The studio asks for it on first run (onboarding) and calls it directly. */
@@ -40,6 +41,6 @@ const fetch = async (req: Request, s: Bun.Server<undefined>) => {
 };
 
 if (import.meta.main) {
-  Bun.serve({ port, hostname: host, websocket: legacy.websocket, fetch });
+  Bun.serve({ port, hostname: host, websocket: legacy.websocket, fetch, ...COORDINATOR_LIMITS });
   console.log(`jabuti model server on ${url}`);
 }
