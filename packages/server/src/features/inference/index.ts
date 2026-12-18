@@ -1,1 +1,1 @@
-export { generate, generateCached, type SampleOpts } from "./app/generate.ts";
+export { generate, generateCached, sample, room, type SampleOpts } from "./app/generate.ts";

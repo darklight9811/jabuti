@@ -4,6 +4,8 @@ import { openDb } from "./features/db/index.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer } from "./server.ts";
+import { GPT } from "./features/model/index.ts";
+import { saveCheckpoint } from "./features/training/index.ts";
 
 test("api: edit workspace, train with 2 local worker processes, generate", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ auth: false, port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
@@ -447,5 +449,15 @@ test("api: asking a model that was deleted says so, instead of a file error", as
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ auth: false, port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
   const r = await fetch(`http://localhost:${s.server.port}/api/generate`, { method: "POST", body: JSON.stringify({ model: "run:gone", prompt: "a", n: 1 }) }).then((x) => x.json()) as { error: string };
   expect(r.error).toBe("the model run:gone no longer exists: choose another one");
+  s.stop();
+});
+
+test("api: a streamed reply grows line by line and ends with the whole answer", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), ckptPath = join(dir, "m.ckpt"), s = startServer({ auth: false, port: 0, workspacePath: join(dir, "w.json"), ckptPath });
+  await saveCheckpoint(ckptPath, new GPT({ vocab: 256, ctx: 16, dim: 16, heads: 2, layers: 1 }), 0);
+  const ask = (stream: boolean) => fetch(`http://localhost:${s.server.port}/api/generate`, { method: "POST", body: JSON.stringify({ prompt: "ola", n: 6, temperature: 0, stream }) });
+  const whole = await (await ask(false)).json() as { text: string };
+  const lines = (await (await ask(true)).text()).trim().split("\n").map((l) => JSON.parse(l));
+  expect(lines.at(-1)).toMatchObject({ done: true, text: whole.text, promptTokens: 3 });
   s.stop();
 });

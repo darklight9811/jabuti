@@ -3,16 +3,29 @@ import { rng } from "../../tensor/index.ts";
 
 export interface SampleOpts { n: number; temperature?: number; topK?: number; seed?: number }
 
-/** Autoregressive sampling over token ids (modality-agnostic). temperature 0 = greedy. */
-export const generate = (model: GPT, prompt: Int32Array, { n, temperature = 1, topK = 0, seed = 1 }: SampleOpts) => {
-  const r = rng(seed), V = model.cfg.vocab, ids = [...prompt];
+/** Tokens of an over-long text that are kept when `n` more are wanted: its end, leaving room for the reply. */
+export const room = (ctx: number, n: number) => ctx - Math.min(n, ctx >> 1);
+
+/** Autoregressive sampling over token ids (modality-agnostic), one token at a time. temperature 0 = greedy.
+ *  Each token costs one step over the cached keys and values. Positions are learned, so a full window cannot slide: its end is read again from the start. */
+export function* sample(model: GPT, prompt: Int32Array, { n, temperature = 1, topK = 0, seed = 1 }: SampleOpts) {
+  const r = rng(seed), { ctx } = model.cfg, ids = [...prompt];
+  let cache = model.newCache();
   for (let i = 0; i < n; i++) {
-    const ctx = Int32Array.from(ids.slice(-model.cfg.ctx)), T = ctx.length;
-    const row = model.forward(ctx, 1, T).data.subarray((T - 1) * V, T * V);
-    ids.push(pick(row, temperature, topK, r));
+    let logits: Float32Array;
+    if (i && cache.len < ctx) logits = model.step(Int32Array.of(ids[ids.length - 1]!), cache);
+    else {
+      const left = n - i, keep = ids.length + left - 1 <= ctx ? ids.length : room(ctx, left);
+      cache = model.newCache();
+      logits = model.step(Int32Array.from(ids.slice(-keep)), cache);
+    }
+    const id = pick(logits, temperature, topK, r);
+    ids.push(id);
+    yield id;
   }
-  return Int32Array.from(ids.slice(prompt.length));
-};
+}
+
+export const generate = (model: GPT, prompt: Int32Array, o: SampleOpts) => Int32Array.from(sample(model, prompt, o));
 
 export const pick = (logits: Float32Array, temp: number, topK: number, r: () => number) => {
   if (temp <= 0) return logits.indexOf(Math.max(...logits));

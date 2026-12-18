@@ -1,4 +1,4 @@
-export { Tensor, tensor } from "./domain/tensor.ts";
+export { Tensor, tensor, noGrad } from "./domain/tensor.ts";
 export * from "./helpers/ops.ts";
 export * from "./helpers/moe-ops.ts";
 export * from "./helpers/rl-ops.ts";

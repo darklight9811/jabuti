@@ -41,9 +41,13 @@ export class Tensor {
 export const tensor = (data: ArrayLike<number>, shape: number[], requiresGrad = false) =>
   new Tensor(Float32Array.from(data), shape, requiresGrad);
 
+let recording = true;
+/** Run `fn` without recording for backward: its results keep nothing they were computed from alive. */
+export const noGrad = <T>(fn: () => T): T => { const was = recording; recording = false; try { return fn(); } finally { recording = was; } };
+
 /** Build an op result; `back` receives the output grad and accumulates into parents. */
 export const op = (data: Float32Array, shape: number[], parents: Tensor[], back: (g: Float32Array) => void) => {
-  const rg = parents.some((p) => p.requiresGrad);
+  const rg = recording && parents.some((p) => p.requiresGrad);
   const out = new Tensor(data, shape, rg, rg ? parents : []);
   if (rg) out.backFn = () => back(out.grad!);
   return out;
@@ -54,7 +58,7 @@ export const deviceLeaf = (dev: Dev, shape: number[], requiresGrad: boolean) => 
 
 /** Like `op`, for a result that lives on the device. Its `.data` is downloaded the first time someone reads it. */
 export const opDev = (dev: Dev, shape: number[], parents: Tensor[], back: (g: Dev) => void) => {
-  const rg = parents.some((p) => p.requiresGrad);
+  const rg = recording && parents.some((p) => p.requiresGrad);
   const out = new Tensor(EMPTY, shape, rg, rg ? parents : []);
   out.dev = dev;
   let host: Float32Array | undefined;
