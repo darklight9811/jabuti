@@ -1,4 +1,5 @@
 import { bench } from "../../../bench/index.ts";
+import { hasKey, joinHeaders } from "../../../auth/index.ts";
 import type { Node } from "../../domain/protocol.ts";
 import type { Joined, Link, Update } from "../../domain/protocol.ts";
 
@@ -28,21 +29,21 @@ export const httpHandler = (c: Node) => async (req: Request): Promise<Response |
   }
 };
 
-export const serveHttp = (c: Node, port = 0) => {
+export const serveHttp = (c: Node, port = 0, key = process.env.JABUTI_JOIN_KEY) => {
   const h = httpHandler(c);
-  return Bun.serve({ port, ...COORDINATOR_LIMITS, fetch: async (req) => (await h(req)) ?? new Response("not found", { status: 404 }) });
+  return Bun.serve({ port, ...COORDINATOR_LIMITS, fetch: async (req) => (!hasKey(req, key) ? new Response("join key required", { status: 401 }) : (await h(req)) ?? new Response("not found", { status: 404 })) });
 };
 
 export const httpLink = (base: string): Link => ({
   async join(key) {
-    const r = await fetch(`${base}/join${key ? `?key=${key}` : ""}`, { method: "POST" });
+    const r = await fetch(`${base}/join${key ? `?key=${key}` : ""}`, { method: "POST", headers: joinHeaders() });
     if (!r.ok) throw new Error(`no run to join at ${base} (${r.status})`);
     const j = (await r.json()) as Omit<Joined, "update">;
-    return { ...j, update: await readUpdate(await fetch(`${base}/weights`)) };
+    return { ...j, update: await readUpdate(await fetch(`${base}/weights`, { headers: joinHeaders() })) };
   },
   async push(worker, step, loss, p, stats) {
     const q = new URLSearchParams({ worker, step: String(step), loss: String(loss), codec: p.codec, n: String(p.n) });
-    const u = await readUpdate(await fetch(`${base}/push?${q}`, { method: "POST", body: p.bytes as unknown as BodyInit, headers: stats ? { "x-stats": JSON.stringify(stats) } : {}, timeout: false } as RequestInit));
+    const u = await readUpdate(await fetch(`${base}/push?${q}`, { method: "POST", body: p.bytes as unknown as BodyInit, headers: { ...joinHeaders(), ...(stats ? { "x-stats": JSON.stringify(stats) } : {}) }, timeout: false } as RequestInit));
     bench.count("net.bytes.out", p.bytes.length); bench.count("net.bytes.in", u.weights.byteLength);
     return u;
   },

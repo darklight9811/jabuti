@@ -1,0 +1,9 @@
+{
+  "name": "jabuti studio",
+  "short_name": "jabuti",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#02060f",
+  "theme_color": "#02060f",
+  "icons": [{ "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

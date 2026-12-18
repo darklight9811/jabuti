@@ -1,6 +1,7 @@
 import { COORDINATOR_LIMITS } from "./features/distributed/index.ts";
 import { fileURLToPath } from "node:url";
 import { json, makeContext } from "./context.ts";
+import { hasKey, workerPath } from "./features/auth/index.ts";
 import { routes as annotationsRoutes } from "./features/annotations/api/routes.ts";
 import { routes as benchRoutes } from "./features/bench/api/routes.ts";
 import { routes as bilingualRoutes } from "./features/bilingual/api/routes.ts";
@@ -38,17 +39,29 @@ export const startServer = ({
   workspacePath = "data/workspace.json",
   ckptPath = "data/model.ckpt",
   host,
+  auth = true,
 }: {
   port?: number;
   workspacePath?: string;
   ckptPath?: string;
   /** bind address; default 127.0.0.1 (every node that can reach the port is trusted, so expose it deliberately) */
   host?: string;
+  /** false lets anyone call /api without an account (for tests and embedding) */
+  auth?: boolean;
 } = {}) => {
   const bindHost = host ?? "127.0.0.1", c = makeContext({ workspacePath, ckptPath }), { st, seed, killWorkers, leaveJob } = c;
   const handlers = [annotationsRoutes(c), benchRoutes(c), bilingualRoutes(c), cardsRoutes(c), charterRoutes(c), chunksRoutes(c), datasetsRoutes(c), evalsRoutes(c), gossipRoutes(c), governanceRoutes(c), inferenceRoutes(c), mcpRoutes(c), modelRoutes(c), networkRoutes(c), notificationsRoutes(c), onboardingRoutes(c), qualityRoutes(c), ragRoutes(c), simulatorRoutes(c), tokenizersRoutes(c), trainingRoutes(c)];
 
-  const api = async (req: Request, path: string): Promise<Response> => {
+  const { accounts } = c;
+  /** May this request use /api? The worker protocol takes the join key instead. */
+  const allowed = (req: Request) => !auth || !!accounts.userOf(req);
+  const keyed = (req: Request) => !auth || hasKey(req, accounts.joinKey());
+
+  const api = async (req: Request, path: string, ip?: string): Promise<Response> => {
+    const authReply = await accounts.routes(`${req.method} ${path}`, req, ip);
+    if (authReply) return authReply;
+    // a machine lending itself to a run reads GET /api/job with the join key
+    if (!allowed(req) && !(req.method === "GET" && path === "/api/job" && keyed(req))) return json({ error: "sign in first" }, 401);
     const q = new URL(req.url).searchParams, body = req.method === "GET" ? null : await req.json().catch(() => ({})), key = `${req.method} ${path}`;
     const task = TASKS[key], run = async () => { for (const h of handlers) { const r = await h(key, q, body); if (r) return r; } return json({ error: "not found" }, 404); };
     if (!task) return run();
@@ -60,16 +73,17 @@ export const startServer = ({
   const handle = async (req: Request, s?: Bun.Server<undefined>) => {
     {
       const path = new URL(req.url).pathname;
+      if (workerPath(path) && !keyed(req)) return json({ error: "join key required" }, 401);
       if (s && st.job?.ws.upgrade(req, s)) return undefined;
       const r = await st.job?.http(req);
       if (r) return r;
       const sr = await seed(req);
       if (sr) return sr;
-      if (path.startsWith("/api/")) return api(req, path).catch((e) => json({ error: String(e.message ?? e) }, 400));
+      if (path.startsWith("/api/")) return api(req, path, s?.requestIP(req)?.address).catch((e) => json({ error: String(e.message ?? e) }, 400));
       return json({ error: "not found" }, 404); // API only: the UI lives in apps/studio
     }
   };
   const server: Bun.Server<undefined> = Bun.serve({ port, hostname: bindHost, websocket, fetch: handle, ...COORDINATOR_LIMITS }); // loopback unless you pass host
   st.server = server;
-  return { server, handle, websocket, stop: () => { killWorkers(); leaveJob(); server.stop(true); } };
+  return { server, handle, websocket, allowed, stop: () => { killWorkers(); leaveJob(); server.stop(true); } };
 };

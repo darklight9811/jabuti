@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Activity, Bell, MessageSquare, Plus } from "lucide-react";
 import { mb } from "@/shared/lib/format";
+import { Logo } from "@/shared/components/logo";
 import { NAV_GROUPS } from "@/features/shell/domain/nav";
 import { useNotifications } from "@/features/notifications/io/hooks";
 import { useOperations } from "@/features/operations/io/hooks";
@@ -37,7 +38,7 @@ function OperationsLink() {
 export function Sidebar({ open, onNavigate, width }: { open: boolean; onNavigate: () => void; width: number }) {
   return (
         <nav onClick={onNavigate} className={`${open ? "flex" : "hidden"} min-h-0 flex-1 flex-col overflow-y-auto border-r bg-card p-4 md:flex md:w-[var(--nav)] md:flex-none md:shrink-0`} style={{ "--nav": `${width}px` } as React.CSSProperties}>
-          <h1 className="mb-3 hidden text-lg font-semibold text-primary md:block">🐢 jabuti</h1>
+          <h1 className="mb-3 hidden items-center gap-2 text-lg font-semibold text-primary md:flex"><Logo className="size-7" /> jabuti</h1>
           <div className="mb-2"><ChatButton /></div>
           {NAV_GROUPS.map(([group, links]) => (
             <div key={group}>

@@ -1,4 +1,5 @@
 import { addPath, chunkRoutes, ChunkStore, type Kind } from "./features/chunks/index.ts";
+import { joinHeaders, makeAuth } from "./features/auth/index.ts";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -25,7 +26,7 @@ export const json = (x: unknown, status = 200) => Response.json(x, { status });
 /** JSON API. Also hosts the coordinator of the running job, so external workers can join the same port. */
 
 export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string; ckptPath: string }) => {
-  const st = { job: null as { c: Coordinator; http: ReturnType<typeof httpHandler>; ws: ReturnType<typeof wsRoutes>; procs: Bun.Subprocess[]; tokenizer: string; strategy: string } | null, joined: null as { url: string; procs: Bun.Subprocess[] } | null, swarm: null as Swarm | null, seenPub: 0, server: undefined as Bun.Server<undefined> | undefined };
+  const st = { job: null as { c: Coordinator; http: ReturnType<typeof httpHandler>; ws: ReturnType<typeof wsRoutes>; procs: Bun.Subprocess[]; tokenizer: string; strategy: string } | null, joined: null as { url: string; key?: string; procs: Bun.Subprocess[] } | null, swarm: null as Swarm | null, seenPub: 0, server: undefined as Bun.Server<undefined> | undefined };
   const root = dirname(ckptPath), baseDir = join(root, "base"), runsDir = join(root, "runs"), evalsDir = join(root, "evals"), dbPath = join(evalsDir, "results.json");
   registerCuda(); // lists the NVIDIA GPU as a backend when there is one
   registerNative(); // and the Rust CPU kernels, when built
@@ -33,6 +34,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
   let sqlite: ReturnType<typeof openDb> | undefined;
   const hfJobs = new Map<string, HfJob>();
   const kv = () => (sqlite ??= openDb(join(root, "jabuti.db")));
+  const accounts = makeAuth(kv);
   /** Things the user should hear about (an import failed or finished). Kept in the database so they survive a restart; newest first, at most 100. */
   type Notification = { id: string; level: "error" | "success" | "info"; title: string; detail?: string; to: string; /** the import job this is about, so the page can offer a retry */ job?: string; at: number; read: boolean };
   const notifications = (): Notification[] => { try { return JSON.parse(kv().get("notifications") ?? "[]"); } catch { return []; } };
@@ -127,8 +129,8 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
   /** Score a finished run or adapter on the eval tasks; the user hears about it either way. */
   const autoEval = (name: string) => evalCkpt(name).then((n) => { if (n) notify("success", `Evaluation of ${name.split(":")[1]} finished`, "/evals", `${n} task(s) scored`); }, (e) => notify("error", `Evaluation of ${name.split(":")[1]} failed`, "/evals", String(e.message ?? e)));
   /** `n` worker processes training for `url`; the user hears about one that dies while `done()` is still false. */
-  const spawnWorkers = (n: number, url: string, flag: "--local" | "--join", label: string, done: () => boolean) => {
-    const env = { ...process.env, JABUTI_CHUNKS: join(root, "worker-chunks"), JABUTI_CACHE: join(root, "worker-cache") }; // workers keep their own store: assets reach them over the network
+  const spawnWorkers = (n: number, url: string, flag: "--local" | "--join", label: string, done: () => boolean, key?: string) => {
+    const env = { ...process.env, JABUTI_CHUNKS: join(root, "worker-chunks"), JABUTI_CACHE: join(root, "worker-cache"), ...(key ? { JABUTI_JOIN_KEY: key } : {}) }; // workers keep their own store: assets reach them over the network
     return Array.from({ length: n }, () => {
       const p = Bun.spawn([process.execPath, cli, "worker", "--url", url, flag], { stdout: "ignore", stderr: "pipe", env });
       const stderr = new Response(p.stderr).text(); // read as it comes (a full pipe would block the worker); it says why a worker died
@@ -140,10 +142,13 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
   /** Lend this machine to a run hosted by another server. */
   const joinJob = async (b: any) => {
     const raw = String(b.url ?? "").trim().replace(/\/+$/, ""), url = /^https?:\/\//.test(raw) ? raw : `http://${raw}`;
-    const peek = await fetch(`${url}/job`, { signal: AbortSignal.timeout(10_000) }).then((r) => (r.ok ? r.json() : null), () => null) as { steps?: number } | null;
+    const key = String(b.key ?? "").trim() || process.env.JABUTI_JOIN_KEY; // never this server's own generated key: the host is someone else
+    const res = await fetch(`${url}/job`, { headers: joinHeaders(key), signal: AbortSignal.timeout(10_000) }).catch(() => null);
+    if (res?.status === 401) throw new Error(`${url} refused the join key: ask its owner for the current one`);
+    const peek = (res?.ok ? await res.json().catch(() => null) : null) as { steps?: number } | null;
     if (!peek?.steps) throw new Error(`no run to join at ${url}: check the address, and that a run is in progress there`);
     leaveJob();
-    st.joined = { url, procs: spawnWorkers(Math.min(16, Math.max(1, Math.floor(+b.workers) || 1)), url, "--join", `Joined run at ${url}:`, () => false) };
+    st.joined = { url, key, procs: spawnWorkers(Math.min(16, Math.max(1, Math.floor(+b.workers) || 1)), url, "--join", `Joined run at ${url}:`, () => false, key) };
   };
   const startJob = async (b: any) => {
     if (b.backend && !backends().some((x) => x.id === b.backend)) throw new Error(b.backend === "cuda" ? "no NVIDIA GPU with a CUDA driver was found on this machine" : b.backend === "native" || b.backend === "native-fp8" ? "the native kernels are not built (run `bun run build:native`)" : `unknown backend ${b.backend}`);
@@ -217,10 +222,10 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
         await autoEval(`run:${id}`);
       } catch (e) { notify("error", `Saving the result of ${label} failed`, "/training", String((e as Error).message ?? e)); }
     };
-    const procs = spawnWorkers(+b.workers, self(), "--local", label0, () => c.done);
+    const procs = spawnWorkers(+b.workers, self(), "--local", label0, () => c.done, accounts.joinKey());
     st.job = { c, http: httpHandler(c), ws: wsRoutes(c), procs, tokenizer, strategy: b.strategy };
   };
-  return { trackJob, untrackJob, workspacePath, ckptPath, st, root, baseDir, runsDir, evalsDir, dbPath, sqlite, hfJobs, kv, notifications, saveNotifications, notify, stopped, pool, MASK, mcpServers, masked, keepSecrets, openrouter, govDir, jsonOr, policyOf, requestsOf, manifestOf, annPath, withAnn, syncOpts, store, seed, refsPath, peersPath, downloads, registry, self, GROUP_TEXT, swarmState, perfPath, perfLive, recordPerf, names, adaptersDir, adapterNames, ckptFile, modelFor, evalCkpt, killWorkers, startJob, joinJob, leaveJob };
+  return { accounts, trackJob, untrackJob, workspacePath, ckptPath, st, root, baseDir, runsDir, evalsDir, dbPath, sqlite, hfJobs, kv, notifications, saveNotifications, notify, stopped, pool, MASK, mcpServers, masked, keepSecrets, openrouter, govDir, jsonOr, policyOf, requestsOf, manifestOf, annPath, withAnn, syncOpts, store, seed, refsPath, peersPath, downloads, registry, self, GROUP_TEXT, swarmState, perfPath, perfLive, recordPerf, names, adaptersDir, adapterNames, ckptFile, modelFor, evalCkpt, killWorkers, startJob, joinJob, leaveJob };
 };
 /** The line of a dead worker's output that says what went wrong. */
 export const workerError = (stderr: string) => (stderr.match(/^.*(Error|error:|panic|out of memory).*$/m)?.[0] ?? stderr.trim().split("\n").at(-1) ?? "").trim().slice(0, 300) || "no error output (killed by the system? check free memory)";

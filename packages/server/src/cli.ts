@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import { parseArgs } from "node:util";
+import { newKey } from "./features/auth/index.ts";
 import { loadWorkspace, makeBatcher, type Mixture, type SourceConfig } from "./features/datasets/index.ts";
 import { asynchronous, connect, Coordinator, runWorker, serve, sync } from "./features/distributed/index.ts";
 import { GossipNode, GossipPeer } from "./features/gossip/index.ts";
@@ -51,8 +52,9 @@ if (cmd === "generate") {
   const { sources, mix } = await dataArgs(), ctx = +a.ctx!;
   const probe = await makeBatcher(sources, mix, { ctx, B: 1, seed: 1 });
   const job = { model: { vocab: probe.vocab, ctx, dim: +a.dim!, heads: +a.heads!, layers: +a.layers! }, seed: 1, lr: +a.lr!, steps: +a.steps!, batch: +a.batch!, sources, mixture: mix };
-  const c = new Coordinator(job, a.strategy === "async" ? asynchronous() : sync()), server = serve(c, +(a.port ?? 8787));
-  console.log(`coordinator on :${server.port} (http + ws /ws), ${a.strategy}. Workers: bun packages/server/src/cli.ts worker --url http://localhost:${server.port}`);
+  const key = (process.env.JABUTI_JOIN_KEY ||= newKey()); // the environment is where the library reads it
+  const c = new Coordinator(job, a.strategy === "async" ? asynchronous() : sync()), server = serve(c, +(a.port ?? 8787), key);
+  console.log(`coordinator on :${server.port} (http + ws /ws), ${a.strategy}. Workers: set JABUTI_JOIN_KEY=${key}, then bun packages/server/src/cli.ts worker --url http://localhost:${server.port}`);
   const print = log(job.steps);
   c.onStep = async (s, l) => {
     print(s, l);
@@ -65,6 +67,10 @@ if (cmd === "generate") {
 } else if (cmd === "gossip") { // serverless peer: trains on --folder, averages with whoever it knows (--bootstrap url,url), learns more peers from replies
   const { sources, mix } = await dataArgs(), ctx = +a.ctx!, data = await makeBatcher(sources, mix, { ctx, B: +a.batch!, seed: 1 + Math.floor(Math.random() * 1e6) });
   const model = new GPT({ vocab: data.vocab, ctx, dim: +a.dim!, heads: +a.heads!, layers: +a.layers! }, 1); // same seed everywhere = same starting weights
+  if (!process.env.JABUTI_JOIN_KEY) {
+    if (a.bootstrap) throw new Error("set JABUTI_JOIN_KEY to the swarm's key (the first peer prints it)");
+    console.log(`new swarm: other peers need JABUTI_JOIN_KEY=${(process.env.JABUTI_JOIN_KEY = newKey())}`);
+  }
   const node = new GossipNode(new GossipPeer(`peer-${Math.random().toString(36).slice(2, 7)}`, "cli", model, data, +a.lr!), (a.bootstrap ?? "").split(",").filter(Boolean));
   node.start(+(a.port ?? 0));
   console.log(`gossip peer on ${node.url}; join others with: bun packages/server/src/cli.ts gossip --bootstrap ${node.url} --folder <dir>`);
@@ -72,10 +78,12 @@ if (cmd === "generate") {
   await saveCheckpoint(a.out!, model, node.round, { tokenizer: a.tokenizer });
   console.log(`saved ${a.out}`); node.stop();
 } else if (cmd === "infer") { // inference-only node: follows --url's weights, serves POST /generate
+  if (!process.env.JABUTI_JOIN_KEY) throw new Error("set JABUTI_JOIN_KEY to the join key of the run you follow");
   const n = await startInferenceNode({ url: a.url!, port: +(a.port ?? 0) });
-  console.log(`inference node on :${n.server.port} following ${a.url} (step ${n.step}); POST /generate {"prompt":"..","n":100}`);
+  console.log(`inference node on :${n.server.port} following ${a.url} (step ${n.step}); POST /generate {"prompt":"..","n":100} with "Authorization: Bearer <join key>"`);
 } else if (cmd === "evals-gate") { // CI: fail when --ckpt regressed vs --base by more than --threshold (default 5%) on any shared eval task
-  const r: any = await (await fetch(`${a.url ?? "http://localhost:3000"}/api/evals/report?ckpt=${encodeURIComponent(a.ckpt ?? "latest")}&base=${encodeURIComponent(a.base ?? "")}&threshold=${a.threshold ?? 0.05}`)).json();
+  const r: any = await (await fetch(`${a.url ?? "http://localhost:3000"}/api/evals/report?ckpt=${encodeURIComponent(a.ckpt ?? "latest")}&base=${encodeURIComponent(a.base ?? "")}&threshold=${a.threshold ?? 0.05}`, { headers: process.env.JABUTI_TOKEN ? { authorization: `Bearer ${process.env.JABUTI_TOKEN}` } : {} })).json();
+  if (r.error) throw new Error(`${r.error} (set JABUTI_TOKEN to the token from POST /api/auth/login)`);
   console.log(r.pass ? `pass (${r.rows.length} tasks)` : `REGRESSION: ${r.regressions.join(", ")}`);
   process.exit(r.pass ? 0 : 1);
 } else if (cmd === "serve" || cmd === "studio") { // model server (HTTP API + coordinator); the UI is apps/studio

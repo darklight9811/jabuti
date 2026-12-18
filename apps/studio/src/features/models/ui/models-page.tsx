@@ -15,7 +15,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { api } from "@/shared/lib/api";
-import { getServerUrl } from "@/shared/lib/server-url";
+import { download } from "@/shared/lib/api";
 import { Err } from "@/shared/components/bits";
 import { mb } from "@/shared/lib/format";
 import { Model, Models } from "@/features/models/domain/schemas";
@@ -75,7 +75,7 @@ export function ModelsPage() {
                         {m.kind !== "adapter" && <DropdownMenuItem onSelect={() => setNamer({ kind: "quantize", m })}><Shrink /> Shrink to int8…</DropdownMenuItem>}
                         {m.kind === "adapter" && <DropdownMenuItem onSelect={() => setNamer({ kind: "merge", m })}><Merge /> Merge into a base model…</DropdownMenuItem>}
                         {m.kind !== "run" && <DropdownMenuItem onSelect={() => publish(m)}><Share2 /> Share with peers</DropdownMenuItem>}
-                        <DropdownMenuItem asChild><a href={`${getServerUrl()}/api/model/download?kind=${m.kind}&name=${encodeURIComponent(m.name)}`}><Download /> Export file</a></DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => void download(`model/download?kind=${m.kind}&name=${encodeURIComponent(m.name)}`, `${m.name}${m.kind === "adapter" ? ".adapter" : ".ckpt"}`)}><Download /> Export file</DropdownMenuItem>
                         <DropdownMenuItem className="text-destructive" onSelect={() => remove(m)}><Trash2 /> Delete</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>

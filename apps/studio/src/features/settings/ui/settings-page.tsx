@@ -1,6 +1,7 @@
 import { PageHeader } from "@/features/shell/ui/page-header";
-import { MessageSquare, Plug, Server, ShieldCheck, Sparkles, UserRound } from "lucide-react";
+import { KeyRound, MessageSquare, Plug, Server, ShieldCheck, Sparkles, UserRound } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
+import { Accounts } from "@/features/auth/ui/accounts";
 import { Annotator } from "@/features/settings/ui/annotator";
 import { BasePrompt } from "@/features/settings/ui/base-prompt";
 import { Connection } from "@/features/settings/ui/connection";
@@ -20,6 +21,7 @@ export function Settings() {
       <Tabs defaultValue="general">
         <TabsList>
           <TabsTrigger value="general"><Server />General</TabsTrigger>
+          <TabsTrigger value="account"><KeyRound />Account</TabsTrigger>
           <TabsTrigger value="policy"><ShieldCheck />Data policy</TabsTrigger>
           <TabsTrigger value="chat"><MessageSquare />Chat</TabsTrigger>
           <TabsTrigger value="annotator"><UserRound />Annotator</TabsTrigger>
@@ -27,6 +29,7 @@ export function Settings() {
           <TabsTrigger value="mcp"><Plug />MCP</TabsTrigger>
         </TabsList>
         <TabsContent value="general" className="grid gap-5"><Connection /><WebMcp /></TabsContent>
+        <TabsContent value="account" className="grid gap-5"><Accounts /></TabsContent>
         <TabsContent value="policy" className="grid gap-5"><Policy /><Deletions /><PiiTest /></TabsContent>
         <TabsContent value="chat"><BasePrompt /></TabsContent>
         <TabsContent value="annotator"><Annotator /></TabsContent>

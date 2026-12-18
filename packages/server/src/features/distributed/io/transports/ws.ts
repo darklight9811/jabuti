@@ -3,6 +3,7 @@ import { bench } from "../../../bench/index.ts";
 import type { Node } from "../../domain/protocol.ts";
 import type { Joined, Link, Update } from "../../domain/protocol.ts";
 import { decode, encode, f32 } from "./frame.ts";
+import { hasKey, joinHeaders } from "../../../auth/index.ts";
 
 /** Mount into any Bun.serve: call `upgrade` from fetch (path /ws), pass `websocket` through. */
 export const wsRoutes = (c: Node) => ({
@@ -24,7 +25,7 @@ export const wsRoutes = (c: Node) => ({
 });
 
 export const wsLink = (url: string): Link => {
-  const ws = new WebSocket(url), pending = new Map<number, (r: ReturnType<typeof decode>) => void>();
+  const ws = new WebSocket(url, { headers: joinHeaders() } as unknown as string[]), pending = new Map<number, (r: ReturnType<typeof decode>) => void>();
   ws.binaryType = "arraybuffer";
   ws.onmessage = (e) => { const r = decode(e.data as ArrayBuffer); pending.get(r.head.id)?.(r); pending.delete(r.head.id); };
   const opened = new Promise<void>((res, rej) => { ws.onopen = () => res(); ws.onerror = () => rej(new Error(`cannot connect to ${url}`)); });
@@ -51,7 +52,7 @@ export const wsLink = (url: string): Link => {
   };
 };
 
-export const serveWs = (c: Node, port = 0) => {
+export const serveWs = (c: Node, port = 0, key = process.env.JABUTI_JOIN_KEY) => {
   const { upgrade, websocket } = wsRoutes(c);
-  return Bun.serve({ port, fetch: (req, s) => (upgrade(req, s) ? undefined : new Response("ws only", { status: 426 })), websocket });
+  return Bun.serve({ port, fetch: (req, s) => (!hasKey(req, key) ? new Response("join key required", { status: 401 }) : upgrade(req, s) ? undefined : new Response("ws only", { status: 426 })), websocket });
 };
