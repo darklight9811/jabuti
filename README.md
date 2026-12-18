@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="apps/studio/src/shared/components/logo.svg" width="112" alt="jabuti logo">
+<img src="apps/studio/public/logo.svg" width="112" alt="jabuti logo">
 
 # jabuti
 
