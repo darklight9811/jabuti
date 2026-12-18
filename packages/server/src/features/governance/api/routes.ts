@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadWorkspace, openSource } from "../../datasets/index.ts";
-import { buildManifest, drift, entryOf, redact, scanText, verifyChain, verifyManifest } from "../index.ts";
+import { buildManifest, drift, entryOf, flaggedRuns, redact, scanText, verifyChain, verifyManifest, type Lineage } from "../index.ts";
 import { get } from "../../tokenizers/index.ts";
 import { json, type Ctx } from "../../../context.ts";
 
@@ -12,7 +12,8 @@ export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: 
   switch (key) {
     case "GET /api/gov": {
         const mdir = join(govDir, "manifests"), ms = (() => { try { return readdirSync(mdir).map((x) => x.slice(0, -5)); } catch { return []; } })();
-        return json({ policy: await policyOf(), requests: await requestsOf(), manifests: ms });
+        const lineage = (() => { try { return readdirSync(join(govDir, "lineage")).map((f) => JSON.parse(readFileSync(join(govDir, "lineage", f), "utf8")) as Lineage); } catch { return []; } })(), requests = await requestsOf();
+        return json({ policy: await policyOf(), requests, manifests: ms, flagged: flaggedRuns(lineage, requests) });
       }
     case "PUT /api/gov/policy": await Bun.write(join(govDir, "policy.json"), JSON.stringify(body)); return json({ ok: true });
     case "POST /api/gov/manifest": {
@@ -41,7 +42,7 @@ export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: 
     case "POST /api/gov/request/approve": {
         const rs = await requestsOf(), r = rs.find((x) => x.id === body.id);
         if (!r) throw new Error("no such request");
-        r.status = "approved";
+        r.status = "approved"; r.approvedAt = Date.now();
         await Bun.write(join(govDir, "requests.json"), JSON.stringify(rs));
         return json({ ok: true });
       }

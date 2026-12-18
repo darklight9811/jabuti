@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildManifest, checkSource, drift, entryOf, redact, scanText, verifyChain, verifyManifest } from "./index.ts";
+import { buildManifest, checkSource, drift, entryOf, redact, scanText, flaggedRuns, verifyChain, verifyManifest } from "./index.ts";
 
 test("PII: valid CPF/CNPJ/email/phone found, invalid check digits ignored", () => {
   const t = "CPF 529.982.247-25, falso 529.982.247-26, CNPJ 11.222.333/0001-81, a.b@x.com.br, tel (11) 91234-5678";
@@ -35,4 +35,11 @@ test("issue 17: manifests are hash-chained: each record names the one before it,
   expect(verifyChain([a, { ...b, license: "proprietary" }, c])).toBe(false); // a record edited
   expect(verifyChain([{ ...a, at: a.at + 1 }, b, c])).toBe(false); // the first one rewritten
   expect(verifyManifest({ ...b, license: "proprietary" })).toBe(false);
+});
+
+test("issue 17: an approved deletion flags the runs that started before it and read that source", () => {
+  const runs = [{ run: "old", startedAt: 100, sources: ["wiki", "laws"] }, { run: "new", startedAt: 300, sources: ["wiki"] }, { run: "other", startedAt: 100, sources: ["laws"] }];
+  const req = (o: object) => ({ id: "r1", source: "wiki", hash: "h", sampleId: "s", reason: "", status: "approved" as const, at: 150, approvedAt: 200, ...o });
+  expect(flaggedRuns(runs, [req({})])).toEqual([{ run: "old", requests: ["r1"] }]); // "new" already excluded it, "other" never read wiki
+  expect(flaggedRuns(runs, [req({ status: "pending", approvedAt: undefined })])).toEqual([]);
 });
