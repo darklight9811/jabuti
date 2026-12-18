@@ -41,7 +41,8 @@ export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: 
           }
           await registry(ref, { name: manifest.kind === "dataset" ? manifest.name : manifest.files[0]!.path.replace(/\.(ckpt|adapter)$/, ""), kind: manifest.kind });
           d.status = "done";
-        })().catch((e) => { d.status = "error"; d.error = String(e.message ?? e); });
+          c.notify("success", `Download of ${manifest.name} finished`, "/training", `${manifest.kind}, ${d.total} chunk(s)`);
+        })().catch((e) => { d.status = "error"; d.error = String(e.message ?? e); c.notify("error", "A download failed", "/training", `${ref.slice(0, 16)}…: ${d.error}`); });
         return json({ ok: true });
       }
   }

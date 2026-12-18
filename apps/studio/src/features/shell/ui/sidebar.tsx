@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { Activity, MessageSquare, Plus } from "lucide-react";
+import { Activity, Bell, MessageSquare, Plus } from "lucide-react";
 import { mb } from "@/shared/lib/format";
 import { NAV_GROUPS } from "@/features/shell/domain/nav";
+import { useNotifications } from "@/features/notifications/io/hooks";
 import { useOperations } from "@/features/operations/io/hooks";
 import { useServerState } from "@/features/workspace/io/hooks";
 
@@ -15,11 +16,15 @@ function ChatButton() {
     : <span aria-disabled="true" title="Train or import a model first" className={`${cls} cursor-not-allowed bg-muted text-muted-foreground opacity-60`}><MessageSquare className="size-4" /> Chat</span>;
 }
 
-/** Bottom of the sidebar, with how many operations are running. */
+/** Bottom of the sidebar: notifications (how many are unseen) and operations (how many are running). */
 function OperationsLink() {
-  const n = useOperations().ops.length;
+  const n = useOperations().ops.length, unread = useNotifications().data?.unread ?? 0;
   return (
-    <div className="mt-auto border-t pt-3">
+    <div className="mt-auto grid gap-2 border-t pt-3">
+      <Link to="/notifications" className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent" activeProps={{ className: "bg-accent font-medium" }}>
+        <Bell className={`size-4 ${unread > 0 ? "text-destructive" : "text-muted-foreground"}`} /> <span className="flex-1">Notifications</span>
+        {unread > 0 && <span className="rounded-full bg-destructive px-2 text-xs text-white">{unread}</span>}
+      </Link>
       <Link to="/operations" className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent" activeProps={{ className: "bg-accent font-medium" }}>
         <Activity className={`size-4 ${n > 0 ? "animate-pulse text-primary" : "text-muted-foreground"}`} /> <span className="flex-1">Operations</span>
         {n > 0 && <span className="rounded-full bg-primary px-2 text-xs text-primary-foreground">{n}</span>}

@@ -6,9 +6,9 @@ export const DatasetRows = DatasetRow.array();
 export const EntryRows = type({ name: "string", bytes: "number", preview: "string" }).array();
 export const EntryText = type({ text: "string" });
 export const EntryCreated = type({ name: "string" });
-/** What an import that writes files answers with. */
-export const Made = type({ id: "string", files: "number", chars: "number", failed: type({ url: "string", why: "string" }).array() });
-export type Made = typeof Made.infer;
+/** What starting an import answers with: the id of its job (see HfJobList). */
+export const Started = type({ id: "string" });
+export type Started = typeof Started.infer;
 
 export const Describe = type({ samples: "number", tokens: "number", distinct: "number", vocab: "number", preview: "string", top: type({ id: "number", n: "number" }).array() });
 export const Parallel = type({ total: "number", kept: "number", reasons: "Record<string, number>", dropped: type({ id: "string", reason: "string" }).array() });
@@ -18,6 +18,6 @@ export type HfHit = (typeof HfList.infer)[number];
 export const HfInfo = type({ partial: "boolean", splits: type({ config: "string", split: "string", bytes: "number", files: "unknown[]" }).array() });
 export type HfSplit = (typeof HfInfo.infer)["splits"][number];
 export const HfStarted = type({ id: "string", bytes: "number", files: "number" });
-export const HfJobList = type({ id: "string", name: "string", dataset: "string", state: "'queued' | 'running' | 'done' | 'failed' | 'cancelled'", rows: "number", shards: "number", bytes: "number", filesDone: "number", filesTotal: "number", column: "string", "error?": "string" }).array();
+export const HfJobList = type({ id: "string", kind: "'huggingface' | 'scrape' | 'text' | 'git' | 'openrouter' | 'model'", name: "string", dataset: "string", state: "'queued' | 'running' | 'done' | 'failed' | 'cancelled'", rows: "number", shards: "number", bytes: "number", filesDone: "number", filesTotal: "number", column: "string", "error?": "string", "note?": "string" }).array();
 
 export const MODALITIES = [["text", "text"], ["image", "images"], ["audio", "audio"], ["video", "video"]] as const;

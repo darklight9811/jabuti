@@ -1,10 +1,10 @@
 import { TrainForm } from "../domain/schemas";
 
-type V = Record<"mixture" | "init" | "strategy" | "codec" | "teacher" | "backend" | "alpha", string> & Record<"checkpointing" | "secure" | "viaChunks", boolean>;
+type V = Record<"mixture" | "init" | "strategy" | "codec" | "teacher" | "backend" | "alpha", string> & Record<"checkpointing" | "secure" | "viaChunks" | "lowMem", boolean>;
 /** What the form sends. `n` reads a numeric field. The alpha is the LoRA alpha with a rank, the distillation weight with a teacher. */
 export const trainBody = (v: V, n: (k: string) => number, mixture: string | undefined) => ({
   mixture, strategy: v.strategy, steps: n("steps"), workers: n("workers"), batch: n("batch"), ctx: n("ctx"), dim: n("dim"), heads: n("heads"), layers: n("layers"), lr: n("lr"), rank: n("rank"),
-  localSteps: n("localSteps"), codec: v.codec, checkpointing: v.checkpointing, temp: n("temp"), backend: v.backend, clip: n("clip"), noise: n("noise"), maxEps: n("maxEps"), secure: v.secure, viaChunks: v.viaChunks,
+  localSteps: n("localSteps"), codec: v.codec, checkpointing: v.checkpointing, temp: n("temp"), backend: v.backend, clip: n("clip"), noise: n("noise"), maxEps: n("maxEps"), secure: v.secure, viaChunks: v.viaChunks, lowMem: v.lowMem, microBatch: n("microBatch"),
   ...(v.init ? { init: v.init } : {}), ...(v.teacher ? { teacher: v.teacher } : {}), ...(v.alpha ? { alpha: n("alpha") } : {}),
 });
 export const validateTrain = (body: ReturnType<typeof trainBody>) => TrainForm(body);

@@ -1,6 +1,5 @@
-import { FORM_DEFAULTS } from "@/features/training/domain/presets";
 import { type } from "arktype";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
@@ -8,7 +7,7 @@ import { NativeSelect } from "@/shared/ui/native-select";
 import { Err } from "@/shared/components/bits";
 import { useFields } from "@/shared/lib/form";
 import { Field } from "@/shared/components/field";
-import { PRESETS } from "@/features/training/domain/presets";
+import { bestBackend, FORM_DEFAULTS, PRESETS } from "@/features/training/domain/presets";
 import { useBackends, useStartTraining } from "@/features/training/io/hooks";
 import { trainBody, validateTrain } from "@/features/training/app/train-body";
 import { opt } from "@/features/training/ui/options";
@@ -18,24 +17,51 @@ import { useServerState } from "@/features/workspace/io/hooks";
 export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { data: state } = useServerState();
   const f = useFields({
-    mixture: "", init: "", strategy: "sync", steps: "200", workers: "2", batch: "8", ctx: "64", dim: "64", heads: "4", layers: "2", lr: "0.003", rank: "0", alpha: "",
-    localSteps: "1", codec: "f32", checkpointing: false, teacher: "", temp: "2", backend: "cpu", clip: "0", noise: "0", maxEps: "0", secure: false, viaChunks: false,
+    mixture: "", init: "", strategy: "sync", ...FORM_DEFAULTS, ...PRESETS[1]!.set,
+    localSteps: "1", codec: "f32", checkpointing: false, teacher: "", temp: "2", backend: "cpu", clip: "0", noise: "0", maxEps: "0", secure: false, viaChunks: false, lowMem: false, microBatch: "0",
   });
   const n = f.num, v = f.v, start = useStartTraining(), backends = useBackends();
   const mixture = v.mixture || state?.workspace.mixtures[0]?.id;
   const body = trainBody(v, (k) => n(k as never), mixture);
-  const [preset, setPreset] = useState("");
+  const [preset, setPreset] = useState("small"), [advanced, setAdvanced] = useState(false), picked = useRef(false);
+  // simple mode never shows the backend, so use the fastest one; once you choose one yourself it is left alone
+  useEffect(() => { if (backends.data && !picked.current) f.set((x) => ({ ...x, backend: bestBackend(backends.data) })); }, [backends.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cur = PRESETS.find((p) => p.id === preset), slow = !!cur?.heavy && !["cuda", "native"].includes(v.backend);
+  const tokens = n("steps") * n("batch") * n("ctx"), params = 12 * n("layers") * n("dim") ** 2;
+  const pick = (k: "backend", value: string) => { picked.current = true; f.set((x) => ({ ...x, [k]: value })); };
   const apply = (p: (typeof PRESETS)[number]) => { setPreset(p.id); f.set((x) => ({ ...x, ...FORM_DEFAULTS, ...p.set }) as typeof x); };
   const form = validateTrain(body), bad = form instanceof type.errors;
   const num = (k: Parameters<typeof f.bind>[0], label: string, hint?: string) => <Field label={label} hint={hint}><Input type="number" step="any" {...f.bind(k)} /></Field>;
-  const check = (k: "checkpointing" | "secure" | "viaChunks", label: string, hint: string) => (
+  const check = (k: "checkpointing" | "secure" | "viaChunks" | "lowMem", label: string, hint: string) => (
     <label className="flex items-start gap-3 rounded-md border p-3 text-sm"><Input type="checkbox" className="mt-0.5" {...f.check(k)} /><span><span className="font-medium">{label}</span><span className="block text-muted-foreground">{hint}</span></span></label>
   );
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) { start.reset(); onClose(); } }}>
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader><DialogTitle>New training run</DialogTitle><DialogDescription>Pick what to train on and how. The run starts on the model server and stays visible here.</DialogDescription></DialogHeader>
+        <div className="flex gap-1 self-start rounded-md border p-1">{([false, true] as const).map((a) => <Button key={String(a)} type="button" size="sm" variant={advanced === a ? "default" : "ghost"} onClick={() => setAdvanced(a)}>{a ? "Advanced" : "Simple"}</Button>)}</div>
         <form className="grid gap-6" onSubmit={(e) => e.preventDefault()}>
+          {!advanced && (
+            <section className="grid gap-4">
+              <div className="grid gap-2 sm:grid-cols-3">{PRESETS.map((p) => (
+                <button key={p.id} type="button" onClick={() => apply(p)} className={`grid gap-1 rounded-md border p-3 text-left text-sm hover:bg-accent ${preset === p.id ? "border-primary bg-primary/5 ring-1 ring-primary" : ""}`}>
+                  <span className="font-medium">{p.label}</span><span className="text-xs text-muted-foreground">{p.hint}</span>
+                </button>
+              ))}</div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field label="Mixture"><NativeSelect className="h-9" {...f.bind("mixture")} value={mixture ?? ""}>{opt(state?.workspace.mixtures.map((m) => m.id) ?? [])}</NativeSelect></Field>
+                <Field label="Start from" hint="A base model to continue from, or a fresh one."><NativeSelect className="h-9" {...f.bind("init")}><option value="">scratch</option>{opt(state?.bases ?? [])}</NativeSelect></Field>
+                {num("steps", "Steps", "More steps train longer.")}
+              </div>
+              {check("lowMem", "Low memory mode", "Fits long windows on small GPUs and low-RAM machines by recomputing attention one head at a time, running one sequence per pass and building the output layer in slices. Works with every model type. Same result, but several times slower.")}
+              <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
+                {Number.isFinite(tokens) && tokens > 0 ? `${n("steps").toLocaleString()} steps over about ${(tokens / 1e6).toFixed(tokens < 1e7 ? 1 : 0)}M tokens` : "Set the steps"}{!v.init && params > 0 ? `, about ${(params / 1e6).toFixed(1)}M parameters` : ""} on the {v.backend} backend.
+                {slow && <span className="block text-destructive">This size will be slow without CUDA or the native kernels (run <code>bun run build:native</code>).</span>}
+                {!v.lowMem && n("ctx") >= 2048 && <span className="block">Running out of memory at this window? Turn on low memory mode.</span>}
+              </p>
+            </section>
+          )}
+          {advanced && <>
           <section className="grid gap-2">
             <h3 className="text-sm font-medium">Preset <span className="font-normal text-muted-foreground">(fills the schedule and model size, you can still edit them)</span></h3>
             <div className="flex flex-wrap gap-2">{PRESETS.map((p) => <Button key={p.id} type="button" size="sm" variant={preset === p.id ? "default" : "outline"} title={p.hint} onClick={() => apply(p)}>{p.label}</Button>)}</div>
@@ -66,15 +92,18 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                 {num("localSteps", "Local steps (DiLoCo)", "Steps each worker takes before syncing.")}
                 <Field label="Update codec"><NativeSelect className="h-9" {...f.bind("codec")}>{opt(["f32", "bf16", "int8", "topk8:0.1", "topk8:0.02"])}</NativeSelect></Field>
-                <Field label="Backend"><NativeSelect className="h-9" {...f.bind("backend")}>{opt(backends.data ?? ["cpu", "blocked"])}</NativeSelect></Field>
+                <Field label="Backend"><NativeSelect className="h-9" {...f.bind("backend")} onChange={(e) => pick("backend", e.target.value)}>{opt(backends.data ?? ["cpu", "blocked"])}</NativeSelect></Field>
                 <Field label="Teacher (distillation)"><NativeSelect className="h-9" {...f.bind("teacher")}><option value="">none</option>{opt(state?.bases ?? [])}</NativeSelect></Field>{num("temp", "Temperature")}
               </div>
               <div className="grid grid-cols-3 gap-4">{num("clip", "Clip", "L2 bound per worker update. 0 is off.")}{num("noise", "Noise z")}{num("maxEps", "Max ε")}</div>
+              {check("lowMem", "Low memory mode", "Block and per-head checkpointing (blocks are skipped for mixture-of-experts), micro-batches of one sequence and a sliced output layer. Attention memory drops by about the number of heads, and neither the batch nor the vocabulary sets memory. Several times slower.")}
+              {num("microBatch", "Micro-batch (sequences)", "Sequences per pass, gradients are summed. 0 runs the whole batch at once (1 with low memory mode).")}
               {check("checkpointing", "Gradient checkpointing", "Recompute activations in the backward pass: less memory, about a third more compute.")}
               {check("secure", "Secure sum", "The coordinator only sees the sum of worker updates.")}
               {check("viaChunks", "Via chunk store", "Workers fetch the base model and datasets by hash from this node.")}
             </div>
           </details>
+          </>}
         </form>
         <DialogFooter className="items-center">{bad && <span className="mr-auto text-sm text-muted-foreground">{form.summary}</span>}<Err m={start} />
           <Button variant="ghost" onClick={onClose}>Cancel</Button>

@@ -58,3 +58,34 @@ test("distillation: the student moves toward the teacher's distribution (soft lo
   for (let i = 0; i < 40; i++) { const r = computeGrads(student, bt, kd); applyGrads(student, opt, r.grads, 1e-2); last = r.loss; }
   expect(last).toBeLessThan(first * 0.85);
 });
+
+test("low memory: head checkpointing + micro-batches give the same loss and gradients, with a much smaller graph", () => {
+  const a = new GPT({ ...cfg, heads: 4 }, 3), b = new GPT({ ...cfg, heads: 4, checkpoint: true, headCheckpoint: true, microBatch: 1 }, 3), bt = batch();
+  const ra = computeGrads(a, bt), rb = computeGrads(b, bt);
+  expect(rb.loss).toBeCloseTo(ra.loss, 5);
+  ra.grads.forEach((g, i) => expect(Math.abs(g - rb.grads[i]!)).toBeLessThan(1e-5));
+  expect(nodes(b.forward(bt.x, 2, 8))).toBeLessThan(nodes(a.forward(bt.x, 2, 8)) * 0.4);
+});
+
+const same = (a: { loss: number; grads: Float32Array }, b: { loss: number; grads: Float32Array }, tol = 1e-5) => {
+  expect(b.loss).toBeCloseTo(a.loss, 5);
+  a.grads.forEach((g, i) => expect(Math.abs(g - b.grads[i]!)).toBeLessThan(tol));
+};
+const lean = { checkpoint: true, headCheckpoint: true, microBatch: 1, lossChunk: 5 };
+
+test("low memory covers MLA: heads rebuild their latent projections and gradients still match", () => {
+  const mla = { kvRank: 8, qRank: 8 };
+  same(computeGrads(new GPT({ ...cfg, heads: 4, mla }, 3), batch()), computeGrads(new GPT({ ...cfg, heads: 4, mla, ...lean }, 3), batch()));
+});
+
+test("low memory covers MoE: head checkpoints and sliced loss (no block checkpoint) match, balance term included", () => {
+  const moe = { experts: 3, topk: 2 }, { checkpoint: _c, microBatch: _m, ...noBlock } = lean;
+  same(computeGrads(new GPT({ ...cfg, heads: 4, moe }, 3), batch()), computeGrads(new GPT({ ...cfg, heads: 4, moe, ...noBlock }, 3), batch()));
+});
+
+test("the loss in slices equals the whole loss, with and without distillation", () => {
+  const teacher = new GPT({ ...cfg, dim: 24, heads: 2 }, 8), kd = { teacher, alpha: 0.4, temp: 2 };
+  same(computeGrads(new GPT(cfg, 3), batch()), computeGrads(new GPT({ ...cfg, lossChunk: 5 }, 3), batch()));
+  same(computeGrads(new GPT(cfg, 3), batch(), kd), computeGrads(new GPT({ ...cfg, lossChunk: 5 }, 3), batch(), kd));
+  same(computeGrads(new GPT(cfg, 3), batch(), kd), computeGrads(new GPT({ ...cfg, ...lean }, 3), batch(), kd)); // everything at once
+});

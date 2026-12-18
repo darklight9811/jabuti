@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { asyncBufferFromUrl, parquetMetadataAsync, parquetReadObjects, parquetSchema } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
+import { retrying } from "../helpers/retry.ts";
 
 /** Hugging Face's public APIs: the Hub lists datasets (metadata only), the datasets-server serves rows as JSON. No account or token is used, so gated and private datasets are out of reach. */
 const HUB = process.env.HF_HUB_URL ?? "https://huggingface.co", ROWS = process.env.HF_ROWS_URL ?? "https://datasets-server.huggingface.co";
@@ -10,10 +11,12 @@ type Get = typeof fetch;
 export interface HfDataset { id: string; license: string; downloads: number; likes: number; gated: boolean; languages: string[]; url: string }
 
 const json = async <T,>(get: Get, url: string): Promise<T> => {
-  const res = await get(url, { headers: { accept: "application/json" } });
-  const j = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new Error(j.error ?? `Hugging Face answered HTTP ${res.status}`);
-  return j as T;
+  return retrying(async () => {
+    const res = await get(url, { headers: { accept: "application/json" } });
+    const j = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) throw new Error(j.error ?? `Hugging Face answered HTTP ${res.status}`);
+    return j as T;
+  });
 };
 
 /** Search public datasets, most downloaded first. */
@@ -53,13 +56,15 @@ export const openParquet = async (f: ParquetFile): Promise<OpenedFile> => {
   return { groups, textColumns, read: async (start, end, column) => (await parquetReadObjects({ file, metadata, columns: [column], rowStart: start, rowEnd: end, compressors })).map((r) => r[column]) };
 };
 
-/** Progress of one import, polled by the studio. */
-export interface HfJob { id: string; name: string; dataset: string; state: "queued" | "running" | "done" | "failed" | "cancelled"; rows: number; shards: number; bytes: number; filesDone: number; filesTotal: number; column: string; error?: string; startedAt: number; cancel: boolean }
+/** Progress of one import, polled by the studio. `kind` is the import method; only "huggingface" reports per-file progress, the others just run until done. */
+export interface HfJob { id: string; kind: "huggingface" | "scrape" | "text" | "git" | "openrouter" | "model"; name: string; dataset: string; state: "queued" | "running" | "done" | "failed" | "cancelled"; rows: number; shards: number; bytes: number; filesDone: number; filesTotal: number; column: string; error?: string; /** shown while a dropped connection is being retried */ note?: string; startedAt: number; cancel: boolean }
 
 /** Copy a split's text column into <dir>/shard-NNNNN.txt files of about `shardChars` characters (documents separated by a blank line), reading one row group at a time so memory stays small. */
-export const runImport = async (job: HfJob, o: { files: ParquetFile[]; dir: string; column?: string; maxRows?: number; shardChars?: number; open?: typeof openParquet }) => {
+export const runImport = async (job: HfJob, o: { files: ParquetFile[]; dir: string; column?: string; maxRows?: number; shardChars?: number; open?: typeof openParquet; wait?: (ms: number) => Promise<unknown> }) => {
   const open = o.open ?? openParquet, limit = o.maxRows && o.maxRows > 0 ? o.maxRows : Infinity, cap = o.shardChars ?? 4_000_000;
   mkdirSync(o.dir, { recursive: true });
+  /** Network calls survive a dropped connection: they are retried with growing waits, and the job says so meanwhile. */
+  const again = <T,>(fn: () => Promise<T>) => retrying(async () => { const r = await fn(); job.note = undefined; return r; }, { wait: o.wait, stop: () => job.cancel, onRetry: (e, n, t) => { job.note = `Connection problem (${String((e as Error).message ?? e).slice(0, 80)}). Retrying, attempt ${n + 1} of ${t}…`; } });
   let buf: string[] = [], chars = 0;
   const flush = async () => {
     if (!buf.length) return;
@@ -68,7 +73,7 @@ export const runImport = async (job: HfJob, o: { files: ParquetFile[]; dir: stri
   };
   try {
     outer: for (const f of o.files) {
-      const h = await open(f), col = o.column || job.column || h.textColumns.find((c) => c === "text") || h.textColumns[0];
+      const h = await again(() => open(f)), col = o.column || job.column || h.textColumns.find((c) => c === "text") || h.textColumns[0];
       if (!col) throw new Error("no text column found in " + f.filename);
       if (!h.textColumns.includes(col)) throw new Error(`column "${col}" is not a text column (text columns: ${h.textColumns.join(", ") || "none"})`);
       job.column = col;
@@ -77,7 +82,7 @@ export const runImport = async (job: HfJob, o: { files: ParquetFile[]; dir: stri
       for (const [s, e] of h.groups) { const last = batches[batches.length - 1]; if (last && e - last[0] <= 20_000) last[1] = e; else batches.push([s, e]); }
       for (const [start, end] of batches) {
         if (job.cancel) break outer;
-        for (const t of await h.read(start, end, col)) {
+        for (const t of await again(() => h.read(start, end, col))) {
           if (job.rows >= limit) break outer;
           if (typeof t !== "string" || !t.trim()) continue;
           buf.push(t); chars += t.length; job.rows++;

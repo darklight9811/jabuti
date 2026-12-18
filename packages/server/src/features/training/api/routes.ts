@@ -27,7 +27,7 @@ export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: 
         return json({ from: Bun.file(src).size, to: Bun.file(dst).size });
       }
     case "POST /api/train": await startJob(body); return json({ ok: true });
-    case "POST /api/stop": killWorkers(); st.job = null; return json({ ok: true });
+    case "POST /api/stop": if (st.job && !st.job.c.done) c.notify("info", "Training stopped", "/training", `Stopped at step ${st.job.c.step} of ${st.job.c.job.steps}`); killWorkers(); st.job = null; return json({ ok: true });
     case "GET /api/job":
         return json(st.job && { step: st.job.c.step, steps: st.job.c.job.steps, done: st.job.c.done, workers: st.job.c.workers.size, strategy: st.job.strategy, history: st.job.c.history.map((h) => h.loss), tokenizer: st.job.tokenizer, privacy: st.job.c.job.privacy ? { ...st.job.c.job.privacy, epsilon: st.job.c.accountant.epsilon, rounds: st.job.c.accountant.rounds, delta: st.job.c.accountant.delta } : null, port: st.server!.port });
   }

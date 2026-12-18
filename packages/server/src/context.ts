@@ -32,6 +32,11 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
   let sqlite: ReturnType<typeof openDb> | undefined;
   const hfJobs = new Map<string, HfJob>();
   const kv = () => (sqlite ??= openDb(join(root, "jabuti.db")));
+  /** Things the user should hear about (an import failed or finished). Kept in the database so they survive a restart; newest first, at most 100. */
+  type Notification = { id: string; level: "error" | "success" | "info"; title: string; detail?: string; to: string; /** the import job this is about, so the page can offer a retry */ job?: string; at: number; read: boolean };
+  const notifications = (): Notification[] => { try { return JSON.parse(kv().get("notifications") ?? "[]"); } catch { return []; } };
+  const saveNotifications = (l: Notification[]) => kv().set("notifications", JSON.stringify(l.slice(0, 100)));
+  const notify = (level: Notification["level"], title: string, to: string, detail?: string, job?: string) => saveNotifications([{ id: crypto.randomUUID().slice(0, 8), level, title, to, ...(detail ? { detail } : {}), ...(job ? { job } : {}), at: Date.now(), read: false }, ...notifications()]);
   const pool = mcpPool(), MASK = "•••";
   const mcpServers = (): McpServer[] => { try { return JSON.parse(kv().get("mcp.servers") ?? "[]"); } catch { return []; } };
   const masked = (o?: Record<string, string>) => (o ? Object.fromEntries(Object.keys(o).map((k) => [k, MASK])) : undefined);
@@ -106,7 +111,10 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     wk.onerror = (e) => { wk.terminate(); reject(new Error(e.message)); };
     wk.postMessage(job);
   });
-  const killWorkers = () => st.job?.procs.forEach((p) => p.kill());
+  const stopped = new WeakSet<object>(); // worker processes we killed on purpose, so their exit is not reported as a crash
+  const killWorkers = () => st.job?.procs.forEach((p) => { stopped.add(p); p.kill(); });
+  /** Score a finished run or adapter on the eval tasks; the user hears about it either way. */
+  const autoEval = (name: string) => evalCkpt(name).then((n) => { if (n) notify("success", `Evaluation of ${name.split(":")[1]} finished`, "/evals", `${n} task(s) scored`); }, (e) => notify("error", `Evaluation of ${name.split(":")[1]} failed`, "/evals", String(e.message ?? e)));
   const startJob = async (b: any) => {
     if (b.backend && !backends().some((x) => x.id === b.backend)) throw new Error(b.backend === "cuda" ? "no NVIDIA GPU with a CUDA driver was found on this machine" : b.backend === "native" || b.backend === "native-fp8" ? "the native kernels are not built (run `bun run build:native`)" : `unknown backend ${b.backend}`);
     killWorkers();
@@ -123,7 +131,12 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     const rank = +b.rank || 0;
     if (rank && !base) throw new Error("LoRA needs a base model to adapt");
     const model = base ? { ...base.model.cfg, ...(rank ? { lora: { rank, alpha: +b.alpha || rank * 2, targets: ["q", "v", "w1", "w2"] as ("q" | "v" | "w1" | "w2")[] } } : {}) } : { vocab: probe.vocab, ctx, dim: +b.dim, heads: +b.heads, layers: +b.layers };
-    if (b.checkpointing) (model as { checkpoint?: boolean }).checkpoint = true;
+    // low memory: recompute blocks and single heads in backward, and run the batch one sequence at a time (slower, but long windows fit small GPUs and RAM)
+    const lean = !!b.lowMem, micro = Math.floor(+b.microBatch) || (lean ? 1 : 0);
+    const moe = !!(model as { moe?: unknown }).moe; // expert routing cannot be replayed block by block; heads, micro-batches and the loss slices still apply
+    if (b.checkpointing || (lean && !moe)) Object.assign(model, { checkpoint: true });
+    if (lean) Object.assign(model, { headCheckpoint: true, lossChunk: 1024 });
+    if (micro) Object.assign(model, { microBatch: micro });
     if (base && ctx > model.ctx) throw new Error(`window ${ctx} > base model ctx ${model.ctx}`);
     const spec: JobConfig = { model, window: ctx, seed: 1, lr: +b.lr, steps: +b.steps, batch: +b.batch, sources: w.sources, mixture: mix, tokenizers: w.tokenizers, ...(rank ? { base: ckptFile(`base:${b.init}`) } : {}), ...syncOpts(b) };
     if (b.teacher) {
@@ -143,24 +156,30 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
       }));
     }
     const c = new Coordinator(spec, b.strategy === "async" ? asynchronous() : sync(), base && !rank ? getWeights(base.model) : undefined, rank ? base!.model : undefined);
-    const tokenizer = mix.entries[0]!.tokenizer;
+    const tokenizer = mix.entries[0]!.tokenizer, label0 = mix.id;
     c.onStep = async () => {
       if (!c.done) return;
-      await recordPerf(`${mix.id}${rank ? "+lora" : ""}`);
-      const id = `${mix.id}-${Date.now().toString(36)}`;
-      if (rank) { // adapters only: tiny file, base stays untouched
-        await saveAdapter(join(adaptersDir, `${id}.adapter`), c.model, { step: c.step, tokenizer, base: `base:${b.init}` });
-        await evalCkpt(`adapter:${id}`).catch((e) => console.error("auto-eval failed:", e));
-        return;
-      }
-      await saveCheckpoint(ckptPath, c.model, c.step, { tokenizer });
-      await saveCheckpoint(join(runsDir, `${id}.ckpt`), c.model, c.step, { tokenizer });
-      await evalCkpt(`run:${id}`).catch((e) => console.error("auto-eval failed:", e));
+      const label = `${mix.id}${rank ? " (LoRA)" : ""}`;
+      try {
+        await recordPerf(`${mix.id}${rank ? "+lora" : ""}`);
+        const id = `${mix.id}-${Date.now().toString(36)}`;
+        if (rank) { // adapters only: tiny file, base stays untouched
+          await saveAdapter(join(adaptersDir, `${id}.adapter`), c.model, { step: c.step, tokenizer, base: `base:${b.init}` });
+          notify("success", `Training of ${label} finished`, "/training", `${c.step} steps, adapter ${id} saved`);
+          await autoEval(`adapter:${id}`);
+          return;
+        }
+        await saveCheckpoint(ckptPath, c.model, c.step, { tokenizer });
+        await saveCheckpoint(join(runsDir, `${id}.ckpt`), c.model, c.step, { tokenizer });
+        notify("success", `Training of ${label} finished`, "/training", `${c.step} steps, run ${id} saved`);
+        await autoEval(`run:${id}`);
+      } catch (e) { notify("error", `Saving the result of ${label} failed`, "/training", String((e as Error).message ?? e)); }
     };
     const env = { ...process.env, JABUTI_CHUNKS: join(root, "worker-chunks"), JABUTI_CACHE: join(root, "worker-cache") }; // workers keep their own store: assets reach them over the network
     const procs = Array.from({ length: +b.workers }, () => Bun.spawn([process.execPath, cli, "worker", "--url", self()], { stdout: "ignore", stderr: "ignore", env }));
+    for (const p of procs) void p.exited.then((code) => { if (!stopped.has(p) && !c.done && code) notify("error", `A training worker stopped unexpectedly`, "/training", `${label0} worker process exited with code ${code}`); });
     st.job = { c, http: httpHandler(c), ws: wsRoutes(c), procs, tokenizer, strategy: b.strategy };
   };
-  return { workspacePath, ckptPath, st, root, baseDir, runsDir, evalsDir, dbPath, sqlite, hfJobs, kv, pool, MASK, mcpServers, masked, keepSecrets, openrouter, govDir, jsonOr, policyOf, requestsOf, manifestOf, annPath, withAnn, syncOpts, store, seed, refsPath, peersPath, downloads, registry, self, GROUP_TEXT, swarmState, perfPath, perfLive, recordPerf, names, adaptersDir, adapterNames, ckptFile, modelFor, evalCkpt, killWorkers, startJob };
+  return { workspacePath, ckptPath, st, root, baseDir, runsDir, evalsDir, dbPath, sqlite, hfJobs, kv, notifications, saveNotifications, notify, stopped, pool, MASK, mcpServers, masked, keepSecrets, openrouter, govDir, jsonOr, policyOf, requestsOf, manifestOf, annPath, withAnn, syncOpts, store, seed, refsPath, peersPath, downloads, registry, self, GROUP_TEXT, swarmState, perfPath, perfLive, recordPerf, names, adaptersDir, adapterNames, ckptFile, modelFor, evalCkpt, killWorkers, startJob };
 };
 export type Ctx = ReturnType<typeof makeContext>;

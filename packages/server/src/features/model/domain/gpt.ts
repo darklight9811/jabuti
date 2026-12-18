@@ -7,7 +7,13 @@ export interface LoraConfig { rank: number; alpha: number; targets: LoraTarget[]
 export interface MlaConfig { kvRank: number; qRank?: number }
 /** Mixture of experts: every block's feed-forward becomes `experts` feed-forwards of `hidden` (default 4*dim) units, and each token goes through its `topk` best by a learned router. `aux` weights the load-balancing loss (default 0.01). */
 export interface MoeConfig { experts: number; topk: number; hidden?: number; aux?: number }
-export interface GPTConfig { vocab: number; ctx: number; dim: number; heads: number; layers: number; lora?: LoraConfig; moe?: MoeConfig; mla?: MlaConfig; /** recompute each block in backward instead of storing its activations (less memory, ~1/3 more compute) */ checkpoint?: boolean }
+export interface GPTConfig { vocab: number; ctx: number; dim: number; heads: number; layers: number; lora?: LoraConfig; moe?: MoeConfig; mla?: MlaConfig; /** recompute each block in backward instead of storing its activations (less memory, ~1/3 more compute) */ checkpoint?: boolean;
+  /** with `checkpoint`: also recompute each attention head on its own, so only one head's [T,T] scores exist at a time (memory for long windows, a little more compute) */
+  headCheckpoint?: boolean;
+  /** training only: run the batch in slices of this many sequences and sum the gradients, so memory follows the slice, not the batch */
+  microBatch?: number;
+  /** training only: compute the loss over this many rows of logits at a time, recomputing each slice in backward, so [tokens, vocab] never exists whole */
+  lossChunk?: number }
 export interface Param { name: string; t: Tensor; adapter?: boolean }
 
 const maskCache = new Map<number, Tensor>();
@@ -140,6 +146,16 @@ export class GPT {
 
   /** ids: B*T tokens row-major -> logits [B*T, vocab]. Output head is tied to wte. */
   forward(ids: Int32Array, B: number, T: number): Tensor {
+    return matmul(this.hidden(ids, B, T), transpose(this.w("wte")));
+  }
+
+  /** Logits of some rows of `hidden` only (a row gather, so gradients flow back to those rows). */
+  logitsRows(hidden: Tensor, rows: Int32Array): Tensor {
+    return matmul(embedding(hidden, rows), transpose(this.w("wte")));
+  }
+
+  /** Final-layer-normed states [B*T, dim], before the output head. */
+  hidden(ids: Int32Array, B: number, T: number): Tensor {
     const { ctx, dim, heads, layers } = this.cfg, hs = dim / heads, w = this.w, lin = this.lin;
     if (T > ctx) throw new Error(`T=${T} > ctx=${ctx}`);
     this.aux = null;
@@ -148,13 +164,19 @@ export class GPT {
     const block = (l: number, x: Tensor) => {
       const h = layerNorm(x, w(`${l}.ln1.g`), w(`${l}.ln1.b`));
       let att: Tensor | null = null;
-      const mla = this.cfg.mla, c = mla ? lin(h, `${l}.dkv`) : null, cq = mla?.qRank ? lin(h, `${l}.dq`) : h;
-      for (let i = 0; i < heads; i++) {
-        const q = reshape(add(lin(cq, `${l}.${i}.q`), w(`${l}.${i}.qb`)), [B, T, hs]);
+      const mla = this.cfg.mla;
+      /** MLA's shared latent projections; a checkpointed head is replayed from `h` alone and cannot close over them, so it makes its own */
+      const proj = (h: Tensor) => ({ c: mla ? lin(h, `${l}.dkv`) : null, cq: mla?.qRank ? lin(h, `${l}.dq`) : h });
+      const head = (i: number, h: Tensor, { c, cq }: ReturnType<typeof proj>) => {
+        const q = reshape(add(lin(mla ? cq : h, `${l}.${i}.q`), w(`${l}.${i}.qb`)), [B, T, hs]);
         const k = reshape(mla ? lin(c!, `${l}.${i}.uk`) : add(lin(h, `${l}.${i}.k`), w(`${l}.${i}.kb`)), [B, T, hs]);
         const v = reshape(mla ? lin(c!, `${l}.${i}.uv`) : add(lin(h, `${l}.${i}.v`), w(`${l}.${i}.vb`)), [B, T, hs]);
         const a = matmul(softmax(add(scale(matmul(q, transpose(k)), 1 / Math.sqrt(hs)), causal(T))), v);
-        const o = lin(reshape(a, [B * T, hs]), `${l}.${i}.o`);
+        return lin(reshape(a, [B * T, hs]), `${l}.${i}.o`);
+      };
+      const shared = this.cfg.headCheckpoint ? null : proj(h);
+      for (let i = 0; i < heads; i++) {
+        const o = shared ? head(i, h, shared) : checkpoint((hi) => head(i, hi, proj(hi)), h); // a checkpointed head's graph is dropped now and rebuilt, alone, when backward reaches it
         att = att ? add(att, o) : o;
       }
       x = add(x, add(att!, w(`${l}.bo`)));
@@ -163,6 +185,6 @@ export class GPT {
       return add(x, add(lin(gelu(add(lin(h2, `${l}.w1`), w(`${l}.b1`))), `${l}.w2`), w(`${l}.b2`)));
     };
     for (let l = 0; l < layers; l++) x = this.cfg.checkpoint ? checkpoint((xi) => block(l, xi), x) : block(l, x);
-    return matmul(layerNorm(x, w("lnf.g"), w("lnf.b")), transpose(w("wte")));
+    return layerNorm(x, w("lnf.g"), w("lnf.b"));
   }
 }

@@ -29,11 +29,12 @@ const linksOf = (html: string, base: string) => {
   return [...out];
 };
 
-/** Crawl breadth-first from the start URLs, following links on the same site, until `limit` pages were fetched (default 10, at most 500). One file per page that gave text; failures are reported, not fatal. */
-export const scrape = async (urls: string[], o: { limit?: number; get?: typeof fetch } = {}) => {
+/** Crawl breadth-first from the start URLs, following links on the same site, until `limit` pages were fetched (default 10, at most 500). One file per page that gave text; failures are reported, not fatal. `cancelled` stops the crawl early and keeps what was fetched. */
+export const scrape = async (urls: string[], o: { limit?: number; get?: typeof fetch; onProgress?: (done: number, total: number) => void; cancelled?: () => boolean } = {}) => {
   const get = o.get ?? fetch, limit = Math.min(MAX_PAGES, Math.max(1, Math.floor(o.limit ?? DEFAULT_PAGES) || DEFAULT_PAGES));
   const files: GeneratedFile[] = [], failed: { url: string; why: string }[] = [], queue = [...urls], seen = new Set(urls);
-  for (let fetched = 0; queue.length && fetched < limit; fetched++) {
+  o.onProgress?.(0, limit);
+  for (let fetched = 0; queue.length && fetched < limit && !o.cancelled?.(); fetched++) {
     const url = queue.shift()!;
     try {
       if (!/^https?:\/\//i.test(url)) throw new Error("only http(s) URLs");
@@ -44,6 +45,7 @@ export const scrape = async (urls: string[], o: { limit?: number; get?: typeof f
       if (!text) throw new Error("no text");
       files.push({ path: `${String(files.length + 1).padStart(3, "0")}-${new URL(url).hostname}.txt`, text: `${url}\n\n${text}` });
     } catch (e) { failed.push({ url, why: (e as Error).message }); }
+    o.onProgress?.(fetched + 1, limit);
   }
   return { files, failed };
 };
@@ -68,13 +70,16 @@ export const collectRepo = (dir: string): GeneratedFile[] => {
   return out.map((f) => ({ ...f, text: f.text + readFileSync(join(dir, f.path), "utf8") }));
 };
 
-/** Shallow clone of a public repository (http(s) only, no other transport), then collectRepo. */
-export const fromGit = async (url: string) => {
+/** Shallow clone of a public repository (http(s) only, no other transport), then collectRepo. `cancelled` kills the clone and returns no files. */
+export const fromGit = async (url: string, o: { cancelled?: () => boolean } = {}) => {
   if (!/^https?:\/\/[^\s]+$/i.test(url)) throw new Error("git URL must be http(s)");
   const dir = mkdtempSync(join(tmpdir(), "jabuti-git-"));
   try {
     const p = Bun.spawn(["git", "clone", "--depth", "1", "--quiet", "--", url, dir], { stdout: "ignore", stderr: "pipe", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
-    if ((await p.exited) !== 0) throw new Error(`git clone failed: ${(await new Response(p.stderr).text()).trim().slice(0, 300)}`);
+    const watch = setInterval(() => { if (o.cancelled?.()) p.kill(); }, 300);
+    const code = await p.exited.finally(() => clearInterval(watch));
+    if (o.cancelled?.()) return [];
+    if (code !== 0) throw new Error(`git clone failed: ${(await new Response(p.stderr).text()).trim().slice(0, 300)}`);
     return collectRepo(dir);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 };

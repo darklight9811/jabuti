@@ -20,6 +20,9 @@ test("api: edit workspace, train with 2 local worker processes, generate", async
   let j: any;
   for (let i = 0; i < 100 && !j?.done; i++) { await Bun.sleep(200); j = await call("GET", "job"); }
   expect(j.done).toBe(true);
+  let notes: any;
+  for (let i = 0; i < 50 && !notes?.items.some((x: any) => x.title === "Training of m finished"); i++) { await Bun.sleep(100); notes = await call("GET", "notifications"); }
+  expect(notes.items.find((x: any) => x.title === "Training of m finished")).toMatchObject({ level: "success", to: "/training" });
   expect((await call("POST", "generate", { prompt: "ab", n: 5, temperature: 0.5 })).text.length).toBeGreaterThan(0);
   s.stop();
 }, 30_000);
@@ -39,7 +42,9 @@ test("api: import a GPT-2 style checkpoint, then fine-tune from it", async () =>
   const url = `http://localhost:${s.server.port}`, call = (m: string, p: string, b?: unknown) => fetch(`${url}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
   expect((await call("POST", "import", { dir: src, name: "tiny", maxCtx: 16 })).error).toContain("licence");
   const r = await call("POST", "import", { dir: src, name: "tiny", maxCtx: 16, licenseOk: true });
-  expect(r).toMatchObject({ tokenizer: "bpe/tiny", params: expect.any(Number) });
+  let job: any;
+  for (let i = 0; i < 100 && job?.state !== "done" && job?.state !== "failed"; i++) { await Bun.sleep(100); job = (await call("GET", "jobs")).find((x: any) => x.id === r.id); }
+  expect(job).toMatchObject({ kind: "model", state: "done", rows: expect.any(Number) });
   const st = await call("GET", "state");
   expect(st.bases).toEqual(["tiny"]);
   expect(st.tokenizers.map((t: any) => t.id)).toContain("bpe/tiny");
@@ -52,6 +57,21 @@ test("api: import a GPT-2 style checkpoint, then fine-tune from it", async () =>
   expect((await call("POST", "generate", { base: "tiny", prompt: "ab", n: 3, temperature: 0 })).text).toBeString();
   s.stop();
 }, 30_000);
+
+test("api: a failed import leaves an unread error notification", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const url = `http://localhost:${s.server.port}`, call = (m: string, p: string, b?: unknown) => fetch(`${url}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  await call("POST", "import", { dir: join(dir, "missing"), name: "nope", licenseOk: true });
+  let n: any;
+  for (let i = 0; i < 50 && !n?.items.length; i++) { await Bun.sleep(100); n = await call("GET", "notifications"); }
+  expect(n.unread).toBe(1);
+  expect(n.items[0]).toMatchObject({ level: "error", to: "/models", read: false });
+  await call("POST", "notifications/read", {});
+  expect((await call("GET", "notifications")).unread).toBe(0);
+  await call("DELETE", "notifications");
+  expect((await call("GET", "notifications")).items).toEqual([]);
+  s.stop();
+});
 
 test("api: train a tokenizer from a source and compare it with bytes", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
