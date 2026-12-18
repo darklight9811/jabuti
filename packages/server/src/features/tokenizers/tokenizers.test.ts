@@ -57,3 +57,11 @@ test("weights shift which language the merges serve; a PT-heavy mix beats an EN-
   const ptText = "A informação e a educação chegam à população.";
   expect(efficiency(mix(8), { x: ptText }).x!).toBeLessThan(efficiency(mix(0.125), { x: ptText }).x!);
 });
+
+test("TS encoder: a stream of more unique words than the cache holds still round-trips, decode skips unknown ids", () => {
+  const tok = trainBPE("c", ["olá mundo, olá ação ".repeat(50)], 300);
+  const text = Array.from({ length: 120_000 }, (_, i) => `w${i}ç`).join(" "); // more unique words than the 100k the cache keeps
+  const ids = tok.encodeJs(text);
+  expect(tok.decode(ids)).toBe(text);
+  expect(tok.decode(Int32Array.from([...tok.encodeJs("olá"), 999_999]))).toBe("olá"); // an id outside the vocab adds nothing
+});
