@@ -442,3 +442,10 @@ test("api: an import that was running when the server stopped comes back as inte
   expect((await fetch(`http://localhost:${again.server.port}/api/jobs`).then((r) => r.json()) as any[]).some((j) => j.id === "dead1234")).toBe(false);
   again.stop();
 });
+
+test("api: asking a model that was deleted says so, instead of a file error", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), s = startServer({ auth: false, port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const r = await fetch(`http://localhost:${s.server.port}/api/generate`, { method: "POST", body: JSON.stringify({ model: "run:gone", prompt: "a", n: 1 }) }).then((x) => x.json()) as { error: string };
+  expect(r.error).toBe("the model run:gone no longer exists: choose another one");
+  s.stop();
+});

@@ -1,6 +1,6 @@
 import { addPath, chunkRoutes, ChunkStore, type Kind } from "./features/chunks/index.ts";
 import { joinHeaders, makeAuth } from "./features/auth/index.ts";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,7 +17,7 @@ import { mcpPool, type McpServer } from "./features/mcp/io/client.ts";
 import { bench, bottleneck } from "./features/bench/index.ts";
 import { applyAdapter, getWeights, readAdapter, saveAdapter, type GPT } from "./features/model/index.ts";
 import { ensureTokenizers, get } from "./features/tokenizers/index.ts";
-import { backends, registerCuda, registerNative } from "./features/tensor/index.ts";
+import { backends, registerCuda, registerNative, useBackend } from "./features/tensor/index.ts";
 import { loadCheckpoint, saveCheckpoint } from "./features/training/index.ts";
 
 const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
@@ -29,7 +29,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
   const st = { job: null as { c: Coordinator; http: ReturnType<typeof httpHandler>; ws: ReturnType<typeof wsRoutes>; procs: Bun.Subprocess[]; tokenizer: string; strategy: string } | null, joined: null as { url: string; key?: string; procs: Bun.Subprocess[] } | null, swarm: null as Swarm | null, seenPub: 0, server: undefined as Bun.Server<undefined> | undefined };
   const root = dirname(ckptPath), baseDir = join(root, "base"), runsDir = join(root, "runs"), evalsDir = join(root, "evals"), dbPath = join(evalsDir, "results.json");
   registerCuda(); // lists the NVIDIA GPU as a backend when there is one
-  registerNative(); // and the Rust CPU kernels, when built
+  if (registerNative()) useBackend("native"); // and the Rust CPU kernels, when built: replies and evals run here, and plain JS takes seconds per token on a full window
   process.env.JABUTI_TOKENS ??= join(root, "token-cache"); // tokenized sources are cached here, and the worker processes spawned later inherit it
   let sqlite: ReturnType<typeof openDb> | undefined;
   const hfJobs = new Map<string, HfJob>();
@@ -103,6 +103,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
       const p = join(adaptersDir, `${name.slice(8)}.adapter`), { head } = await readAdapter(p), base = await loadCheckpoint(ckptFile(String(head.base)));
       return { model: await applyAdapter(p, base.model), tokenizer: String(head.tokenizer ?? "text/bytes") };
     }
+    if (!existsSync(ckptFile(name || "latest"))) throw new Error(!name || name === "latest" ? "no trained model yet: train one first" : `the model ${name} no longer exists: choose another one`);
     const c = (await loadCheckpoint(ckptFile(name || "latest"))) as Awaited<ReturnType<typeof loadCheckpoint>> & Record<string, unknown>;
     return { model: c.model, tokenizer: String(c.tokenizer ?? "text/bytes") };
   };
