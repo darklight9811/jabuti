@@ -38,6 +38,7 @@ export function ChatPage() {
   const [chats, setChats] = useState<Chat[]>([]), ref = useRef<Chat[]>([]), [activeId, setActiveId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null), [naming, setNaming] = useState<string | null>(null), [q, setQ] = useState("");
   const [draft, setDraft] = useState(""), [files, setFiles] = useState<Att[]>([]), [pending, setPending] = useState<Ctx[]>([]), [fileErr, setFileErr] = useState("");
+  const [partial, setPartial] = useState(""); // the reply as it is being written
   const [dlg, setDlg] = useState<"settings" | "tool" | null>(null);
   const rail = useWidth("jabuti-chat-rail-w", 256, 200, 480), [hidden, setHidden] = useState(() => localStorage.getItem("jabuti-chat-rail") === "off");
   const toggleRail = () => setHidden((h) => { localStorage.setItem("jabuti-chat-rail", h ? "on" : "off"); return !h; });
@@ -55,7 +56,7 @@ export function ChatPage() {
   const past = chats.flatMap((c) => c.msgs).filter((m) => m.role === "user" && m.text).sort((a, b) => b.at - a.at).map((m) => m.text);
 
   useStoredChats((l) => { ref.current = l; setChats(l); });
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs.length, busy, activeId]);
+  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs.length, busy, activeId, partial]);
   useEffect(() => { const el = box.current; if (el) { el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 200)}px`; } }, [draft]);
 
   /** Change one chat and keep the copy in IndexedDB in step. */
@@ -67,7 +68,8 @@ export function ChatPage() {
     setChats(ref.current);
     void chatStore.put(next);
   };
-  const gen = (parts: Part[], n: number, temperature = Number(st.temperature)) => generate({ model, parts, n, temperature });
+  const gen = (parts: Part[], n: number, temperature = Number(st.temperature), onText?: (text: string) => void) => generate({ model, parts, n, temperature }, onText);
+  const write = (parts: Part[], n: number) => { setPartial(""); return gen(parts, n, undefined, setPartial); };
 
   /** Let the model pick the chat's name. Small models often write noise, then the first message stays as the name. */
   const nameChat = async (id: string) => {
@@ -94,19 +96,20 @@ export function ChatPage() {
       let head = "### Resposta:\n", reasoning = "";
       if (st.think) {
         setBusy("Reasoning");
-        reasoning = clean((await gen(base("### Raciocínio:\n"), Number(st.thinkN) || 80)).text);
+        reasoning = clean((await write(base("### Raciocínio:\n"), Number(st.thinkN) || 80)).text);
+        setPartial("");
         head = `### Raciocínio:\n${reasoning}\n\n### Resposta:\n`;
       }
       setBusy("Writing");
-      const calls: Call[] = []; let r = await gen(base(head), n);
+      const calls: Call[] = []; let r = await write(base(head), n);
       for (let round = 0; round < 3 && st.tools; round++) { // the model asks for a tool: run it, give the result back, let it continue
         const call = parseCall(r.text);
         if (!call) break;
-        setBusy(`Using ${call.server}.${call.tool}`);
+        setPartial(""); setBusy(`Using ${call.server}.${call.tool}`);
         const res = await callMcpTool({ server: call.server, tool: call.tool, args: call.args }).catch((e: Error) => ({ text: e.message, isError: true }));
         calls.push({ server: call.server, tool: call.tool, args: call.args, result: res.text, isError: res.isError });
         head += `${call.raw}\n\n### Resultado:\n${res.text.slice(0, 800)}\n\n### Resposta:\n`;
-        setBusy("Writing"); r = await gen(base(head), n);
+        setBusy("Writing"); r = await write(base(head), n);
       }
       const think = splitThink(r.text), text = clean(think.text.replace(/<tool>[\s\S]*?<\/tool>/g, "")), why = [reasoning, think.reasoning].filter(Boolean).join("\n\n");
       patch(id, (c) => ({ ...c, msgs: [...c.msgs, { id: uid(), role: "assistant", text: text || "…", at: Date.now(), ...(why ? { reasoning: why } : {}), ...(calls.length ? { calls } : {}), ...(r.ctx && r.promptTokens && r.promptTokens > r.ctx ? { note: `Only the last ${r.ctx} of ${r.promptTokens} prompt tokens fit this model's context window.` } : {}) }] }));
@@ -114,7 +117,7 @@ export function ChatPage() {
       if (!get().titled) void nameChat(id);
     } catch (e) {
       patch(id, (c) => ({ ...c, msgs: [...c.msgs, { id: uid(), role: "assistant", text: "", at: Date.now(), error: (e as Error).message }] }));
-    } finally { setBusy(null); }
+    } finally { setBusy(null); setPartial(""); }
   };
 
   const send = (override?: string) => {
@@ -222,7 +225,9 @@ export function ChatPage() {
                 </div>
               );
             })}
-            {busy && <div className="flex items-center gap-3"><Avatar /><div className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-2.5 text-sm text-muted-foreground">{dots}{busy}</div></div>}
+            {busy && <div className="flex items-center gap-3"><Avatar />{clean(partial)
+              ? <div className="min-w-0 max-w-[85%] rounded-2xl border bg-card px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap">{clean(partial)}</div>
+              : <div className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-2.5 text-sm text-muted-foreground">{dots}{busy}</div>}</div>}
             <div ref={end} />
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { add, attention, checkpoint, embedding, gatherRows, gelu, layerNorm, matmul, moeCombine, mul, reshape, scale, softmax, sum, tensor, Tensor, topkGate, transpose, rng, randn } from "../../tensor/index.ts";
+import { add, attention, checkpoint, embedding, gatherRows, gelu, layerNorm, matmul, moeCombine, mul, reshape, scale, softmax, sum, tensor, Tensor, noGrad, topkGate, transpose, rng, randn } from "../../tensor/index.ts";
 
 export type LoraTarget = "q" | "k" | "v" | "o" | "w1" | "w2";
 /** Low-rank adapters on the chosen matrices: y = xW + (x A B) * alpha/rank. The base is frozen; only A and B train. */
@@ -18,6 +18,8 @@ export interface GPTConfig { vocab: number; ctx: number; dim: number; heads: num
   greedyMemory?: boolean;
   /** training only: compute the loss over this many rows of logits at a time, recomputing each slice in backward, so [tokens, vocab] never exists whole */
   lossChunk?: number }
+/** What a decoder has already read: the keys and values of every head (`layer * heads + head`), and how many tokens they cover. */
+export interface KVCache { len: number; k: Float32Array[]; v: Float32Array[] }
 export interface Param { name: string; t: Tensor; adapter?: boolean }
 
 /** GPT-style decoder. Heads are separate weight matrices (no permute op needed): outputs are summed, which equals concat + Wo. */
@@ -137,6 +139,21 @@ export class GPT {
     return matmul(layerNorm(x, w("lnf.g"), w("lnf.b")), transpose(w("wte"))).data;
   }
 
+  newCache(): KVCache {
+    const { ctx, dim, heads, layers } = this.cfg, make = () => Array.from({ length: layers * heads }, () => new Float32Array(ctx * (dim / heads)));
+    return { len: 0, k: make(), v: make() };
+  }
+
+  /** Logits of the token that follows `ids`, which continue what `cache` has read: the same numbers as the last row of `forward`, without recomputing the past. Give the whole prompt first, then one token at a time. */
+  step(ids: Int32Array, cache: KVCache): Float32Array {
+    if (cache.len && ids.length !== 1) throw new Error("after the prompt, feed one token at a time");
+    return noGrad(() => {
+      const h = this.hidden(ids, 1, ids.length, cache);
+      cache.len += ids.length;
+      return this.logitsRows(h, Int32Array.of(ids.length - 1)).data;
+    });
+  }
+
   /** ids: B*T tokens row-major -> logits [B*T, vocab]. Output head is tied to wte. */
   forward(ids: Int32Array, B: number, T: number): Tensor {
     return matmul(this.hidden(ids, B, T), transpose(this.w("wte")));
@@ -148,11 +165,12 @@ export class GPT {
   }
 
   /** Final-layer-normed states [B*T, dim], before the output head. */
-  hidden(ids: Int32Array, B: number, T: number): Tensor {
+  hidden(ids: Int32Array, B: number, T: number, cache?: KVCache): Tensor {
     const { ctx, dim, heads, layers } = this.cfg, hs = dim / heads, w = this.w, lin = this.lin;
-    if (T > ctx) throw new Error(`T=${T} > ctx=${ctx}`);
+    const past = cache?.len ?? 0;
+    if (past + T > ctx) throw new Error(`T=${past + T} > ctx=${ctx}`);
     this.aux = null;
-    const pos = new Int32Array(B * T).map((_, i) => i % T);
+    const pos = new Int32Array(B * T).map((_, i) => past + (i % T));
     let x = add(embedding(w("wte"), ids), embedding(w("wpe"), pos));
     const block = (l: number, x: Tensor) => {
       const h = layerNorm(x, w(`${l}.ln1.g`), w(`${l}.ln1.b`));
@@ -164,10 +182,16 @@ export class GPT {
         const q = reshape(add(lin(mla ? cq : h, `${l}.${i}.q`), w(`${l}.${i}.qb`)), [B, T, hs]);
         const k = reshape(mla ? lin(c!, `${l}.${i}.uk`) : add(lin(h, `${l}.${i}.k`), w(`${l}.${i}.kb`)), [B, T, hs]);
         const v = reshape(mla ? lin(c!, `${l}.${i}.uv`) : add(lin(h, `${l}.${i}.v`), w(`${l}.${i}.vb`)), [B, T, hs]);
-        const a = attention(q, k, v);
+        let a: Tensor;
+        if (cache) { cache.k[l * heads + i]!.set(k.data, past * hs); cache.v[l * heads + i]!.set(v.data, past * hs); }
+        if (!past) a = attention(q, k, v);
+        else { // one new token against everything cached: nothing to mask
+          const seen = (c: Float32Array) => new Tensor(c.subarray(0, (past + 1) * hs), [past + 1, hs]);
+          a = matmul(softmax(scale(matmul(reshape(q, [1, hs]), transpose(seen(cache!.k[l * heads + i]!))), 1 / Math.sqrt(hs))), seen(cache!.v[l * heads + i]!));
+        }
         return lin(reshape(a, [B * T, hs]), `${l}.${i}.o`);
       };
-      const shared = this.cfg.headCheckpoint ? null : proj(h);
+      const shared = this.cfg.headCheckpoint && !cache ? null : proj(h);
       for (let i = 0; i < heads; i++) {
         const o = shared ? head(i, h, shared) : checkpoint((hi) => head(i, hi, proj(hi)), h); // a checkpointed head's graph is dropped now and rebuilt, alone, when backward reaches it
         att = att ? add(att, o) : o;
@@ -177,7 +201,7 @@ export class GPT {
       if (this.cfg.moe) return add(x, this.moeFfn(h2, l));
       return add(x, add(lin(gelu(add(lin(h2, `${l}.w1`), w(`${l}.b1`))), `${l}.w2`), w(`${l}.b2`)));
     };
-    for (let l = 0; l < layers; l++) x = this.cfg.checkpoint ? checkpoint((xi) => block(l, xi), x) : block(l, x);
+    for (let l = 0; l < layers; l++) x = this.cfg.checkpoint && !cache ? checkpoint((xi) => block(l, xi), x) : block(l, x);
     return layerNorm(x, w("lnf.g"), w("lnf.b"));
   }
 }
