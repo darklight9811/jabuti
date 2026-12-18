@@ -1,5 +1,6 @@
 import { backends } from "../../tensor/index.ts";
 import { bench, chromeTrace, matmulBench, opBench } from "../index.ts";
+import { estimateStep } from "../app/speed.ts";
 import { get } from "../../tokenizers/index.ts";
 import { json, type Ctx } from "../../../context.ts";
 
@@ -14,6 +15,12 @@ export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: 
         await Bun.write(perfPath, JSON.stringify(left)); return json({ ok: true });
       }
     case "POST /api/perf/micro": return json({ matmul: matmulBench(), ops: opBench(), backends: backends().map((be) => ({ id: be.id, matmul: matmulBench(be, [128, 256]) })) });
+    case "POST /api/perf/estimate": { // seconds per step for a model shape on a backend, from a measured probe
+        const { backend, steps, ...shape } = body;
+        if (!backends().some((b) => b.id === backend)) throw new Error(`unknown backend ${backend}`);
+        const e = estimateStep(backend, { dim: +shape.dim, layers: +shape.layers, ctx: +shape.ctx, batch: +shape.batch, lowMem: !!shape.lowMem, checkpointing: !!shape.checkpointing });
+        return json({ ...e, totalSeconds: e.stepSeconds * (+steps || 0) });
+      }
     case "GET /api/backends": return json(backends().map((be) => be.id));
     case "GET /api/perf/trace": return new Response(JSON.stringify(chromeTrace(bench.spans)), { headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="jabuti-trace.json"' } });
   }

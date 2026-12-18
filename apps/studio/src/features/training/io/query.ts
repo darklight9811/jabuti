@@ -11,3 +11,8 @@ export const runsQuery = (polling: boolean) => queryOptions({ queryKey: ["runs"]
 export const startTraining = act(Ok, "POST", "train", REFRESH);
 export const stopTraining = act(Ok, "POST", "stop", REFRESH);
 export const deleteRun = act(Ok, "DELETE", (b: { name: string; kind: string }) => `run?kind=${b.kind}&name=${encodeURIComponent(b.name)}`, [["runs"]]);
+
+const Estimate = type({ gflops: "number", stepSeconds: "number", totalSeconds: "number" });
+export type EstimateIn = { backend: string; steps: number; batch: number; ctx: number; dim: number; layers: number; lowMem: boolean; checkpointing: boolean };
+/** Seconds for the whole run, from a probe the server times on the chosen backend (the first request per backend takes a moment). */
+export const estimateQuery = (p: EstimateIn, enabled: boolean) => queryOptions({ queryKey: ["estimate", p], queryFn: () => api(Estimate, "POST", "perf/estimate", p), enabled, staleTime: Infinity, retry: false });
