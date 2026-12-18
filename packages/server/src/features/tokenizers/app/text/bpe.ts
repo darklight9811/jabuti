@@ -9,6 +9,7 @@ const b2u = (() => {
   for (let b = 0; b < 256; b++) if (!bs.includes(b)) { bs.push(b); cs.push(256 + n++); }
   return new Map(bs.map((b, i) => [b, String.fromCodePoint(cs[i]!)]));
 })();
+const enc = new TextEncoder(), B2U = Array.from({ length: 256 }, (_, b) => b2u.get(b)!); // byte -> its printable char, by index
 const u2b = new Map([...b2u].map(([b, u]) => [u, b]));
 function range(a: number, b: number) { return Array.from({ length: b - a + 1 }, (_, i) => a + i); }
 
@@ -37,35 +38,41 @@ const handles = new FinalizationRegistry<number>((h) => rust()?.jb_bpe_free(h as
 export class BPE implements Tokenizer<string> {
   readonly modality = "text";
   readonly vocabSize: number;
-  private rank = new Map<string, number>();
+  private rank = new Map<number, number>(); // (left id * vocabSize + right id) -> merge rank; numbers, not "a b" strings: no string building per lookup
+  private into: number[] = []; // rank -> id of the merged token
   private inv: string[] = [];
   private cache = new Map<string, number[]>();
+  private bytes: Uint8Array[] | undefined; // id -> the bytes it stands for, built on the first decode
+  private static readonly CACHE_MAX = 100_000; // words remembered; a stream of unique words must not grow memory without bound
   private h: number | null | undefined; // native encoder: undefined = not built yet, null = unavailable for this vocab
 
   constructor(readonly id: string, readonly vocab: Record<string, number>, readonly merges: [string, string][]) {
-    merges.forEach(([a, b], i) => this.rank.set(`${a} ${b}`, i));
     for (const [t, i] of Object.entries(vocab)) this.inv[i] = t;
     this.vocabSize = this.inv.length;
+    merges.forEach(([a, b], i) => {
+      const x = vocab[a], y = vocab[b], m = vocab[a + b];
+      if (x !== undefined && y !== undefined && m !== undefined && !this.rank.has(x * this.vocabSize + y)) { this.rank.set(x * this.vocabSize + y, i); this.into[i] = m; }
+    });
   }
 
   private word(w: string): number[] {
     let hit = this.cache.get(w);
     if (hit) return hit;
-    let s = [...w];
+    let s = [...w].map((c) => this.vocab[c] ?? (() => { throw new Error(`token not in vocab: ${c}`); })());
     while (s.length > 1) {
-      let best = Infinity, bi = -1;
+      let best = Infinity;
       for (let i = 0; i < s.length - 1; i++) {
-        const r = this.rank.get(`${s[i]} ${s[i + 1]}`);
-        if (r !== undefined && r < best) { best = r; bi = i; }
+        const r = this.rank.get(s[i]! * this.vocabSize + s[i + 1]!);
+        if (r !== undefined && r < best) best = r;
       }
-      if (bi < 0) break;
-      const a = s[bi]!, b = s[bi + 1]!, next: string[] = [];
-      for (let i = 0; i < s.length; i++) s[i] === a && s[i + 1] === b ? (next.push(a + b), i++) : next.push(s[i]!);
+      if (best === Infinity) break;
+      const x = this.merges[best]![0], y = this.merges[best]![1], a = this.vocab[x]!, b = this.vocab[y]!, m = this.into[best]!, next: number[] = [];
+      for (let i = 0; i < s.length; i++) s[i] === a && s[i + 1] === b ? (next.push(m), i++) : next.push(s[i]!);
       s = next;
     }
-    hit = s.map((t) => this.vocab[t] ?? (() => { throw new Error(`token not in vocab: ${t}`); })());
-    this.cache.set(w, hit);
-    return hit;
+    if (this.cache.size >= BPE.CACHE_MAX) this.cache.clear();
+    this.cache.set(w, s);
+    return s;
   }
 
   /** The tokens (as vocab strings) a byte-mapped word splits into under this tokenizer; used to continue training from it. */
@@ -98,13 +105,23 @@ export class BPE implements Tokenizer<string> {
   /** The reference implementation; also what runs when the native library is not built. */
   encodeJs(text: string) {
     const ids: number[] = [];
-    for (const m of text.match(PRETOKENIZE) ?? []) ids.push(...this.word([...new TextEncoder().encode(m)].map((b) => b2u.get(b)!).join("")));
+    for (const m of text.match(PRETOKENIZE) ?? []) {
+      const bytes = enc.encode(m);
+      let w = "";
+      for (let i = 0; i < bytes.length; i++) w += B2U[bytes[i]!];
+      for (const t of this.word(w)) ids.push(t);
+    }
     return Int32Array.from(ids);
   }
 
   decode(ids: Int32Array) {
-    const chars = [...ids].map((i) => this.inv[i] ?? "").join("");
-    return new TextDecoder().decode(Uint8Array.from([...chars].map((c) => u2b.get(c) ?? 63)));
+    const table = (this.bytes ??= this.inv.map((t) => Uint8Array.from([...t].map((c) => u2b.get(c) ?? 63)))); // a token never changes: turn each into bytes once
+    let n = 0;
+    for (const i of ids) n += table[i]?.length ?? 0;
+    const out = new Uint8Array(n);
+    let at = 0;
+    for (const i of ids) { const b = table[i]; if (b) { out.set(b, at); at += b.length; } }
+    return new TextDecoder().decode(out);
   }
 }
 
