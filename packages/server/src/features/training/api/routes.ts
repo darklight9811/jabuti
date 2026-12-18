@@ -1,3 +1,4 @@
+import { joinHeaders } from "../../auth/index.ts";
 import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { memoryMode } from "../app/step.ts";
@@ -67,7 +68,7 @@ export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: 
     case "POST /api/leave": leaveJob(); return json({ ok: true });
     case "GET /api/join": { // the run this machine is helping with, as its host reports it
         const j = st.joined;
-        return json(j && { url: j.url, workers: j.procs.length, alive: j.procs.filter((p) => p.exitCode === null && p.signalCode === null).length, job: await fetch(`${j.url}/api/job`, { signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null) });
+        return json(j && { url: j.url, workers: j.procs.length, alive: j.procs.filter((p) => p.exitCode === null && p.signalCode === null).length, job: await fetch(`${j.url}/api/job`, { headers: joinHeaders(j.key), signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null) });
       }
     case "POST /api/stop": if (st.job && !st.job.c.done) c.notify("info", "Training stopped", "/training", `Stopped at step ${st.job.c.step} of ${st.job.c.job.steps}`); killWorkers(); st.job = null; return json({ ok: true });
     case "GET /api/job":

@@ -1,0 +1,33 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { type } from "arktype";
+import { api } from "@/shared/lib/api";
+import { setToken } from "@/shared/lib/server-url";
+import { act, Ok, queryClient } from "@/shared/lib/query";
+
+const User = type({ name: "string", role: "'owner' | 'member'" });
+const Status = type({ registered: "boolean", user: User.or("null") });
+const Session = type({ token: "string", user: User });
+export type Credentials = { name: string; password: string };
+
+export const useAuthStatus = (enabled = true) => useQuery({ enabled, queryKey: ["auth", "status"], queryFn: () => api(Status, "GET", "auth/status"), staleTime: Infinity });
+
+/** Sign in, or with `register` create the owner account; either way the session is kept. */
+export const useSignIn = (register: boolean) => useMutation({
+  mutationFn: (body: Credentials) => api(Session, "POST", `auth/${register ? "register" : "login"}`, body),
+  onSuccess: (s) => { setToken(s.token); void queryClient.resetQueries(); },
+});
+export const signOut = async () => {
+  await api(Ok, "POST", "auth/logout", {}).catch(() => {}); // the browser forgets the token even if the server is gone
+  setToken("");
+  await queryClient.invalidateQueries({ queryKey: ["auth", "status"] }); // first, so the pages unmount and stop asking
+  queryClient.removeQueries({ predicate: (q) => q.queryKey.join() !== "auth,status" });
+};
+
+export const useUsers = (enabled: boolean) => useQuery({ queryKey: ["auth", "users"], queryFn: () => api(User.array(), "GET", "auth/users"), enabled });
+export const useAddUser = () => useMutation(act(type({ user: User }), "POST", "auth/register", [["auth", "users"]])());
+export const useRemoveUser = () => useMutation(act(Ok, "POST", "auth/remove", [["auth", "users"]])());
+
+export const useChangePassword = () => useMutation(act(Ok, "POST", "auth/password")());
+const JoinKey = type({ key: "string", fixed: "boolean" });
+export const useJoinKey = () => useQuery({ queryKey: ["auth", "join-key"], queryFn: () => api(JoinKey, "GET", "auth/join-key") });
+export const useNewJoinKey = () => useMutation(act(JoinKey, "POST", "auth/join-key", [["auth", "join-key"]])());

@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { api } from "@/shared/lib/api";
-import { getServerUrl } from "@/shared/lib/server-url";
+import { download } from "@/shared/lib/api";
 import { Err } from "@/shared/components/bits";
 import { usePerf, useDeletePerfRun } from "@/features/performance/io/hooks";
 import { megabytes, changeVsPrevious } from "@/features/performance/helpers/format";
@@ -26,7 +26,7 @@ export function Performance() {
     <div className="space-y-6">
       <PageHeader crumbs={[{ label: "Performance" }]} title="Performance" description={"Throughput of each training run, and what it was bound by."}>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" asChild><a href={`${getServerUrl()}/api/perf/trace`} download="jabuti-trace.json"><Download /> Trace</a></Button>
+          <Button variant="outline" onClick={() => void download("perf/trace", "jabuti-trace.json")}><Download /> Trace</Button>
           <Button onClick={() => setBench(true)}><Gauge /> Benchmarks</Button>
         </div>
       </PageHeader>

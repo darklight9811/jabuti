@@ -1,0 +1,73 @@
+import { LogOut, Trash2 } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Err } from "@/shared/components/bits";
+import { Field } from "@/shared/components/field";
+import { Panel } from "@/features/settings/ui/panel";
+import { CopyButton } from "@/shared/components/copy-button";
+import { signOut, useAddUser, useAuthStatus, useChangePassword, useJoinKey, useNewJoinKey, useRemoveUser, useUsers } from "@/features/auth/io/hooks";
+
+function Members() {
+  const users = useUsers(true), add = useAddUser(), remove = useRemoveUser();
+  const [name, setName] = useState(""), [password, setPassword] = useState("");
+  const submit = (e: FormEvent) => { e.preventDefault(); add.mutate({ name, password }, { onSuccess: () => { setName(""); setPassword(""); } }); };
+  return (
+    <Panel title="Accounts" note="Only you, the owner, can add or remove accounts. Members can use everything else.">
+      <ul className="grid gap-1">
+        {users.data?.map((u) => (
+          <li key={u.name} className="flex items-center gap-2 text-sm">
+            <span className="flex-1">{u.name} <span className="text-muted-foreground">({u.role})</span></span>
+            {u.role !== "owner" && <Button size="sm" variant="ghost" aria-label={`Remove ${u.name}`} disabled={remove.isPending} onClick={() => confirm(`Remove ${u.name}? They are signed out everywhere.`) && remove.mutate({ name: u.name })}><Trash2 /></Button>}
+          </li>
+        ))}
+      </ul>
+      <form className="grid gap-3" onSubmit={submit}>
+        <Field label="Name"><Input value={name} autoComplete="off" required maxLength={64} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="Password" hint="At least 8 characters."><Input type="password" value={password} autoComplete="new-password" required minLength={8} onChange={(e) => setPassword(e.target.value)} /></Field>
+        <div><Button type="submit" disabled={add.isPending}>Add account</Button></div>
+      </form>
+      <Err m={add.error ? add : remove.error ? remove : users} />
+    </Panel>
+  );
+}
+
+function Password() {
+  const change = useChangePassword();
+  const [current, setCurrent] = useState(""), [password, setPassword] = useState("");
+  const submit = (e: FormEvent) => { e.preventDefault(); change.mutate({ current, password }, { onSuccess: () => { setCurrent(""); setPassword(""); } }); };
+  return (
+    <Panel title="Password" note="Changing it signs you out everywhere else.">
+      <form className="grid gap-3" onSubmit={submit}>
+        <Field label="Current password"><Input type="password" value={current} autoComplete="current-password" required onChange={(e) => setCurrent(e.target.value)} /></Field>
+        <Field label="New password" hint="At least 8 characters."><Input type="password" value={password} autoComplete="new-password" required minLength={8} onChange={(e) => setPassword(e.target.value)} /></Field>
+        <div className="flex items-center gap-3"><Button type="submit" disabled={change.isPending}>Change password</Button>{change.isSuccess && <span className="text-sm text-primary">Password changed.</span>}<Err m={change} /></div>
+      </form>
+    </Panel>
+  );
+}
+
+function JoinKey() {
+  const { data, error } = useJoinKey(), renew = useNewJoinKey();
+  return (
+    <Panel title="Join key" note="Another machine needs this to join runs hosted here. Removing an account does not change it: make a new one if that person had it.">
+      {data && <div className="flex items-center gap-2"><Input readOnly value={data.key} aria-label="Join key" /><CopyButton text={data.key} /></div>}
+      {data?.fixed ? <p className="text-sm text-muted-foreground">Set by JABUTI_JOIN_KEY on the server.</p> : <div><Button variant="outline" disabled={renew.isPending} onClick={() => confirm("Make a new join key? Machines using the old one lose access, including workers of a run in progress.") && renew.mutate({})}>New key</Button></div>}
+      <Err m={renew.error ? renew : { error }} />
+    </Panel>
+  );
+}
+
+export function Accounts() {
+  const user = useAuthStatus().data?.user;
+  if (!user) return null;
+  return (
+    <>
+      <Panel title="Signed in" note={`As ${user.name} (${user.role}) on this model server.`}>
+        <div><Button variant="outline" onClick={() => void signOut()}><LogOut /> Sign out</Button></div>
+      </Panel>
+      <Password />
+      {user.role === "owner" && <><Members /><JoinKey /></>}
+    </>
+  );
+}

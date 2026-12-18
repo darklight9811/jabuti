@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🐢 jabuti
+<img src="apps/studio/src/shared/components/logo.svg" width="112" alt="jabuti logo">
+
+# jabuti
 
 **An LLM from scratch in Bun, built to become a Brazilian flagship model.**
 
@@ -13,7 +15,7 @@ Pure TypeScript, no ML dependencies. Optional Rust and NVIDIA GPU backends make 
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)
 
-[Quick start](#-quick-start) · [Backends](#-backends) · [Contributing](CONTRIBUTING.md) · [Onboarding](docs/onboarding.md)
+[Quick start](#-quick-start) · [Rust kernels](#-rust-kernels-optional) · [Backends](#-backends) · [Contributing](CONTRIBUTING.md) · [Onboarding](docs/onboarding.md)
 
 </div>
 
@@ -44,24 +46,84 @@ Pure TypeScript, no ML dependencies. Optional Rust and NVIDIA GPU backends make 
 | path | what |
 |---|---|
 | `packages/server` | the model server: all slices above, the CLI and the HTTP API. No UI. |
-| `native` | optional Rust library (threaded AVX2 matmul, tensor ops, AdamW, BPE encode) that Bun loads over `bun:ffi`. Build with `bun run build:native`. |
-| `apps/studio` | the web UI: TanStack Start + Query + Table + Charts + DB, arktype validating every API response. Talks to the server through `/api` (set `JABUTI_URL`, default `http://localhost:3000`). |
+| `apps/server` | the public entry point `bun run serve` starts: the model server plus storage, health and CORS. |
+| `native` | optional Rust crate with the fast CPU kernels ([setup](#-rust-kernels-optional)). |
+| `apps/studio` | the web UI: TanStack Start + Query + Table + Charts + DB, arktype validating every API response. Calls the server's `/api` directly; it asks for the server URL on first run (or set `VITE_JABUTI_URL`). |
 
 Run everything from the repo root (`data/`, `docs/` and `bench/` paths are relative to it).
 
 ## 🚀 Quick start
+
+You need [Git](https://git-scm.com) and [Bun](https://bun.sh). Rust and an NVIDIA GPU are optional.
+
 ```sh
-bun install && bun run test
-bun run serve                                              # model server + API on :3000
-bun run studio                                             # UI on http://localhost:3001
+git clone https://github.com/darklight9811/jabuti.git
+cd jabuti
+bun install
+bun run test
+```
+
+Then start the server and the studio, each in its own terminal:
+
+```sh
+bun run serve    # model server + API on http://localhost:3000
+```
+
+```sh
+bun run studio   # web UI on http://localhost:3001
+```
+
+Open http://localhost:3001, enter the server URL and create the owner account.
+
+To train and generate from the command line instead, put some text files in `./corpus`:
+
+```sh
 bun packages/server/src/cli.ts train --folder ./corpus --steps 500 --out model.ckpt
 bun packages/server/src/cli.ts generate --ckpt model.ckpt --prompt "the "
 ```
+
+### Server settings
+
+Environment variables read by `bun run serve`:
+
+| variable | default | what |
+|---|---|---|
+| `PORT` | `3000` | port to listen on |
+| `HOST` | `127.0.0.1` | set to `0.0.0.0` to let other machines connect |
+| `JABUTI_PUBLIC_URL` | `http://localhost:<PORT>` | the URL the server reports as its own |
+| `JABUTI_ORIGINS` | `http://localhost:3001,http://127.0.0.1:3001` | browser origins allowed to call the API |
+| `JABUTI_JOIN_KEY` | made on first use | key other machines use to join runs |
+
+## 🦀 Rust kernels (optional)
+
+`native/` is a Rust library that Bun loads over `bun:ffi`: threaded matmul (AVX2+FMA on x64, NEON on arm64), the tensor ops, AdamW, the BPE tokenizer and more. It adds the `native` and `native-fp8` backends and takes a medium-model step from about 9 s to about 0.4 s. Without it everything still works, in plain TypeScript.
+
+**Build it** (the way to get it today):
+
+1. Install Rust with [rustup](https://rustup.rs). On Windows also install the Visual Studio C++ Build Tools, which rustup offers to do. On macOS run `xcode-select --install`; on Linux install a C toolchain such as `build-essential`.
+2. From the repo root:
+   ```sh
+   bun run build:native
+   ```
+3. Restart the server. `native` now shows up in the studio's Backend list.
+
+Run it again after pulling changes to `native/`. To test the crate itself: `cargo test --release --manifest-path native/Cargo.toml`.
+
+**Or download it** without a Rust toolchain: `bun run fetch:native` saves the library for your OS and CPU into `native/bin/`. It downloads from GitHub releases, and **no release is published yet**, so build from source until one is.
+
+The library is looked up in this order: `JABUTI_NATIVE` (a path to the file), then your local build in `native/target/release/`, then `native/bin/`. `JABUTI_THREADS` sets the thread count (default: all logical cores).
+
+**Accounts.** The API needs a sign-in. The first account registered on a server is its **owner** (the studio asks for it on first run), and only the owner can add or remove accounts (Settings, Account). You can change your password there; five wrong passwords for a name lock it for that address for 15 minutes. From a script, send the token that `POST /api/auth/login` returns as `Authorization: Bearer <token>` (`evals-gate` reads it from `JABUTI_TOKEN`).
+
+**Join key.** Machines do not sign in: the worker protocol (`/join`, `/job`, `/weights`, `/push`, `/ws`, chunks) takes a shared key. The studio's owner finds it under Settings, Account (or set `JABUTI_JOIN_KEY` on the server), and a machine joining a run gives it in the Join run dialog or as `JABUTI_JOIN_KEY`. `coordinate` prints one. Servers that trade chunks with each other need the same `JABUTI_JOIN_KEY`. Gossip peers and inference nodes use it too: a swarm shares one `JABUTI_JOIN_KEY` (the first `gossip` peer prints one), and `POST /generate` on an `infer` node needs `Authorization: Bearer <key>`. The relay server, which has no CLI command, takes the key as `relayServer`'s third argument or from the same variable, and is open without one. Everything travels in plain HTTP, so only expose ports on a network you trust or behind TLS.
+
 Parallel, across machines:
 ```sh
-bun packages/server/src/cli.ts coordinate --folder ./corpus --port 8787 --strategy sync   # or async
-bun packages/server/src/cli.ts worker --url http://host:8787        # or ws://host:8787/ws, as many as you like
+bun packages/server/src/cli.ts coordinate --folder ./corpus --port 8787 --strategy sync   # or async; prints the join key
+JABUTI_JOIN_KEY=<key> bun packages/server/src/cli.ts worker --url http://host:8787        # or ws://host:8787/ws, as many as you like
 ```
+
+In PowerShell, set the key first: `$env:JABUTI_JOIN_KEY = "<key>"`, then run the `worker` command.
 
 ## 🔧 Backends
 Pick one per job (studio: new run, Backend; CLI/API: `backend`). Everything works without the optional ones; they only appear when they can run on the machine.
@@ -69,12 +131,12 @@ Pick one per job (studio: new run, Backend; CLI/API: `backend`). Everything work
 | backend | needs | what it does | medium model step* |
 |---|---|---|---|
 | `cpu`, `blocked` | nothing | plain TypeScript loops | about 9 s |
-| `native` | the prebuilt library (`bun run fetch:native`, Linux/macOS/Windows, x64 and arm64) or a Rust toolchain (`bun run build:native`) | threaded AVX2+FMA matmul and every tensor op and AdamW in Rust, plus a 16x faster BPE encode and an 8x faster BPE trainer, and the update codecs, DP clipping/noise, secure-aggregation masks weight averaging (5-10x) and the source PII scan/redact pass (14x on PII-dense text) | about 0.4 s |
+| `native` | the [Rust library](#-rust-kernels-optional) (Linux/macOS/Windows, x64 and arm64) | threaded AVX2+FMA matmul and every tensor op and AdamW in Rust, plus a 16x faster BPE encode and an 8x faster BPE trainer, and the update codecs, DP clipping/noise, secure-aggregation masks weight averaging (5-10x) and the source PII scan/redact pass (14x on PII-dense text) | about 0.4 s |
 | `cuda-fp8` | NVIDIA GPU with compute capability 8.9+ (Ada, Hopper, Blackwell) | `cuda` with the weight matmuls on the FP8 tensor cores (`mma.sync.m16n8k32`, E4M3 forward, E5M2 gradients, one scale per row of the contracted dimension, f32 accumulate): real FP8 hardware, same numerics as `native-fp8` to about 0.9995 cosine, with a scale per row per 128 of K. Up to 5x `cuda` per large matmul on this laptop GPU (18.9 vs 3.5 TFLOPS at 4096³) and 1.3-1.5x per whole training step | about 0.2 s |
 | `native-fp8` | same as `native` | weight matmuls with FP8 operands (E4M3 forward, E5M2 gradients, per-tile scales, f32 accumulate and master weights): the FP8 training recipe's numerics, emulated. Not faster (about 1.5x slower): it is for checking that a run converges in FP8 | about 0.3 s |
 | `cuda` | an NVIDIA GPU and its driver (no CUDA toolkit) | matmul, the tensor ops and AdamW on the GPU through the driver API, weights uploaded once per step | about 55 ms |
 
-\* dim 128, 4 layers, batch 16 x ctx 128, on an i7-13620H and an RTX 4050 laptop GPU. `JABUTI_THREADS` sets the `native` thread count, `JABUTI_NATIVE` points at another build of the library (otherwise a local build is used, then `native/bin/`), `JABUTI_NATIVE_BPE=0` forces the TypeScript tokenizer. Details in `packages/server/src/features/tensor/README.md`.
+\* dim 128, 4 layers, batch 16 x ctx 128, on an i7-13620H and an RTX 4050 laptop GPU. `JABUTI_NATIVE_BPE=0` forces the TypeScript tokenizer. Details in `packages/server/src/features/tensor/README.md`.
 
 ## 🔌 Add your own tokenizer (image, audio, ...)
 Implement `Tokenizer` (`src/tokenizers/tokenizer.ts`), call `register()`; it appears in the studio and in mixtures.
@@ -83,7 +145,7 @@ Implement `Tokenizer` (`src/tokenizers/tokenizer.ts`), call `register()`; it app
 toy-scale models (fast only with the `native` or `cuda` backend); text/bytes is the only shipped tokenizer; modalities share one id space; workers load data from their own disk; gradients travel uncompressed.
 
 ## ✅ Testing
-`bun install && bun test` (the Rust and GPU tests skip themselves when the library is not built or there is no GPU; `bun run build:native` first to run them)
+`bun run test` and `bun run typecheck`, which CI runs on every PR. The Rust and GPU tests skip themselves when the library is not built or there is no GPU; run `bun run build:native` first to include the Rust ones.
 
 ## 📈 Performance
 `bun run bench` (kernel GFLOPS, per-op ms, tokens/s, step ms) compares against `bench/baseline.json` (`bun run bench:save` to create it on your machine; baselines are hardware-specific so it is git-ignored). The studio's Performance section shows the per-worker breakdown (forward / backward / data / transfer / barrier wait), bottleneck verdict, bytes, staleness, drop rate, run history and a Perfetto trace download.

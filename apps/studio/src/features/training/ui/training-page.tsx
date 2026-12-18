@@ -11,6 +11,7 @@ import { Err } from "@/shared/components/bits";
 import { LineChart } from "@/shared/components/charts";
 import { Job } from "@/features/training/domain/schemas";
 import { getServerUrl } from "@/shared/lib/server-url";
+import { download } from "@/shared/lib/api";
 import { useJob, useRuns, useStopTraining, useDeleteRun, useJoined, useLeaveRun } from "@/features/training/io/hooks";
 import { JoinRun } from "@/features/training/ui/join-run";
 
@@ -39,7 +40,7 @@ export function Training() {
       {job && (
         <RunCard job={job} title={running ? "Run in progress" : "Last run finished"}
           action={running && <Button size="sm" variant="destructive" disabled={stop.isPending} onClick={() => stop.mutate({})}><Square /> Stop</Button>}
-          note={running && <>others can join with <code>{url}</code>{local && " (for other machines, start the server with HOST=0.0.0.0 and use this computer's address; anyone who can reach it has full access)"}</>}>
+          note={running && <>others can join with <code>{url}</code>{local && " (for other machines, start the server with HOST=0.0.0.0 and use this computer's address). They need the join key from Settings, Account"}</>}>
           <Err m={stop} />
         </RunCard>
       )}
@@ -55,7 +56,7 @@ export function Training() {
               <TableCell><Badge variant={r.kind === "adapter" ? "outline" : "secondary"}>{r.kind === "adapter" ? "LoRA adapter" : "checkpoint"}</Badge></TableCell>
               <TableCell className="text-right whitespace-nowrap text-muted-foreground tabular-nums">{fileSize(r.bytes)}</TableCell>
               <TableCell className="whitespace-nowrap text-muted-foreground">{new Date(r.at).toLocaleString()}</TableCell>
-              <TableCell className="w-px whitespace-nowrap"><Button asChild size="sm" variant="ghost" className="h-7 px-2"><a href={`${getServerUrl()}/api/run/loss?name=${encodeURIComponent(r.name)}`} download>Loss CSV</a></Button><Button size="sm" variant="ghost" className="h-7 px-2 text-destructive hover:bg-destructive/15" disabled={del.isPending} onClick={() => confirm(`Delete ${r.name}? The file is removed from the server.`) && del.mutate({ name: r.name, kind: r.kind })}><Trash2 /> Delete</Button></TableCell>
+              <TableCell className="w-px whitespace-nowrap"><Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => void download(`run/loss?name=${encodeURIComponent(r.name)}`, `${r.name}-loss.csv`)}>Loss CSV</Button><Button size="sm" variant="ghost" className="h-7 px-2 text-destructive hover:bg-destructive/15" disabled={del.isPending} onClick={() => confirm(`Delete ${r.name}? The file is removed from the server.`) && del.mutate({ name: r.name, kind: r.kind })}><Trash2 /> Delete</Button></TableCell>
             </TableRow>
           ))}</TableBody>
         </Table></section>

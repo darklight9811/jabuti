@@ -1,3 +1,4 @@
+import { Logo } from "@/shared/components/logo";
 import { Link } from "@tanstack/react-router";
 import { ArrowUp, BookOpen, Brain, MessageSquare, Paperclip, PanelLeftClose, PanelLeftOpen, Pencil, Plug, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, Wrench, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -28,7 +29,7 @@ import { useServerState } from "@/features/workspace/io/hooks";
 
 const uid = () => crypto.randomUUID();
 const dots = <span className="flex gap-1">{[0, 1, 2].map((i) => <span key={i} className="size-1.5 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${i * 0.15}s` }} />)}</span>;
-const Avatar = () => <div className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/15 text-base">🐢</div>;
+const Avatar = () => <div className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/15"><Logo /></div>;
 
 /** Talk to a model. Conversations are kept in this browser (IndexedDB). Helpers: your data (retrieval), reasoning, MCP tools. */
 export function ChatPage() {
@@ -190,7 +191,7 @@ export function ChatPage() {
           <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-5 py-6">
             {!msgs.length && (
               <div className="m-auto grid justify-items-center gap-4 py-10 text-center">
-                <div className="grid size-16 place-items-center rounded-2xl bg-primary/15 text-4xl">🐢</div>
+                <div className="grid size-16 place-items-center rounded-2xl bg-primary/15"><Logo className="size-11" /></div>
                 <div><h2 className="text-2xl font-bold">{can ? "How can I help?" : "No model to talk to yet"}</h2><p className="mt-1 text-sm text-muted-foreground">{can ? "Ask something, attach an image or audio, or turn on a helper below." : <>Train or import a model to start. <Link to="/training" className="underline">Go to Training</Link></>}</p></div>
                 {can && <div className="flex flex-wrap justify-center gap-2">{SUGGESTIONS.map((s) => <button key={s} onClick={() => send(s)} className="rounded-full border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">{s}</button>)}</div>}
               </div>

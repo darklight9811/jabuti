@@ -1,4 +1,5 @@
 import { sha256 } from "../../governance/index.ts";
+import { joinHeaders } from "../../auth/index.ts";
 import { allChunks, isComplete, type Manifest, readManifest, materialize, size } from "../domain/manifest.ts";
 import type { ChunkStore } from "../io/store.ts";
 
@@ -6,7 +7,7 @@ export interface Progress { done: number; total: number; bytes: number; fromPeer
 
 const shuffle = <T>(a: T[]) => a.map((x) => [Math.random(), x] as const).sort((p, q) => p[0] - q[0]).map(([, x]) => x);
 const getBytes = async (url: string) => {
-  const r = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+  const r = await fetch(url, { headers: joinHeaders(), signal: AbortSignal.timeout(15_000) });
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   return new Uint8Array(await r.arrayBuffer());
 };
@@ -25,7 +26,7 @@ export const fetchRef = async (store: ChunkStore, ref: string, peers: string[], 
   const holders = new Map<string, string[]>(need.map((h) => [h, []]));
   await Promise.all(peers.map(async (p) => {
     try {
-      const r = await fetch(`${p}/chunks/have`, { method: "POST", body: JSON.stringify({ hashes: need }), signal: AbortSignal.timeout(10_000) });
+      const r = await fetch(`${p}/chunks/have`, { method: "POST", headers: joinHeaders(), body: JSON.stringify({ hashes: need }), signal: AbortSignal.timeout(10_000) });
       for (const h of ((await r.json()) as { have: string[] }).have) holders.get(h)?.push(p);
     } catch { /* unreachable peer holds nothing for us */ }
   }));

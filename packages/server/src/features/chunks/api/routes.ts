@@ -1,6 +1,7 @@
 import { addPath, fetchRef, materialize, readManifest, type Kind } from "../index.ts";
 import { join } from "node:path";
 import { loadWorkspace, saveWorkspace } from "../../datasets/index.ts";
+import { joinHeaders } from "../../auth/index.ts";
 import { json, type Ctx } from "../../../context.ts";
 
 /** HTTP routes of the chunks feature; `undefined` means "not mine". */
@@ -13,7 +14,7 @@ export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: 
         for (const [ref, m] of Object.entries(refs)) {
           const man = await readManifest(store, ref);
           if (!man) continue;
-          const seeders = (await Promise.all(peers.map(async (p) => { try { const s = await (await fetch(`${p}/refs/${ref}/status`, { signal: AbortSignal.timeout(1500) })).json() as { complete: boolean }; return s.complete ? p : null; } catch { return null; } }))).filter(Boolean);
+          const seeders = (await Promise.all(peers.map(async (p) => { try { const s = await (await fetch(`${p}/refs/${ref}/status`, { headers: joinHeaders(), signal: AbortSignal.timeout(1500) })).json() as { complete: boolean }; return s.complete ? p : null; } catch { return null; } }))).filter(Boolean);
           out.push({ ref, ...m, size: man.files.reduce((n, f) => n + f.size, 0), chunks: new Set(man.files.flatMap((f) => f.chunks)).size, seeders });
         }
         return json({ peers, refs: out, downloads: [...downloads.values()], self: self() });
