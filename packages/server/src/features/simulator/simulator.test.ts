@@ -130,3 +130,12 @@ test("issue 20: sync finishes without a worker that left (timeout), async finish
   expect(flipped.history.at(-1)!.loss).toBeGreaterThan(clean.history.at(-1)!.loss * 2); // plain averaging has no defence: the baseline for robust aggregation
   expect(noisy.history.at(-1)!.loss).toBeGreaterThan(clean.history.at(-1)!.loss * 1.3);
 }, 180_000);
+test("DiLoCo + top-k: at least 50x fewer bytes than per-step sync for the same number of local steps, at a comparable loss (issue 21)", async () => {
+  const perStep = await simulate({ job: demoJob({ steps: 48 }), peers: honest(2) });
+  const diloco = await simulate({ job: demoJob({ steps: 6, codec: "topk8:0.02", diloco: { localSteps: 8, outerLr: 0.7, outerMomentum: 0.9 } }), peers: honest(2) });
+  const sent = (r: typeof perStep) => r.peers.reduce((n, p) => n + p.bytesOut, 0);
+  expect(sent(perStep) / sent(diloco)).toBeGreaterThanOrEqual(50);
+  const first = diloco.history[0]!.loss, last = diloco.history.at(-1)!.loss;
+  expect(last).toBeLessThan(first);
+  expect(last).toBeLessThan(perStep.history.at(-1)!.loss * 1.5); // not as good per step, but the same ballpark
+}, 120_000);
