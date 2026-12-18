@@ -15,6 +15,9 @@ export const COORDINATOR_LIMITS = { maxRequestBodySize: 4 * 1024 ** 3, idleTimeo
 /** Request handler for the coordinator's HTTP routes; returns undefined for paths it doesn't own (so the studio can mount it). */
 export const httpHandler = (c: Node) => async (req: Request): Promise<Response | undefined> => {
   const url = new URL(req.url);
+  if (req.method === "POST" && url.pathname === "/share") { // a worker from another machine, before it joins
+    try { await c.share?.(); return Response.json({ ok: true }); } catch (e) { return new Response((e as Error).message, { status: 500 }); }
+  }
   if (req.method === "POST" && url.pathname === "/join") {
     const { worker, shard, job, update } = c.join(url.searchParams.get("key") ?? undefined);
     return Response.json({ worker, shard, job, step: update.step });

@@ -14,6 +14,8 @@ export class Coordinator implements Hub {
   readonly model: GPT;
   readonly history: { step: number; loss: number; at: number }[] = [];
   onStep?: (step: number, loss: number) => void;
+  /** publishes the job's data for workers on other machines and fills `job.share`; set by the server that hosts the run */
+  share?: () => Promise<void>;
   /** latest cumulative stats per worker, as reported with their pushes */
   readonly workerStats = new Map<string, WorkerStats>();
   startedAt = Date.now();
