@@ -243,14 +243,16 @@ test("api: LoRA job whose another server joins the run and gets the base and the
   await saveCheckpoint(join(dir, "base", "tiny.ckpt"), new GPT({ vocab: 256, ctx: 16, dim: 16, heads: 2, layers: 1 }), 0, { tokenizer: "text/bytes" });
   await Bun.write(join(dir, "corpus", "a.txt"), "abcabcabc ".repeat(40));
   await call("PUT", "workspace", { sources: [{ id: "c", kind: "folder", modality: "text", path: join(dir, "corpus") }], mixtures: [{ id: "m", entries: [{ source: "c", weight: 1, tokenizer: "text/bytes" }] }] });
-  await call("POST", "train", { init: "tiny", rank: 4, mixture: "m", steps: 60, strategy: "sync", workers: 1, batch: 2, ctx: 8, lr: 0.01 });
+  await call("POST", "train", { init: "tiny", rank: 4, mixture: "m", steps: 600, strategy: "sync", workers: 1, batch: 2, ctx: 8, lr: 0.01 });
+  expect(readdirSync(join(dir, "chunks"))).toEqual([]); // nothing is copied for a run nobody has joined
   const otherDir = mkdtempSync(join(tmpdir(), "jabuti-joiner-")), other = startServer({ auth: false, port: 0, workspacePath: join(otherDir, "w.json"), ckptPath: join(otherDir, "m.ckpt") });
   const there = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${other.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
   expect(await there("POST", "join", { url: `http://localhost:${other.server.port}` })).toHaveProperty("error"); // nothing running there
   expect(await there("POST", "join", { url: `localhost:${s.server.port}`, workers: 1 })).toEqual({ ok: true });
-  expect((await there("GET", "join")).job.steps).toBe(60);
+  expect((await there("GET", "join")).job.steps).toBe(600);
   let st: any;
-  for (let i = 0; i < 150 && !st?.adapters?.length; i++) { await Bun.sleep(200); st = await call("GET", "state"); }
+  const fetched = () => existsSync(join(otherDir, "worker-chunks")) && readdirSync(join(otherDir, "worker-chunks")).length > 0;
+  for (let i = 0; i < 150 && !(st?.adapters?.length && fetched()); i++) { await Bun.sleep(200); st = await call("GET", "state"); }
   expect(st.adapters.length).toBe(1);
   expect(existsSync(join(otherDir, "worker-chunks")) && readdirSync(join(otherDir, "worker-chunks")).length > 0).toBe(true); // the joiner pulled chunks over HTTP
   expect((await there("GET", "notifications")).filter?.((n: any) => n.level === "error") ?? []).toEqual([]);

@@ -37,7 +37,7 @@ export type WorkerStats = Record<string, number>;
 export interface Joined { worker: string; shard: number; job: JobConfig; update: Update }
 
 /** What a worker talks to: the coordinator, or an aggregator node standing in for it. */
-export interface Node { join(key?: string): Joined; update(): Update; push(worker: string, step: number, loss: number, payload: Payload, stats?: WorkerStats): Promise<Update> }
+export interface Node { share?(): Promise<void>; join(key?: string): Joined; update(): Update; push(worker: string, step: number, loss: number, payload: Payload, stats?: WorkerStats): Promise<Update> }
 
 /** Worker-side view of a coordinator. HTTP and WebSocket both implement it; strategies and workers never know which. */
 export interface Link {

@@ -9,6 +9,7 @@ import { AdamW, applyGrads, computeGrads, type Distill } from "../../training/in
 import { vec } from "../../native/vec.ts";
 import { Compressor } from "../helpers/codecs.ts";
 import { localize } from "./share.ts";
+import { joinHeaders } from "../../auth/index.ts";
 import { addNoise, clipL2, maskUpdate, newKeyPair, rosterTag } from "../../privacy/index.ts";
 import type { Link, WorkerStats } from "../domain/protocol.ts";
 
@@ -22,6 +23,11 @@ const workerStats = (): WorkerStats => {
 
 /** `from`: the URL this worker joined at, when it may not share the host's disk. `strict`: refuse anything the run did not share. */
 export const runWorker = async (link: Link, onStep?: (step: number, loss: number) => void, { from, strict }: { from?: string; strict?: boolean } = {}) => {
+  // ask the host to publish its data first: that can take minutes, and a joined worker is one the others wait for
+  if (from) {
+    const r = await fetch(`${from}/share`, { method: "POST", headers: joinHeaders(), timeout: false } as RequestInit);
+    if (!r.ok && r.status !== 404) throw new Error(`the host could not share the run's data: ${r.status} ${await r.text()}`);
+  }
   const kp = await newKeyPair(), joined = await link.join(kp.publicKey), { worker, shard, update } = joined;
   const job = from && (strict || joined.job.share) ? await localize(joined.job, from) : joined.job;
   if (job.backend) try { useBackend(job.backend); } catch (e) { if (!from) throw e; } // a joiner without the host's GPU computes on what it has

@@ -182,24 +182,28 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
       if ((await loadCheckpoint(tp)).model.cfg.vocab !== model.vocab) throw new Error("teacher and student must share the vocabulary");
       spec.distill = { teacher: tp, alpha: Math.min(1, Math.max(0, b.alpha === undefined ? 0.5 : +b.alpha)), temp: +b.temp || 2 };
     }
-    // every run can be joined from another machine: what it reads from this disk goes into the chunk store, so a joiner fetches it by hash
-    // ponytail: hashes and copies the mixture's data at every start; publish on the first remote join if that gets slow for huge datasets
-    const put = async (path: string, name: string, kind: Kind) => (await addPath(store, path, name, kind)).ref;
-    const share: NonNullable<JobConfig["share"]> = { sources: {}, tokenizers: {} };
-    if (rank) share.base = await put(spec.base!, `${b.init}.ckpt`, "base");
-    if (spec.distill) share.teacher = await put(spec.distill.teacher, `${b.teacher}.ckpt`, "base");
-    const putClean = async (x: Parameters<typeof cleanCopy>[0]) => {
-      const dir = mkdtempSync(join(tmpdir(), "jabuti-clean-"));
-      try { await cleanCopy(x, dir); return await put(dir, x.id, "dataset"); } finally { rmSync(dir, { recursive: true, force: true }); }
-    };
-    for (const x of w.sources) if ((x.kind === "folder" || x.kind === "parallel") && sampled.some((e) => e.source === x.id)) share.sources[x.id] = b.cleanData ? await putClean(x) : await put(x.path, x.id, "dataset");
     // inline text travels inside the job itself
     if (b.cleanData) spec.sources = await Promise.all(spec.sources.map(async (x) => (x.kind === "inline" ? { ...x, text: (await Array.fromAsync(openSource(x).samples(), (s) => String(s.raw))).join("") } : x)));
-    for (const t of w.tokenizers ?? []) if (sampled.some((e) => e.tokenizer === t.id)) share.tokenizers[t.id] = await put(t.dir, t.id, "file");
-    spec.share = share;
     const startedAt = Date.now(), usedSources = sampled.map((e) => e.source);
     const c = new Coordinator(spec, b.strategy === "async" ? asynchronous() : sync(), base && !rank ? getWeights(base.model) : undefined, rank ? base!.model : undefined);
     const tokenizer = mix.entries[0]!.tokenizer, label0 = mix.id;
+    // every run can be joined from another machine: what it reads from this disk goes into the chunk store, so a joiner fetches it by hash.
+    // Only when a joiner asks: hashing and copying gigabytes of data must not hold up the start of a run nobody joins.
+    let sharing: Promise<void> | undefined;
+    const publish = async () => {
+      const put = async (path: string, name: string, kind: Kind) => (await addPath(store, path, name, kind)).ref;
+      const share: NonNullable<JobConfig["share"]> = { sources: {}, tokenizers: {} };
+      if (rank) share.base = await put(spec.base!, `${b.init}.ckpt`, "base");
+      if (spec.distill) share.teacher = await put(spec.distill.teacher, `${b.teacher}.ckpt`, "base");
+      const putClean = async (x: Parameters<typeof cleanCopy>[0]) => {
+        const dir = mkdtempSync(join(tmpdir(), "jabuti-clean-"));
+        try { await cleanCopy(x, dir); return await put(dir, x.id, "dataset"); } finally { rmSync(dir, { recursive: true, force: true }); }
+      };
+      for (const x of w.sources) if ((x.kind === "folder" || x.kind === "parallel") && sampled.some((e) => e.source === x.id)) share.sources[x.id] = b.cleanData ? await putClean(x) : await put(x.path, x.id, "dataset");
+      for (const t of w.tokenizers ?? []) if (sampled.some((e) => e.tokenizer === t.id)) share.tokenizers[t.id] = await put(t.dir, t.id, "file");
+      spec.share = share;
+    };
+    c.share = () => (sharing ??= publish().catch((e) => { sharing = undefined; notify("error", `Sharing the data of ${mix.id} failed`, "/training", String((e as Error).message ?? e)); throw e; }));
     c.onStep = async () => {
       if (!c.done) return;
       const label = `${mix.id}${rank ? " (LoRA)" : ""}`;
