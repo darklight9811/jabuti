@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildManifest, checkSource, drift, entryOf, redact, scanText, verifyManifest } from "./index.ts";
+import { buildManifest, checkSource, drift, entryOf, redact, scanText, verifyChain, verifyManifest } from "./index.ts";
 
 test("PII: valid CPF/CNPJ/email/phone found, invalid check digits ignored", () => {
   const t = "CPF 529.982.247-25, falso 529.982.247-26, CNPJ 11.222.333/0001-81, a.b@x.com.br, tel (11) 91234-5678";
@@ -22,4 +22,17 @@ test("allow-list", () => {
   expect(checkSource(p, { id: "x", license: "GPL" })).toHaveLength(1);
   expect(checkSource(p, { id: "x" })).toHaveLength(1);
   expect(checkSource({ ...p, allowedLicenses: [] }, { id: "x" })).toEqual([]);
+});
+
+test("issue 17: manifests are hash-chained: each record names the one before it, and rewriting history breaks the chain", async () => {
+  const src = async (...t: string[]) => (async function* () { for (const [i, x] of t.entries()) yield { id: `s${i}`, raw: x }; })();
+  const a = await buildManifest("wiki", "CC-BY", "pt.wikipedia.org", await src("um", "dois"));
+  const b = await buildManifest("wiki", "CC-BY", "pt.wikipedia.org", await src("um", "dois", "tres"), a);
+  const c = await buildManifest("wiki", "CC-BY", "pt.wikipedia.org", await src("um", "tres"), b);
+  expect(a.prev).toBe(""); expect(b.prev).toBe(a.id); expect(c.prev).toBe(b.id);
+  expect(verifyChain([a, b, c])).toBe(true);
+  expect(verifyChain([a, c])).toBe(false); // a record removed from the middle
+  expect(verifyChain([a, { ...b, license: "proprietary" }, c])).toBe(false); // a record edited
+  expect(verifyChain([{ ...a, at: a.at + 1 }, b, c])).toBe(false); // the first one rewritten
+  expect(verifyManifest({ ...b, license: "proprietary" })).toBe(false);
 });
