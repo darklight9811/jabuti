@@ -231,3 +231,22 @@ export const softCrossEntropy = (logits: Tensor, probs: Float32Array) => {
     for (let i = 0; i < gl.length; i++) gl[i]! += (g[0]! / N) * (p[i]! - probs[i]!);
   });
 };
+
+let maskT = 0, mask: Tensor | null = null;
+const causalMask = (T: number) => {
+  if (maskT !== T || !mask) {
+    const d = new Float32Array(T * T);
+    for (let i = 0; i < T; i++) for (let j = i + 1; j < T; j++) d[i * T + j] = -1e9;
+    mask = new Tensor(d, [T, T]); maskT = T;
+  }
+  return mask;
+};
+
+/** Causal attention of one head: q, k, v are [B, T, hs]. With the native kernels it is one fused op that never builds the [T, T] scores (O(T) memory, half the work); elsewhere it is the same thing from matmul, softmax and a mask. */
+export const attention = (q: Tensor, k: Tensor, v: Tensor) => {
+  const [B, T, hs] = q.shape as [number, number, number], sc = 1 / Math.sqrt(hs), kn = backend().kernels;
+  if (!kn?.attention || !kn.attentionBack || onDev(q, k, v)) return matmul(softmax(add(scale(matmul(q, transpose(k)), sc), causalMask(T))), v);
+  const out = new Float32Array(q.size), lse = new Float32Array(B * T);
+  kn.attention(out, lse, q.data, k.data, v.data, B, T, hs, sc);
+  return op(out, q.shape, [q, k, v], (g) => kn.attentionBack!(q.requiresGrad ? q.ensureGrad() : null, k.requiresGrad ? k.ensureGrad() : null, v.requiresGrad ? v.ensureGrad() : null, g, out, lse, q.data, k.data, v.data, B, T, hs, sc));
+};

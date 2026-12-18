@@ -17,21 +17,22 @@ let hfQueue: Promise<void> = Promise.resolve(); // tail of the import queue (eve
 /** Register an import as a job and run it after the ones before it. Progress and failure land on the job, which GET /api/jobs lists (and the Operations page shows). */
 const enqueue = (c: Ctx, kind: HfJob["kind"], name: string, from: string, run: (j: HfJob) => Promise<void>) => {
   const j: HfJob = { id: crypto.randomUUID().slice(0, 8), kind, name, dataset: from, state: "queued", rows: 0, shards: 0, bytes: 0, filesDone: 0, filesTotal: 1, column: "", startedAt: Date.now(), cancel: false };
-  c.hfJobs.set(j.id, j);
+  c.hfJobs.set(j.id, j); c.trackJob(j);
   const exec = () => { hfQueue = hfQueue.then(async () => {
-    if (j.cancel) return; // cancelled while waiting
+    if (j.cancel) return c.untrackJob(j.id); // cancelled while waiting
     j.state = "running";
     try { await run(j); } catch (e) { j.state = "failed"; j.error = String((e as Error).message ?? e); }
     if (j.state === "running") { // runImport sets its own final state; a model import or pasted text is too quick or too atomic to stop, so a late cancel does not apply
       const stopped = j.cancel && j.kind !== "model" && j.kind !== "text";
       j.state = stopped ? "cancelled" : "done"; if (!stopped) j.filesDone = j.filesTotal;
     }
+    c.untrackJob(j.id);
     const to = j.kind === "model" ? "/models" : "/datasets";
     if (j.state === "failed") c.notify("error", `Import of "${j.name}" failed`, to, j.error, j.id);
     else if (j.state === "done") j.error ? c.notify("error", `"${j.name}" imported with problems`, to, j.error, j.id) : c.notify("success", `"${j.name}" imported`, to);
   }); };
   // run it again from the start: a failed or cancelled job goes back in the queue (its run function clears what the last attempt left)
-  reruns.set(j.id, () => { Object.assign(j, { state: "queued", error: undefined, note: undefined, rows: 0, shards: 0, bytes: 0, filesDone: 0, cancel: false, startedAt: Date.now() }); exec(); });
+  reruns.set(j.id, () => { c.trackJob(j); Object.assign(j, { state: "queued", error: undefined, note: undefined, rows: 0, shards: 0, bytes: 0, filesDone: 0, cancel: false, startedAt: Date.now() }); exec(); });
   exec();
   return j;
 };

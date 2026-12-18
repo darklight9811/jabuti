@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
+import { openDb } from "./features/db/index.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer } from "./server.ts";
@@ -408,4 +409,20 @@ test("studio quality endpoint reports passing checks", async () => {
   const c = await fetch(`http://localhost:${s.server.port}/api/quality`).then((r) => r.json()) as { ok: boolean }[];
   expect(c.length).toBe(8); expect(c.every((x) => x.ok)).toBe(true);
   s.stop();
+});
+
+test("api: an import that was running when the server stopped comes back as interrupted, with a notification", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-studio-")), opts = { port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") };
+  const first = startServer(opts); first.stop();
+  const db = openDb(join(dir, "jabuti.db")); // what a crashed server leaves behind: a job that never finished
+  db.set("jobs.open", JSON.stringify([{ id: "dead1234", kind: "huggingface", name: "big-corpus", dataset: "org/big-corpus", startedAt: 1 }]));
+  const s = startServer(opts), call = (p: string) => fetch(`http://localhost:${s.server.port}/api/${p}`).then((r) => r.json()) as Promise<any>;
+  const jobs = await call("jobs"), n = await call("notifications");
+  expect(jobs.find((j: any) => j.id === "dead1234")).toMatchObject({ state: "failed", name: "big-corpus" });
+  expect(jobs.find((j: any) => j.id === "dead1234").error).toContain("server stopped");
+  expect(n.items[0]).toMatchObject({ level: "error", job: "dead1234" });
+  s.stop();
+  const again = startServer(opts); // reported once, not on every start
+  expect((await fetch(`http://localhost:${again.server.port}/api/jobs`).then((r) => r.json()) as any[]).some((j) => j.id === "dead1234")).toBe(false);
+  again.stop();
 });

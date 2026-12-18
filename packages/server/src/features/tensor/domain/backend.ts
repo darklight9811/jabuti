@@ -49,6 +49,10 @@ export interface Kernels {
   sum(a: F): number;
   transpose(out: F, a: F, batch: number, R: number, C: number, acc: boolean): void;
   softmax(out: F, a: F, D: number): void;
+  /** Fused causal attention of one head over `batch` sequences ([batch, T, hs] each): no [T, T] score matrix, `lse` keeps one log-sum-exp per row for backward. Absent where only matmul-level ops exist. */
+  attention?(out: F, lse: F, q: F, k: F, v: F, batch: number, T: number, hs: number, scale: number): void;
+  /** Accumulates into dq/dk/dv (null = not needed). */
+  attentionBack?(dq: F | null, dk: F | null, dv: F | null, g: F, out: F, lse: F, q: F, k: F, v: F, batch: number, T: number, hs: number, scale: number): void;
   softmaxBack(y: F, g: F, o: F, D: number): void;
   gelu(out: F, a: F): void;
   geluBack(y: F, g: F, a: F): void;
