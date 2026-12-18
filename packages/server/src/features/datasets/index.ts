@@ -1,5 +1,6 @@
 export * from "./domain/source.ts";
 export { openSource } from "./io/sources.ts";
+export { cleanCopy } from "./io/clean.ts";
 export { makeBatcher, tokenizeSource, type BatcherOpts } from "./app/batcher.ts";
 export { describeSource } from "./helpers/stats.ts";
 export { loadWorkspace, saveWorkspace } from "./io/workspace.ts";
