@@ -46,6 +46,9 @@ export function ChatPage() {
   const servers = useMcpServers(), haveServers = !!servers.data?.servers.some((s) => s.enabled);
   const tools = useMcpTools(haveServers && (st.tools || dlg !== null)); // connecting starts stdio servers, so only when needed
   const toolList = st.tools ? (tools.data ?? []).filter((s) => !s.error && (!st.toolServers.length || st.toolServers.includes(s.server))).flatMap((s) => s.tools.map((tool) => ({ server: s.server, tool }))) : [];
+  // the saved choice can point to a model that was deleted since
+  const gone = !!data && st.model !== "latest" && ![...data.runs.map((r) => `run:${r}`), ...data.bases.map((b) => `base:${b}`), ...data.adapters.map((a) => `adapter:${a.name}`)].includes(st.model);
+  const model = gone ? "latest" : st.model;
   const textSources = data?.workspace.sources.filter((s) => s.modality === "text") ?? [];
   const can = !!data && data.runs.length + data.bases.length + data.adapters.length > 0;
   const active = chats.find((c) => c.id === activeId) ?? null, msgs = active?.msgs ?? [], last = msgs.at(-1);
@@ -64,7 +67,7 @@ export function ChatPage() {
     setChats(ref.current);
     void chatStore.put(next);
   };
-  const gen = (parts: Part[], n: number, temperature = Number(st.temperature)) => generate({ model: st.model, parts, n, temperature });
+  const gen = (parts: Part[], n: number, temperature = Number(st.temperature)) => generate({ model, parts, n, temperature });
 
   /** Let the model pick the chat's name. Small models often write noise, then the first message stays as the name. */
   const nameChat = async (id: string) => {
@@ -179,7 +182,7 @@ export function ChatPage() {
         <header className="flex items-center gap-2 border-b pb-3">
           <Button size="sm" variant="ghost" className="hidden h-8 px-2 md:inline-flex" aria-label={hidden ? "Show chat list" : "Hide chat list"} title={hidden ? "Show chat list" : "Hide chat list"} onClick={toggleRail}>{hidden ? <PanelLeftOpen /> : <PanelLeftClose />}</Button>
           <NativeSelect className="h-9 w-40 md:hidden" aria-label="Conversation" value={activeId ?? ""} onChange={(e) => setActiveId(e.target.value || null)}><option value="">New chat</option>{chats.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</NativeSelect>
-          <div className="hidden min-w-0 flex-1 md:block"><h1 className="truncate text-lg font-semibold">{active?.title ?? "New chat"}</h1><p className="text-xs text-muted-foreground">{st.model === "latest" ? "latest run" : st.model}{loadBase() ? " · base prompt" : ""}{st.rag ? " · my data" : ""}{st.think ? " · reasoning" : ""}{st.tools ? " · tools" : ""}</p></div>
+          <div className="hidden min-w-0 flex-1 md:block"><h1 className="truncate text-lg font-semibold">{active?.title ?? "New chat"}</h1><p className="text-xs text-muted-foreground">{model === "latest" ? "latest run" : model}{loadBase() ? " · base prompt" : ""}{st.rag ? " · my data" : ""}{st.think ? " · reasoning" : ""}{st.tools ? " · tools" : ""}</p></div>
           <div className="ml-auto flex items-center gap-1">
             {active && <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => rename(active)}><Pencil /> <span className="hidden lg:inline">Rename</span></Button>}
             <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => setDlg("settings")}><SlidersHorizontal /> <span className="hidden lg:inline">Settings</span></Button>
@@ -249,7 +252,7 @@ export function ChatPage() {
         </div>
       </section>
 
-      <ChatSettings open={dlg === "settings"} onClose={() => setDlg(null)} st={st} set={set} state={data} tools={tools.data} />
+      <ChatSettings open={dlg === "settings"} onClose={() => setDlg(null)} st={{ ...st, model }} set={set} state={data} tools={tools.data} />
       <ToolRunner open={dlg === "tool"} onClose={() => setDlg(null)} tools={tools.data} onUse={(c) => setPending((p) => [...p, c])} />
     </div>
   );
