@@ -8,7 +8,7 @@ import { Err } from "@/shared/components/bits";
 import { useFields } from "@/shared/lib/form";
 import { Field } from "@/shared/components/field";
 import { bestBackend, FORM_DEFAULTS, PRESETS } from "@/features/training/domain/presets";
-import { useBackends, useStartTraining } from "@/features/training/io/hooks";
+import { useBackends, useEstimate, useStartTraining } from "@/features/training/io/hooks";
 import { trainBody, validateTrain } from "@/features/training/app/train-body";
 import { opt } from "@/features/training/ui/options";
 import { Mixture } from "@/features/workspace/domain/schemas";
@@ -28,6 +28,8 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
   useEffect(() => { if (backends.data && !picked.current) f.set((x) => ({ ...x, backend: bestBackend(backends.data) })); }, [backends.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const cur = PRESETS.find((p) => p.id === preset), slow = !!cur?.heavy && !["cuda", "native"].includes(v.backend);
   const tokens = n("steps") * n("batch") * n("ctx"), params = 12 * n("layers") * n("dim") ** 2;
+  const shape = { backend: v.backend, steps: n("steps"), batch: n("batch"), ctx: n("ctx"), dim: n("dim"), layers: n("layers"), lowMem: !!v.lowMem, checkpointing: !!v.checkpointing };
+  const est = useEstimate(shape, !v.init && Object.values({ steps: shape.steps, batch: shape.batch, ctx: shape.ctx, dim: shape.dim, layers: shape.layers }).every((x) => x > 0));
   const pick = (k: "backend", value: string) => { picked.current = true; f.set((x) => ({ ...x, [k]: value })); };
   const apply = (p: (typeof PRESETS)[number]) => { setPreset(p.id); f.set((x) => ({ ...x, ...FORM_DEFAULTS, ...p.set }) as typeof x); };
   const form = validateTrain(body), bad = form instanceof type.errors;
@@ -56,6 +58,8 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
               {check("lowMem", "Low memory mode", "Fits long windows on small GPUs and low-RAM machines by recomputing attention one head at a time, running one sequence per pass and building the output layer in slices. Works with every model type. Same result, but several times slower.")}
               <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
                 {Number.isFinite(tokens) && tokens > 0 ? `${n("steps").toLocaleString()} steps over about ${(tokens / 1e6).toFixed(tokens < 1e7 ? 1 : 0)}M tokens` : "Set the steps"}{!v.init && params > 0 ? `, about ${(params / 1e6).toFixed(1)}M parameters` : ""} on the {v.backend} backend.
+                {est.data && <span className="block font-medium text-foreground">Estimated time: {duration(est.data.totalSeconds)} ({(est.data.stepSeconds * 1000).toFixed(est.data.stepSeconds < 1 ? 0 : 1)} ms per step). A rough guide measured on this machine, off by up to 2x; large models usually run faster than the probe.</span>}
+                {est.isFetching && !est.data && <span className="block">Measuring this machine...</span>}
                 {slow && <span className="block text-destructive">This size will be slow without CUDA or the native kernels (run <code>bun run build:native</code>).</span>}
                 {!v.lowMem && n("ctx") >= 2048 && <span className="block">Running out of memory at this window? Turn on low memory mode.</span>}
               </p>
@@ -113,3 +117,5 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
     </Dialog>
   );
 }
+
+const duration = (s: number) => (s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${(s / 3600).toFixed(1)} h` : `${(s / 86400).toFixed(1)} days`);

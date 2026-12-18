@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { estimateStep } from "./app/speed.ts";
 import { bench, bottleneck, chromeTrace, matmulBench, regressions } from "./index.ts";
 
 test("spans, counters, observations, trace export", async () => {
@@ -45,4 +46,12 @@ test("spans disabled cost next to nothing (the overhead stated in the README)", 
   bench.enabled = true;
   bench.reset();
   expect(off).toBeLessThan(100); // measured: about 3 ns
+});
+
+test("step-time estimate: measured on this machine, grows with the model and with recomputation", () => {
+  const small = { dim: 32, layers: 1, ctx: 32, batch: 2 }, big = { dim: 64, layers: 4, ctx: 64, batch: 4 };
+  const a = estimateStep("cpu", small), b = estimateStep("cpu", big), c = estimateStep("cpu", { ...big, lowMem: true });
+  expect(a.gflops).toBeGreaterThan(0);
+  expect(b.stepSeconds).toBeGreaterThan(a.stepSeconds * 4);
+  expect(c.stepSeconds).toBeCloseTo(b.stepSeconds * 1.5, 6);
 });
