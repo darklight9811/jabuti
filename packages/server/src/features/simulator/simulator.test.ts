@@ -114,3 +114,19 @@ test("issue 19: a distributed run with adapters sends far fewer bytes than the f
   expect(lora.bytesPerStep).toBeLessThan(full.bytesPerStep / 10); // measured: 1.5 KB vs 61 KB per step, about 40x
   expect(lora.history.at(-1)!.loss).toBeLessThan(lora.history[0]!.loss);
 }, 60_000);
+test("issue 20: sync finishes without a worker that left (timeout), async finishes with a straggler, a sign-flip attacker ruins plain averaging", async () => {
+  const gone = await simulate({ job: demoJob({ steps: 8 }), peers: [peer({ leaveAtStep: 2 }), ...honest(2)], timeoutMs: 80 });
+  expect(gone.steps).toBe(8);
+  expect(gone.peers[0]!.left).toBe(true);
+
+  const slow = await simulate({ job: demoJob({ steps: 12 }), strategy: "async", peers: [peer({ slowMs: 150 }), ...honest(2)] });
+  expect(slow.steps).toBe(12);
+  expect(slow.peers[0]!.steps).toBeLessThan(slow.peers[1]!.steps); // the straggler did fewer steps and nobody waited for it
+
+  // measured over 40 steps (loss 5.56 -> ...): clean 2.02; 1 of 4 flipped 2.05 (the mean keeps its direction and AdamW normalises its size); 2 of 4 flipped 5.79 (the sum cancels, nothing is learned); 1 of 4 random noise 3.12
+  const run = (peers: ReturnType<typeof peer>[]) => simulate({ job: demoJob({ steps: 40 }), peers });
+  const clean = await run(honest(4)), flipped = await run([...honest(2), peer({ attack: "signflip" }), peer({ attack: "signflip" })]), noisy = await run([...honest(3), peer({ attack: "random" })]);
+  expect(clean.history.at(-1)!.loss).toBeLessThan(clean.history[0]!.loss * 0.5);
+  expect(flipped.history.at(-1)!.loss).toBeGreaterThan(clean.history.at(-1)!.loss * 2); // plain averaging has no defence: the baseline for robust aggregation
+  expect(noisy.history.at(-1)!.loss).toBeGreaterThan(clean.history.at(-1)!.loss * 1.3);
+}, 180_000);
