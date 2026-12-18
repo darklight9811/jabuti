@@ -39,3 +39,15 @@ test("secure sum: masks cancel exactly, one masked update alone looks nothing li
   expect(Math.max(...sumMasked([masked[0]!, masked[1]!, other], clip).map((v, j) => Math.abs(v - truth[j]!)))).toBeGreaterThan(100);
   expect(rosterTag(roster)).not.toBe(rosterTag({ ...roster, epoch: 1 }));
 });
+
+test("epsilon matches the closed-form optimum of the RDP bound (issue 25's reference): never below it, within 2%", () => {
+  const L = Math.log(1 / 1e-5);
+  for (const [z, T] of [[0.8, 1], [1, 10], [2, 50], [4, 200], [10, 1000], [0.5, 3]] as const) {
+    const rho = T / (2 * z * z), reference = rho + 2 * Math.sqrt(rho * L); // min over a of a*rho + L/(a-1), at a = 1 + sqrt(L/rho)
+    const got = epsilon(Array(T).fill(z));
+    expect(got).toBeGreaterThanOrEqual(reference - 1e-9);
+    expect(got).toBeLessThan(reference * 1.02);
+  }
+  const mixed = [1, 2, 3, 4], rho = mixed.reduce((s, z) => s + 1 / (2 * z * z), 0); // different noise per round adds up the same way
+  expect(epsilon(mixed)).toBeLessThan((rho + 2 * Math.sqrt(rho * L)) * 1.02);
+});
