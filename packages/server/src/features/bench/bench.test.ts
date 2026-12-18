@@ -35,3 +35,14 @@ test("regression check is direction-aware and tolerant", () => {
 test("matmul microbenchmark reports positive GFLOPS", () => {
   expect(matmulBench(undefined, [32])[0]!.gflops).toBeGreaterThan(0);
 });
+
+test("spans disabled cost next to nothing (the overhead stated in the README)", () => {
+  const N = 300_000; let x = 0;
+  const f = () => ++x, per = (g: () => void) => { const t = performance.now(); g(); return ((performance.now() - t) / N) * 1e6; }; // ns per call
+  per(() => { for (let i = 0; i < N; i++) bench.span("a", f); }); // warm up
+  bench.enabled = false;
+  const off = Math.min(...[1, 2, 3].map(() => per(() => { for (let i = 0; i < N; i++) bench.span("a", f); })));
+  bench.enabled = true;
+  bench.reset();
+  expect(off).toBeLessThan(100); // measured: about 3 ns
+});
