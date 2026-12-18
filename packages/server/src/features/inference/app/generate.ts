@@ -27,9 +27,24 @@ export function* sample(model: GPT, prompt: Int32Array, { n, temperature = 1, to
 
 export const generate = (model: GPT, prompt: Int32Array, o: SampleOpts) => Int32Array.from(sample(model, prompt, o));
 
+/** Ids of the `k` largest logits, largest first, ties by id (all of them when k is 0). Keeps a short list instead of sorting the vocabulary. */
+export const best = (logits: Float32Array, k: number): number[] => {
+  if (!(k > 0 && k < logits.length)) return [...logits.keys()].sort((a, b) => logits[b]! - logits[a]!);
+  const top: number[] = [];
+  for (let i = 0; i < logits.length; i++) {
+    const v = logits[i]!;
+    if (top.length === k && v <= logits[top[k - 1]!]!) continue;
+    let j = top.length;
+    while (j && logits[top[j - 1]!]! < v) j--;
+    top.splice(j, 0, i);
+    if (top.length > k) top.pop();
+  }
+  return top;
+};
+
 export const pick = (logits: Float32Array, temp: number, topK: number, r: () => number) => {
   if (temp <= 0) return logits.indexOf(Math.max(...logits));
-  const idx = [...logits.keys()].sort((a, b) => logits[b]! - logits[a]!).slice(0, topK > 0 ? topK : undefined);
+  const idx = best(logits, topK);
   const mx = logits[idx[0]!]!, p = idx.map((i) => Math.exp((logits[i]! - mx) / temp));
   let u = r() * p.reduce((a, b) => a + b, 0);
   for (let j = 0; j < idx.length; j++) if ((u -= p[j]!) <= 0) return idx[j]!;

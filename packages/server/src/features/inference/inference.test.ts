@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { GPT } from "../model/index.ts";
 import { train } from "../training/index.ts";
 import { generate, room } from "./index.ts";
-import { pick } from "./app/generate.ts";
+import { best, pick } from "./app/generate.ts";
 import { generateOffThread } from "./app/off-thread.ts";
 import { rng } from "../tensor/index.ts";
 
@@ -39,4 +39,11 @@ test("off the main thread: the same tokens, one at a time", async () => {
   const out = await generateOffThread(m, Int32Array.of(1, 2), o, (ids) => seen.push(ids.length));
   expect(out).toEqual(generate(m, Int32Array.of(1, 2), o));
   expect(seen).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+});
+
+test("the short list of top logits is the head of a full sort, ties included", () => {
+  const r = rng(7), logits = Float32Array.from({ length: 500 }, () => Math.floor(r() * 20));
+  const sorted = [...logits.keys()].sort((a, b) => logits[b]! - logits[a]!);
+  for (const k of [1, 2, 40, 499, 500, 900]) expect(best(logits, k)).toEqual(sorted.slice(0, k));
+  expect(best(logits, 0)).toEqual(sorted);
 });

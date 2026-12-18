@@ -150,7 +150,8 @@ export class GPT {
     return noGrad(() => {
       const h = this.hidden(ids, 1, ids.length, cache);
       cache.len += ids.length;
-      return this.logitsRows(h, Int32Array.of(ids.length - 1)).data;
+      const last = reshape(embedding(h, Int32Array.of(ids.length - 1)), [this.cfg.dim, 1]);
+      return matmul(this.w("wte"), last).data; // wte·h: the same logits as h·wteᵀ without transposing the table
     });
   }
 
@@ -187,7 +188,8 @@ export class GPT {
         if (!past) a = attention(q, k, v);
         else { // one new token against everything cached: nothing to mask
           const seen = (c: Float32Array) => new Tensor(c.subarray(0, (past + 1) * hs), [past + 1, hs]);
-          a = matmul(softmax(scale(matmul(reshape(q, [1, hs]), transpose(seen(cache!.k[l * heads + i]!))), 1 / Math.sqrt(hs))), seen(cache!.v[l * heads + i]!));
+          const scores = reshape(matmul(seen(cache!.k[l * heads + i]!), reshape(q, [hs, 1])), [1, past + 1]); // K·q, so the keys are not copied to transpose them
+          a = matmul(softmax(scale(scores, 1 / Math.sqrt(hs))), seen(cache!.v[l * heads + i]!));
         }
         return lin(reshape(a, [B * T, hs]), `${l}.${i}.o`);
       };
