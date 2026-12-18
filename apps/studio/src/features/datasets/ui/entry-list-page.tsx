@@ -1,7 +1,7 @@
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { Link } from "@tanstack/react-router";
-import { Download, Eye, MoreHorizontal, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { ChevronLeft, ChevronRight, Download, Eye, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { useDeferredValue, useEffect, useState } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -10,6 +10,7 @@ import { Input } from "@/shared/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Textarea } from "@/shared/ui/textarea";
 import { Err } from "@/shared/components/bits";
+import { ENTRIES_PAGE } from "@/features/datasets/io/query";
 import { useEntries, useEntryText, useCreateEntry, useDeleteEntry } from "@/features/datasets/io/hooks";
 import { entrySize } from "@/features/datasets/helpers/format";
 import { ConfigButton } from "@/features/datasets/ui/source-config";
@@ -17,15 +18,18 @@ import { Entry } from "@/features/workspace/domain/schemas";
 
 /** The entries (files) of one folder source as a table: create another one, view one in a dialog, delete one. */
 export function EntryListPage({ id }: { id: string }) {
-  const list = useEntries(id);
+  const [page, setPage] = useState(0), [search, setSearch] = useState(""), q = useDeferredValue(search);
+  const list = useEntries(id, page, q);
+  useEffect(() => setPage(0), [q]); // a new search starts at the first page
   const [viewing, setViewing] = useState<string | null>(null), [creating, setCreating] = useState(false), [name, setName] = useState(""), [text, setText] = useState("");
   const view = useEntryText(id, viewing);
   const create = useCreateEntry(id), del = useDeleteEntry(id);
   const close = () => { setCreating(false); setName(""); setText(""); create.reset(); };
-  const n = list.data?.length;
+  const n = list.data?.total, pages = Math.max(1, Math.ceil((n ?? 0) / ENTRIES_PAGE));
+  useEffect(() => { if (n !== undefined && page >= pages) setPage(pages - 1); }, [n, page, pages]); // the last page emptied by deletes
   return (
     <div className="space-y-6">
-      <PageHeader crumbs={[{ label: "Entries", to: "/entries" }, { label: id }]} title={id} description="Each entry is one file and one training sample.">{n !== undefined && <Badge>{n} {n === 1 ? "entry" : "entries"} · {entrySize(list.data!.reduce((t, e) => t + e.bytes, 0))}</Badge>}<ConfigButton id={id} /><Button onClick={() => setCreating(true)}><Plus /> New entry</Button><Button asChild variant="outline"><Link to="/datasets"><Download /> Import</Link></Button></PageHeader>
+      <PageHeader crumbs={[{ label: "Entries", to: "/entries" }, { label: id }]} title={id} description="Each entry is one file and one training sample.">{n !== undefined && <Badge>{n} {n === 1 ? "entry" : "entries"} · {entrySize(list.data!.bytes)}</Badge>}<ConfigButton id={id} /><Button onClick={() => setCreating(true)}><Plus /> New entry</Button><Button asChild variant="outline"><Link to="/datasets"><Download /> Import</Link></Button></PageHeader>
       {list.error && <p className="text-sm text-destructive">{list.error.message}</p>}
       {n === 0 && (
         <div className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">
@@ -36,7 +40,7 @@ export function EntryListPage({ id }: { id: string }) {
         <Table>
           <TableHeader><TableRow><TableHead>Entry</TableHead><TableHead className="w-full">Preview</TableHead><TableHead className="text-right">Size</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>
-            {list.data!.map((e) => (
+            {list.data!.items.map((e) => (
               <TableRow key={e.name}>
                 <TableCell className="font-mono text-[13px] whitespace-nowrap">{e.name}</TableCell>
                 <TableCell className="max-w-0 truncate text-muted-foreground">{e.preview || "(empty)"}</TableCell>
@@ -61,6 +65,14 @@ export function EntryListPage({ id }: { id: string }) {
           </TableBody>
         </Table>
       )}
+      {(n ?? 0) > 0 || search ? (
+        <div className="flex items-center gap-3">
+          <Input className="max-w-64" placeholder="Search by file name" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <span className="ml-auto text-sm text-muted-foreground tabular-nums">{n ? `${page * ENTRIES_PAGE + 1}–${Math.min(n, (page + 1) * ENTRIES_PAGE)} of ${n.toLocaleString()}` : "no matches"}</span>
+          <Button size="icon" variant="outline" aria-label="Previous page" disabled={page === 0} onClick={() => setPage(page - 1)}><ChevronLeft /></Button>
+          <Button size="icon" variant="outline" aria-label="Next page" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}><ChevronRight /></Button>
+        </div>
+      ) : null}
       <Err m={del} />
       <Dialog open={viewing !== null} onOpenChange={(o) => !o && setViewing(null)}>
         <DialogContent>

@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { type } from "arktype";
 import { api } from "@/shared/lib/api";
 import { Ok, act } from "@/shared/lib/query";
@@ -8,7 +8,9 @@ export const REFRESH = [["state"], ["state", "sources"], ["datasets"], ["models"
 const enc = encodeURIComponent;
 
 export const datasetsQuery = () => queryOptions({ queryKey: ["datasets"], queryFn: () => api(DatasetRows, "GET", "datasets"), refetchOnMount: "always" });
-export const entriesQuery = (source: string) => queryOptions({ queryKey: ["entries", source], queryFn: () => api(EntryRows, "GET", `entries?source=${enc(source)}`) });
+export const ENTRIES_PAGE = 50;
+/** One page of a folder dataset, optionally filtered by name; the previous page stays on screen while the next one loads. */
+export const entriesQuery = (source: string, page = 0, q = "") => queryOptions({ queryKey: ["entries", source, page, q], queryFn: () => api(EntryRows, "GET", `entries?source=${enc(source)}&offset=${page * ENTRIES_PAGE}&limit=${ENTRIES_PAGE}&q=${enc(q)}`), placeholderData: keepPreviousData });
 export const entryTextQuery = (source: string, name: string | null) => queryOptions({ queryKey: ["entry", source, name], queryFn: () => api(EntryText, "GET", `entries/view?source=${enc(source)}&name=${enc(name!)}`), enabled: name !== null });
 export const hfInfoQuery = (dataset: string) => queryOptions({ queryKey: ["hf-info", dataset], queryFn: () => api(HfInfo, "GET", `huggingface/info?dataset=${enc(dataset)}`), retry: false });
 export const hfJobsQuery = () => queryOptions({ queryKey: ["hf-jobs"], queryFn: () => api(HfJobList, "GET", "jobs"), refetchInterval: (q) => (q.state.data?.some((j) => j.state === "running" || j.state === "queued") ? 1500 : false) });

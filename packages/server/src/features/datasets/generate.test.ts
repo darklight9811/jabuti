@@ -54,3 +54,20 @@ test("entries: list, add (numbered, never overwrites), view, delete, and no esca
   expect(await addEntry(d, "de novo")).toBe("003.txt");
   await expect(readEntry(d, "001.txt")).rejects.toThrow("no such entry");
 });
+
+test("entries are paged and searched: only the page's files are opened, totals cover the whole folder", async () => {
+  const { addEntry, entryTotals, pageEntries } = await import("./index.ts"), d = mkdtempSync(join(tmpdir(), "entries-page-"));
+  for (let i = 0; i < 130; i++) await addEntry(d, `texto número ${i}`, `doc-${String(i).padStart(3, "0")}.txt`);
+  await addEntry(d, "outro", "nota.txt");
+  const first = await pageEntries(d, { limit: 50 }), last = await pageEntries(d, { offset: 100, limit: 50 });
+  expect(first.total).toBe(131);
+  expect(first.items.length).toBe(50);
+  expect(first.items[0]).toMatchObject({ name: "doc-000.txt", preview: "texto número 0" });
+  expect(last.items.length).toBe(31); // the last page is short
+  expect(last.items.at(-1)!.name).toBe("nota.txt");
+  expect((await pageEntries(d, { q: "NOTA" })).items.map((e) => e.name)).toEqual(["nota.txt"]); // case-insensitive name search
+  expect((await pageEntries(d, { offset: 500 })).items).toEqual([]);
+  expect((await pageEntries(d, { limit: 99999 })).items.length).toBe(131); // an absurd limit is capped (at 200), here that still covers everything
+  expect(first.bytes).toBe((await entryTotals(d)).bytes);
+  expect((await entryTotals(d)).count).toBe(131);
+});

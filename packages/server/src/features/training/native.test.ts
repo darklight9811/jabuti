@@ -31,3 +31,21 @@ test.skipIf(!nativeAvailable())("AdamW with native kernels follows the cpu over 
   const want = run("cpu"), got = run("native");
   want.forEach((w, k) => w.forEach((v, i) => expect(Math.abs(v - got[k]![i]!)).toBeLessThan(1e-4)));
 });
+
+test("the polled loss history is thinned to a few hundred points and keeps the latest", async () => {
+  const { thin } = await import("./api/routes.ts"), v = Array.from({ length: 100_001 }, (_, i) => i);
+  const t = thin(v);
+  expect(t.length).toBeLessThanOrEqual(401);
+  expect(t.at(-1)).toBe(100_000);
+  expect(thin([1, 2, 3])).toEqual([1, 2, 3]);
+});
+
+test("run statistics: lowest loss with its step, averages, speed and time left", async () => {
+  const { runStats } = await import("./api/routes.ts"), h = [5, 3, 4, 1, 2].map((loss, i) => ({ step: i + 1, loss, at: 1000 + i * 1000 }));
+  const s = runStats(h, 0, 10, false, 6000);
+  expect(s).toMatchObject({ first: 5, last: 2, min: 1, minStep: 4, avg: 3, elapsedMs: 6000 });
+  expect(s.stepsPerSec).toBeCloseTo(5 / 6);
+  expect(s.etaMs).toBeCloseTo((5 / (5 / 6)) * 1000); // 5 steps left at 5/6 steps per second
+  expect(runStats(h, 0, 5, true, 99999)).toMatchObject({ elapsedMs: 5000, etaMs: 0 }); // a finished run stops counting
+  expect(runStats([], 0, 5, false, 3000).min).toBeNull();
+});

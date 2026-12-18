@@ -9,6 +9,20 @@ export const listEntries = async (dir: string): Promise<Entry[]> => {
   return Promise.all((await s.list()).map(async (name) => { const f = Bun.file(join(dir, name)); return { name, bytes: f.size, preview: new TextDecoder().decode(await f.slice(0, 160).arrayBuffer()).replace(/\s+/g, " ").trim() }; }));
 };
 
+/** Count and total size of a folder's files without reading any of them (what the dataset overview needs). */
+export const entryTotals = async (dir: string) => {
+  const names = await new Storage(dir).list();
+  return { count: names.length, bytes: names.reduce((n, name) => n + Bun.file(join(dir, name)).size, 0) };
+};
+
+/** One page of entries, optionally only the names containing `q`. Only the files on the page are opened for their preview, so a dataset of a million files costs a page, not a million reads. */
+export const pageEntries = async (dir: string, { offset = 0, limit = 50, q = "" }: { offset?: number; limit?: number; q?: string } = {}) => {
+  const all = await new Storage(dir).list(), needle = q.trim().toLowerCase(), names = needle ? all.filter((n) => n.toLowerCase().includes(needle)) : all;
+  const at = Math.max(0, Math.floor(offset)), size = Math.min(200, Math.max(1, Math.floor(limit)));
+  const items = await Promise.all(names.slice(at, at + size).map(async (name) => { const f = Bun.file(join(dir, name)); return { name, bytes: f.size, preview: new TextDecoder().decode(await f.slice(0, 160).arrayBuffer()).replace(/\s+/g, " ").trim() }; }));
+  return { items, total: names.length, bytes: names.reduce((n, name) => n + Bun.file(join(dir, name)).size, 0) };
+};
+
 const VIEW_MAX = 200_000;
 export const readEntry = async (dir: string, name: string) => {
   const s = new Storage(dir);

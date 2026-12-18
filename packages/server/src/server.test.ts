@@ -23,6 +23,12 @@ test("api: edit workspace, train with 2 local worker processes, generate", async
   let notes: any;
   for (let i = 0; i < 50 && !notes?.items.some((x: any) => x.title === "Training of m finished"); i++) { await Bun.sleep(100); notes = await call("GET", "notifications"); }
   expect(notes.items.find((x: any) => x.title === "Training of m finished")).toMatchObject({ level: "success", to: "/training" });
+  const runs = await call("GET", "runs"), csv = await fetch(`${url}/api/run/loss?name=${runs[0].name}`);
+  expect(csv.headers.get("content-disposition")).toContain("-loss.csv");
+  const lines = (await csv.text()).trim().split("\n");
+  expect(lines[0]).toBe("step,loss");
+  expect(lines.length).toBeGreaterThan(8); // one row per step
+  expect(lines.slice(1).every((l) => /^\d+,[\d.e+-]+$/.test(l))).toBe(true);
   expect((await call("POST", "generate", { prompt: "ab", n: 5, temperature: 0.5 })).text.length).toBeGreaterThan(0);
   s.stop();
 }, 30_000);

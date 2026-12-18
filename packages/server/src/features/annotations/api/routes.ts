@@ -7,13 +7,16 @@ import { get, list } from "../../tokenizers/index.ts";
 import { json, type Ctx } from "../../../context.ts";
 
 /** HTTP routes of the annotations feature; `undefined` means "not mine". */
+/** How many of each kind the page lists (newest first); the browser rendered every item before. */
+const SHOWN = 200;
+
 export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: any): Promise<Response | undefined> => {
   const { workspacePath, root, evalsDir, annPath, withAnn, seed, modelFor } = c;
   const [method, path] = key.split(" ");
   switch (key) {
     case "GET /api/ann": {
         const db = await ann.loadDb(annPath);
-        return json({ summary: ann.summary(db), categories: ann.CATEGORIES, instructions: db.instructions.slice().reverse(), preferences: db.preferences.slice().reverse(), redteam: db.redteam.slice().reverse() });
+        return json({ summary: ann.summary(db), categories: ann.CATEGORIES, instructions: db.instructions.slice(-SHOWN).reverse(), preferences: db.preferences.slice(-SHOWN).reverse(), redteam: db.redteam.slice(-SHOWN).reverse() }); // the newest ones only; summary holds the true counts
       }
     case "DELETE /api/ann/item": { // drop one instruction, preference or red-team record
         const kind = String(q.get("kind")), id = String(q.get("id")), list = { instructions: "instructions", preferences: "preferences", redteam: "redteam" }[kind] as "instructions" | "preferences" | "redteam" | undefined;
