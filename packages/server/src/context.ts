@@ -1,5 +1,5 @@
 import { addPath, chunkRoutes, ChunkStore, type Kind } from "./features/chunks/index.ts";
-import { readdirSync, statSync } from "node:fs";
+import { mkdirSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadWorkspace } from "./features/datasets/index.ts";
@@ -155,6 +155,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
         return { ...rest, kind: "ref" as const, ref, peers: [self()] };
       }));
     }
+    const startedAt = Date.now(), usedSources = mix.entries.filter((e) => e.weight > 0).map((e) => e.source);
     const c = new Coordinator(spec, b.strategy === "async" ? asynchronous() : sync(), base && !rank ? getWeights(base.model) : undefined, rank ? base!.model : undefined);
     const tokenizer = mix.entries[0]!.tokenizer, label0 = mix.id;
     c.onStep = async () => {
@@ -163,6 +164,8 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
       try {
         await recordPerf(`${mix.id}${rank ? "+lora" : ""}`);
         const id = `${mix.id}-${Date.now().toString(36)}`;
+        mkdirSync(join(govDir, "lineage"), { recursive: true });
+        await Bun.write(join(govDir, "lineage", `${id}.json`), JSON.stringify({ run: id, startedAt, sources: usedSources }));
         if (rank) { // adapters only: tiny file, base stays untouched
           await saveAdapter(join(adaptersDir, `${id}.adapter`), c.model, { step: c.step, tokenizer, base: `base:${b.init}` });
           notify("success", `Training of ${label} finished`, "/training", `${c.step} steps, adapter ${id} saved`);

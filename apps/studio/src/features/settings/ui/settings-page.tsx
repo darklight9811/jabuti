@@ -6,6 +6,7 @@ import { BasePrompt } from "@/features/settings/ui/base-prompt";
 import { Connection } from "@/features/settings/ui/connection";
 import { WebMcp } from "@/features/settings/ui/webmcp-panel";
 import { PiiTest } from "@/features/governance/ui/pii-test";
+import { Deletions } from "@/features/governance/ui/deletions";
 import { Policy } from "@/features/governance/ui/policy";
 import { OpenRouter } from "@/features/openrouter/ui/openrouter-panel";
 import { McpSettings } from "@/features/mcp/ui/mcp-settings";
@@ -26,7 +27,7 @@ export function Settings() {
           <TabsTrigger value="mcp"><Plug />MCP</TabsTrigger>
         </TabsList>
         <TabsContent value="general" className="grid gap-5"><Connection /><WebMcp /></TabsContent>
-        <TabsContent value="policy" className="grid gap-5"><Policy /><PiiTest /></TabsContent>
+        <TabsContent value="policy" className="grid gap-5"><Policy /><Deletions /><PiiTest /></TabsContent>
         <TabsContent value="chat"><BasePrompt /></TabsContent>
         <TabsContent value="annotator"><Annotator /></TabsContent>
         <TabsContent value="openrouter"><OpenRouter /></TabsContent>

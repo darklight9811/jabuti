@@ -3,6 +3,7 @@ import { vec } from "../../native/vec.ts";
 import { refDir } from "../../chunks/index.ts";
 import { filterPairs, loadPairs, pairTexts } from "../../bilingual/index.ts";
 import { scanRedact, sha256 } from "../../governance/index.ts";
+import { nearSeen } from "../helpers/near.ts";
 import type { DataSource, Sample, SourceConfig } from "../domain/source.ts";
 
 /** Deletion list and PII policy, applied on the way out of every source. Hashes are of the original bytes. */
@@ -24,11 +25,13 @@ export const openSource = (c: SourceConfig): DataSource => (guard(c), {
   id: c.id,
   modality: c.modality,
   async *samples() {
-    const seen = new Set<string>(), fast = c.dedup ? vec()?.dedup() : undefined, uniq = (s: Sample | null): Sample | null => {
-      if (!s || !c.dedup || typeof s.raw !== "string") return s;
-      if (fast) { const raw = fast(s.raw); return raw === null ? null : { ...s, raw }; } // the same pass in Rust (native/src/dedup.rs)
-      const kept = s.raw.split(/\n\s*\n/).filter((p) => { const k = norm(p); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; });
-      return kept.length ? { ...s, raw: kept.join("\n\n") } : null;
+    const seen = new Set<string>(), near = c.nearDedup ? nearSeen(c.nearDedup) : undefined, fast = c.dedup ? vec()?.dedup() : undefined, uniq = (s: Sample | null): Sample | null => {
+      if (!s || !(c.dedup || near) || typeof s.raw !== "string") return s;
+      let raw = s.raw;
+      if (fast) { const r = fast(raw); if (r === null) return null; raw = r; } // the same pass in Rust (native/src/dedup.rs)
+      else if (c.dedup) { const kept = raw.split(/\n\s*\n/).filter((p) => { const k = norm(p); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; }); if (!kept.length) return null; raw = kept.join("\n\n"); }
+      if (near) { const kept = raw.split(/\n\s*\n/).filter((p) => !near(p)); if (!kept.length) return null; raw = kept.join("\n\n"); }
+      return { ...s, raw };
     };
     if (c.kind === "parallel") {
       const { kept } = filterPairs(await loadPairs(c.path), { license: c.license, origin: c.origin });

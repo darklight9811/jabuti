@@ -20,3 +20,14 @@ test("curriculum: mixture weights move from weight to weightEnd as progress goes
   const mid = share(0.5);
   expect(mid).toBeGreaterThan(0.35); expect(mid).toBeLessThan(0.65);
 });
+
+test("issue 27: near-duplicate dedup drops lightly edited copies but keeps different text", async () => {
+  const a = "O Banco Central anunciou hoje que a taxa básica de juros será mantida em dez por cento ao ano pelo comitê.";
+  const near = "O Banco Central anunciou hoje que a taxa básica de juros será mantida em dez por cento ao ano pelo comitê!!";
+  const edited = "O Banco Central anunciou hoje que a taxa básica de juros será mantida em onze por cento ao ano pelo comitê."; // one word changed
+  const other = "A seleção brasileira venceu o jogo de ontem com dois gols no segundo tempo e segue líder do grupo.";
+  const base = { id: "n", kind: "inline", modality: "text", text: [a, near, edited, other].join("\n\n") } as const;
+  expect((await collect({ ...base, dedup: true }))[0]!.split("\n\n").length).toBe(4); // exact dedup cannot see them
+  expect((await collect({ ...base, nearDedup: 0.6 }))[0]).toBe([a, other].join("\n\n"));
+  expect((await collect({ ...base, nearDedup: 0.99 }))[0]!.split("\n\n").length).toBe(3); // only the punctuation-only change is the same text
+});

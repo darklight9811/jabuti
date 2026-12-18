@@ -24,6 +24,8 @@ export type SourceConfig = (
   pii?: "off" | "redact" | "drop"; exclude?: string[];
   /** Drop paragraphs (blank-line separated) already seen earlier in this source, ignoring case and spacing: less compute spent re-learning the same text. */
   dedup?: boolean;
+  /** Also drop paragraphs that are at least this similar (0..1, Jaccard over 3-word shingles) to one already kept, e.g. 0.8: boilerplate and lightly edited copies. Runs after `dedup`. */
+  nearDedup?: number;
 };
 
 /** A recipe: which sources, relative weight of each, which tokenizer reads it. */

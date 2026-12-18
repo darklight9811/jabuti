@@ -4,3 +4,4 @@ Training with no coordinator. Every peer has its own weights, optimizer and data
 - Rotating publisher: every N rounds the next peer (sorted by id, turn = round / N) writes its checkpoint to the chunk store; the ref is content-addressed, so the bytes are self-verifying.
 - Studio: peer map (click to remove), group vs global loss and spread chart, add peer, checkpoints.
 Limits: HTTP only; WebRTC and libp2p need a dependency (or a browser) and slot in behind `Wire`. Gossip averaging trusts its neighbours: NaN and wrong-sized weights are refused, but a peer sending plausible-looking poison is not detected (robust gossip is future work). Peers must share a model config and starting weights (same seed).
+- **Multi-process test**: `node-proc.ts` runs a `GossipNode` as its own OS process; the test starts three (a, b, c bootstrapped in a chain, c on different data), and checks their weights end less than half as far apart as three isolated processes' do.
