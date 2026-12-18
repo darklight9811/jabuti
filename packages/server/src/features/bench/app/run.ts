@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // bun packages/server/src/bench/run.ts [--save] [--tolerance 0.5]
 import { parseArgs } from "node:util";
+import { backends, cpu, registerCuda, registerNative } from "../../tensor/index.ts";
 import { GPT } from "../../model/index.ts";
 import { train } from "../../training/index.ts";
 import { demoJob, peer, simulate } from "../../simulator/index.ts";
@@ -20,6 +21,16 @@ m["train.tokensPerSec"] = { value: r.tokensPerSec, better: "higher" };
 m["train.stepMs"] = { value: r.stepMs, better: "lower" };
 
 for (const [k, v] of Object.entries(m)) console.log(k.padEnd(24), v.value.toFixed(2));
+
+/** Every backend this machine has (native and CUDA register on demand), matmul at two sizes, speedup over the reference cpu. */
+registerNative(); registerCuda();
+console.log("\nbackends (matmul GFLOPS, speedup vs cpu)");
+const ref = Object.fromEntries(matmulBench(cpu, [256, 512]).map((r) => [r.n, r.gflops]));
+for (const be of backends()) {
+  const rows = matmulBench(be, [256, 512]);
+  console.log(`  ${be.id.padEnd(12)}` + rows.map((r) => `${r.n}: ${r.gflops.toFixed(1).padStart(8)} (${(r.gflops / ref[r.n]!).toFixed(1)}x)`).join("   "));
+  for (const r of rows) m[`matmul.${be.id}.${r.n}.gflops`] = { value: r.gflops, better: "higher" };
+}
 
 /** Where the time went, per phase, and what the run was bound by. */
 const phases = (title: string, s: ReturnType<typeof bench.snapshot>) => {
