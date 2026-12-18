@@ -53,3 +53,22 @@ test("a hostile manifest cannot write outside the destination", async () => {
   const ref = await store.put(new TextEncoder().encode(JSON.stringify(evil)));
   await expect(ensureRef(store, ref, [], tmp())).rejects.toThrow("unsafe");
 });
+
+test("a download interrupted halfway resumes: the second fetch asks only for the chunks still missing", async () => {
+  const src = tmp(), seed = new ChunkStore(tmp());
+  await Bun.write(join(src, "big.bin"), new Uint8Array(8000).map((_, i) => (i * 13) % 251));
+  const { ref, manifest } = await addPath(seed, src, "big", "file", 1000); // 8 chunks
+  const total = manifest.files[0]!.chunks.length, h = chunkRoutes(seed);
+  let served = 0;
+  const dying = Bun.serve({ port: 0, async fetch(req) { // answers 3 chunk requests, then the connection is cut
+    if (new URL(req.url).pathname.startsWith("/chunks/") && req.method === "GET" && ++served > 3) return new Response("gone", { status: 503 });
+    return (await h(req)) ?? new Response("nope", { status: 404 });
+  } }), healthy = seeder(seed), leech = new ChunkStore(tmp());
+  await expect(fetchRef(leech, ref, [`http://localhost:${dying.port}`], { concurrency: 1 })).rejects.toThrow();
+  const held = async () => (await Promise.all(manifest.files[0]!.chunks.map((c) => leech.has(c)))).filter(Boolean).length, have = await held();
+  expect(have).toBe(3); // the verified chunks stayed in the store
+  const { progress } = await fetchRef(leech, ref, [`http://localhost:${healthy.port}`]);
+  expect(progress.total).toBe(total - have); // only the rest was requested
+  expect(await held()).toBe(total);
+  dying.stop(true); healthy.stop(true);
+});
