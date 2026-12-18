@@ -29,9 +29,9 @@ export const openSource = (c: SourceConfig): DataSource => (guard(c), {
       if (!s || !(c.dedup || near) || typeof s.raw !== "string") return s;
       let raw = s.raw;
       if (fast) { const r = fast(raw); if (r === null) return null; raw = r; } // the same pass in Rust (native/src/dedup.rs)
-      else if (c.dedup) raw = raw.split(/\n\s*\n/).filter((p) => { const k = norm(p); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; }).join("\n\n");
-      if (near) raw = raw.split(/\n\s*\n/).filter((p) => !near(p)).join("\n\n");
-      return raw.trim() ? { ...s, raw } : null;
+      else if (c.dedup) { const kept = raw.split(/\n\s*\n/).filter((p) => { const k = norm(p); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; }); if (!kept.length) return null; raw = kept.join("\n\n"); }
+      if (near) { const kept = raw.split(/\n\s*\n/).filter((p) => !near(p)); if (!kept.length) return null; raw = kept.join("\n\n"); }
+      return { ...s, raw };
     };
     if (c.kind === "parallel") {
       const { kept } = filterPairs(await loadPairs(c.path), { license: c.license, origin: c.origin });
