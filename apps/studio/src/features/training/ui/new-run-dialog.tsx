@@ -18,7 +18,7 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
   const { data: state } = useServerState();
   const f = useFields({
     mixture: "", init: "", strategy: "sync", ...FORM_DEFAULTS, ...PRESETS[1]!.set,
-    localSteps: "1", codec: "f32", checkpointing: false, teacher: "", temp: "2", backend: "cpu", clip: "0", noise: "0", maxEps: "0", secure: false, viaChunks: false, lowMem: false, safeMemory: true, greedyMemory: false, microBatch: "0",
+    localSteps: "1", codec: "f32", checkpointing: false, teacher: "", temp: "2", backend: "cpu", clip: "0", noise: "0", maxEps: "0", secure: false, lowMem: false, safeMemory: true, greedyMemory: false, microBatch: "0",
   });
   const n = f.num, v = f.v, start = useStartTraining(), backends = useBackends();
   const mixture = v.mixture || state?.workspace.mixtures[0]?.id;
@@ -34,13 +34,13 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
   const apply = (p: (typeof PRESETS)[number]) => { setPreset(p.id); f.set((x) => ({ ...x, ...FORM_DEFAULTS, ...p.set }) as typeof x); };
   const form = validateTrain(body), bad = form instanceof type.errors;
   const num = (k: Parameters<typeof f.bind>[0], label: string, hint?: string) => <Field label={label} hint={hint}><Input type="number" step="any" {...f.bind(k)} /></Field>;
-  const check = (k: "checkpointing" | "secure" | "viaChunks" | "lowMem" | "safeMemory" | "greedyMemory", label: string, hint: string) => (
+  const check = (k: "checkpointing" | "secure" | "lowMem" | "safeMemory" | "greedyMemory", label: string, hint: string) => (
     <label className="flex items-start gap-3 rounded-md border p-3 text-sm"><Input type="checkbox" className="mt-0.5" {...f.check(k)} /><span><span className="font-medium">{label}</span><span className="block text-muted-foreground">{hint}</span></span></label>
   );
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) { start.reset(); onClose(); } }}>
       <DialogContent className="sm:max-w-3xl">
-        <DialogHeader><DialogTitle>New training run</DialogTitle><DialogDescription>Pick what to train on and how. The run starts on the model server and stays visible here.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>New training run</DialogTitle><DialogDescription>Pick what to train on and how. The run starts on the model server and stays visible here. Other machines that can reach the server can join it and download its data.</DialogDescription></DialogHeader>
         <div className="flex gap-1 self-start rounded-md border p-1">{([false, true] as const).map((a) => <Button key={String(a)} type="button" size="sm" variant={advanced === a ? "default" : "ghost"} onClick={() => setAdvanced(a)}>{a ? "Advanced" : "Simple"}</Button>)}</div>
         <form className="grid gap-6" onSubmit={(e) => e.preventDefault()}>
           {!advanced && (
@@ -108,7 +108,6 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
               {num("microBatch", "Micro-batch (sequences)", "Sequences per pass, gradients are summed. 0 runs the whole batch at once (1 with low memory mode).")}
               {check("checkpointing", "Gradient checkpointing", "Recompute activations in the backward pass: less memory, about a third more compute.")}
               {check("secure", "Secure sum", "The coordinator only sees the sum of worker updates.")}
-              {check("viaChunks", "Via chunk store", "Workers fetch the base model and datasets by hash from this node.")}
             </div>
           </details>
           </>}

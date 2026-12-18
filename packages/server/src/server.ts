@@ -45,7 +45,7 @@ export const startServer = ({
   /** bind address; default 127.0.0.1 (every node that can reach the port is trusted, so expose it deliberately) */
   host?: string;
 } = {}) => {
-  const bindHost = host ?? "127.0.0.1", c = makeContext({ workspacePath, ckptPath }), { st, seed, killWorkers } = c;
+  const bindHost = host ?? "127.0.0.1", c = makeContext({ workspacePath, ckptPath }), { st, seed, killWorkers, leaveJob } = c;
   const handlers = [annotationsRoutes(c), benchRoutes(c), bilingualRoutes(c), cardsRoutes(c), charterRoutes(c), chunksRoutes(c), datasetsRoutes(c), evalsRoutes(c), gossipRoutes(c), governanceRoutes(c), inferenceRoutes(c), mcpRoutes(c), modelRoutes(c), networkRoutes(c), notificationsRoutes(c), onboardingRoutes(c), qualityRoutes(c), ragRoutes(c), simulatorRoutes(c), tokenizersRoutes(c), trainingRoutes(c)];
 
   const api = async (req: Request, path: string): Promise<Response> => {
@@ -71,5 +71,5 @@ export const startServer = ({
   };
   const server: Bun.Server<undefined> = Bun.serve({ port, hostname: bindHost, websocket, fetch: handle, ...COORDINATOR_LIMITS }); // loopback unless you pass host
   st.server = server;
-  return { server, handle, websocket, stop: () => { killWorkers(); server.stop(true); } };
+  return { server, handle, websocket, stop: () => { killWorkers(); leaveJob(); server.stop(true); } };
 };

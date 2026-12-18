@@ -8,6 +8,7 @@ import { ensureTokenizers } from "../../tokenizers/index.ts";
 import { AdamW, applyGrads, computeGrads, type Distill } from "../../training/index.ts";
 import { vec } from "../../native/vec.ts";
 import { Compressor } from "../helpers/codecs.ts";
+import { localize } from "./share.ts";
 import { addNoise, clipL2, maskUpdate, newKeyPair, rosterTag } from "../../privacy/index.ts";
 import type { Link, WorkerStats } from "../domain/protocol.ts";
 
@@ -19,9 +20,11 @@ const workerStats = (): WorkerStats => {
   return out;
 };
 
-export const runWorker = async (link: Link, onStep?: (step: number, loss: number) => void) => {
-  const kp = await newKeyPair(), { worker, shard, job, update } = await link.join(kp.publicKey);
-  if (job.backend) useBackend(job.backend);
+/** `from`: the URL this worker joined at, when it may not share the host's disk. `strict`: refuse anything the run did not share. */
+export const runWorker = async (link: Link, onStep?: (step: number, loss: number) => void, { from, strict }: { from?: string; strict?: boolean } = {}) => {
+  const kp = await newKeyPair(), joined = await link.join(kp.publicKey), { worker, shard, update } = joined;
+  const job = from && (strict || joined.job.share) ? await localize(joined.job, from) : joined.job;
+  if (job.backend) try { useBackend(job.backend); } catch (e) { if (!from) throw e; } // a joiner without the host's GPU computes on what it has
   const model = new GPT(job.model, job.seed);
   if (job.base) copyBase(model, (await loadCheckpoint(job.base.startsWith("ref:") ? await refFile(job.base.slice(4), job.peers ?? []) : job.base)).model);
   setWeights(model, update.weights, true);

@@ -36,7 +36,7 @@ export const runPhase = (j: { done: boolean; step: number; joined: number; spawn
 
 /** HTTP routes of the training feature; `undefined` means "not mine". */
 export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: any): Promise<Response | undefined> => {
-  const { st, baseDir, runsDir, adaptersDir, ckptFile, killWorkers, startJob } = c;
+  const { st, baseDir, runsDir, adaptersDir, ckptFile, killWorkers, startJob, joinJob, leaveJob } = c;
   switch (key) {
     case "GET /api/runs": { // finished training outputs: full checkpoints and LoRA adapters, newest first
         const rows = (dir: string, ext: string, kind: "run" | "adapter") => { try { return readdirSync(dir).filter((f) => f.endsWith(ext)).map((f) => { const s = statSync(join(dir, f)); return { name: f.slice(0, -ext.length), kind, bytes: s.size, at: s.mtimeMs }; }); } catch { return []; } };
@@ -63,6 +63,12 @@ export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: 
         return json({ from: Bun.file(src).size, to: Bun.file(dst).size });
       }
     case "POST /api/train": await startJob(body); return json({ ok: true });
+    case "POST /api/join": await joinJob(body); return json({ ok: true });
+    case "POST /api/leave": leaveJob(); return json({ ok: true });
+    case "GET /api/join": { // the run this machine is helping with, as its host reports it
+        const j = st.joined;
+        return json(j && { url: j.url, workers: j.procs.length, alive: j.procs.filter((p) => p.exitCode === null && p.signalCode === null).length, job: await fetch(`${j.url}/api/job`, { signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null) });
+      }
     case "POST /api/stop": if (st.job && !st.job.c.done) c.notify("info", "Training stopped", "/training", `Stopped at step ${st.job.c.step} of ${st.job.c.job.steps}`); killWorkers(); st.job = null; return json({ ok: true });
     case "GET /api/job":
         return json(st.job && { step: st.job.c.step, steps: st.job.c.job.steps, done: st.job.c.done, workers: st.job.c.workers.size, strategy: st.job.strategy, history: thin(st.job.c.history.map((h) => h.loss)), stats: runStats(st.job.c.history, st.job.c.startedAt, st.job.c.job.steps, st.job.c.done), ...runPhase({ done: st.job.c.done, step: st.job.c.step, joined: st.job.c.workers.size, spawned: st.job.procs.length, alive: st.job.procs.filter((p) => p.exitCode === null && p.signalCode === null).length, memory: safeSettings([...st.job.c.workerStats.values()]) }), sinceStepMs: Date.now() - (st.job.c.history.at(-1)?.at ?? st.job.c.startedAt), tokenizer: st.job.tokenizer, privacy: st.job.c.job.privacy ? { ...st.job.c.job.privacy, epsilon: st.job.c.accountant.epsilon, rounds: st.job.c.accountant.rounds, delta: st.job.c.accountant.delta } : null, port: st.server!.port });

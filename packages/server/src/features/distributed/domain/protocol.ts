@@ -14,6 +14,8 @@ export interface JobConfig {
   base?: string;
   /** Where to fetch `ref:` assets (base checkpoints, datasets) from: peers' base URLs. */
   peers?: string[];
+  /** Chunk-store refs of everything this job reads from the host's disk, so another machine can join without having those files (see app/share.ts). */
+  share?: { base?: string; teacher?: string; sources: Record<string, string>; tokenizers: Record<string, string> };
   /** Learn from a bigger model: checkpoint path (or ref:<hash>) of the teacher, mix `alpha` (1 = ignore teacher), softmax `temp`. Teacher and student must share the vocabulary. */
   distill?: { teacher: string; alpha: number; temp: number };
   /** Compute backend workers switch to (see tensor/backends.ts). Default: whatever the worker process has. */

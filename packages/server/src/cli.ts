@@ -18,7 +18,7 @@ const { positionals: [cmd], values: a } = parseArgs({
     folder: { type: "string" }, workspace: { type: "string", default: "data/workspace.json" }, mixture: { type: "string" },
     steps: { type: "string", default: "500" }, lr: { type: "string", default: "3e-3" }, batch: { type: "string", default: "8" },
     ctx: { type: "string", default: "64" }, dim: { type: "string", default: "64" }, heads: { type: "string", default: "4" }, layers: { type: "string", default: "2" },
-    url: { type: "string" }, bootstrap: { type: "string" }, rounds: { type: "string", default: "200" }, port: { type: "string" }, strategy: { type: "string", default: "sync" }, base: { type: "string" }, threshold: { type: "string" }, host: { type: "string" },
+    url: { type: "string" }, bootstrap: { type: "string" }, rounds: { type: "string", default: "200" }, port: { type: "string" }, strategy: { type: "string", default: "sync" }, base: { type: "string" }, threshold: { type: "string" }, host: { type: "string" }, local: { type: "boolean" }, join: { type: "boolean" },
   },
 });
 
@@ -59,7 +59,8 @@ if (cmd === "generate") {
     if (c.done) { await saveCheckpoint(a.out!, c.model, s, { tokenizer: a.tokenizer }); console.log(`saved ${a.out}`); setTimeout(() => process.exit(0), 500); }
   };
 } else if (cmd === "worker") {
-  const r = await runWorker(connect(a.url!), log(1e9));
+  // --local: spawned by the server on its own disk. --join: joining someone else's run from the studio.
+  const r = await runWorker(connect(a.url!), log(1e9), a.local ? {} : { from: a.url!.replace(/^ws/, "http").replace(/\/(ws)?$/, ""), strict: a.join });
   console.log(`worker ${r.worker} did ${r.steps} steps`);
 } else if (cmd === "gossip") { // serverless peer: trains on --folder, averages with whoever it knows (--bootstrap url,url), learns more peers from replies
   const { sources, mix } = await dataArgs(), ctx = +a.ctx!, data = await makeBatcher(sources, mix, { ctx, B: +a.batch!, seed: 1 + Math.floor(Math.random() * 1e6) });

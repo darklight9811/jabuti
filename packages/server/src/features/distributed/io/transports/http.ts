@@ -35,7 +35,9 @@ export const serveHttp = (c: Node, port = 0) => {
 
 export const httpLink = (base: string): Link => ({
   async join(key) {
-    const j = (await (await fetch(`${base}/join${key ? `?key=${key}` : ""}`, { method: "POST" })).json()) as Omit<Joined, "update">;
+    const r = await fetch(`${base}/join${key ? `?key=${key}` : ""}`, { method: "POST" });
+    if (!r.ok) throw new Error(`no run to join at ${base} (${r.status})`);
+    const j = (await r.json()) as Omit<Joined, "update">;
     return { ...j, update: await readUpdate(await fetch(`${base}/weights`)) };
   },
   async push(worker, step, loss, p, stats) {

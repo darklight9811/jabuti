@@ -24,7 +24,7 @@ export const json = (x: unknown, status = 200) => Response.json(x, { status });
 /** JSON API. Also hosts the coordinator of the running job, so external workers can join the same port. */
 
 export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string; ckptPath: string }) => {
-  const st = { job: null as { c: Coordinator; http: ReturnType<typeof httpHandler>; ws: ReturnType<typeof wsRoutes>; procs: Bun.Subprocess[]; tokenizer: string; strategy: string } | null, swarm: null as Swarm | null, seenPub: 0, server: undefined as Bun.Server<undefined> | undefined };
+  const st = { job: null as { c: Coordinator; http: ReturnType<typeof httpHandler>; ws: ReturnType<typeof wsRoutes>; procs: Bun.Subprocess[]; tokenizer: string; strategy: string } | null, joined: null as { url: string; procs: Bun.Subprocess[] } | null, swarm: null as Swarm | null, seenPub: 0, server: undefined as Bun.Server<undefined> | undefined };
   const root = dirname(ckptPath), baseDir = join(root, "base"), runsDir = join(root, "runs"), evalsDir = join(root, "evals"), dbPath = join(evalsDir, "results.json");
   registerCuda(); // lists the NVIDIA GPU as a backend when there is one
   registerNative(); // and the Rust CPU kernels, when built
@@ -125,6 +125,25 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
   const killWorkers = () => st.job?.procs.forEach((p) => { stopped.add(p); p.kill(); });
   /** Score a finished run or adapter on the eval tasks; the user hears about it either way. */
   const autoEval = (name: string) => evalCkpt(name).then((n) => { if (n) notify("success", `Evaluation of ${name.split(":")[1]} finished`, "/evals", `${n} task(s) scored`); }, (e) => notify("error", `Evaluation of ${name.split(":")[1]} failed`, "/evals", String(e.message ?? e)));
+  /** `n` worker processes training for `url`; the user hears about one that dies while `done()` is still false. */
+  const spawnWorkers = (n: number, url: string, flag: "--local" | "--join", label: string, done: () => boolean) => {
+    const env = { ...process.env, JABUTI_CHUNKS: join(root, "worker-chunks"), JABUTI_CACHE: join(root, "worker-cache") }; // workers keep their own store: assets reach them over the network
+    return Array.from({ length: n }, () => {
+      const p = Bun.spawn([process.execPath, cli, "worker", "--url", url, flag], { stdout: "ignore", stderr: "pipe", env });
+      const stderr = new Response(p.stderr).text(); // read as it comes (a full pipe would block the worker); it says why a worker died
+      void p.exited.then(async (code) => { if (!stopped.has(p) && !done() && code) notify("error", `A training worker stopped unexpectedly`, "/training", `${label} worker process exited with code ${code}: ${workerError(await stderr)}`); });
+      return p;
+    });
+  };
+  const leaveJob = () => { st.joined?.procs.forEach((p) => { stopped.add(p); p.kill(); }); st.joined = null; };
+  /** Lend this machine to a run hosted by another server. */
+  const joinJob = async (b: any) => {
+    const raw = String(b.url ?? "").trim().replace(/\/+$/, ""), url = /^https?:\/\//.test(raw) ? raw : `http://${raw}`;
+    const peek = await fetch(`${url}/job`, { signal: AbortSignal.timeout(10_000) }).then((r) => (r.ok ? r.json() : null), () => null) as { steps?: number } | null;
+    if (!peek?.steps) throw new Error(`no run to join at ${url}: check the address, and that a run is in progress there`);
+    leaveJob();
+    st.joined = { url, procs: spawnWorkers(Math.min(16, Math.max(1, Math.floor(+b.workers) || 1)), url, "--join", `Joined run at ${url}:`, () => false) };
+  };
   const startJob = async (b: any) => {
     if (b.backend && !backends().some((x) => x.id === b.backend)) throw new Error(b.backend === "cuda" ? "no NVIDIA GPU with a CUDA driver was found on this machine" : b.backend === "native" || b.backend === "native-fp8" ? "the native kernels are not built (run `bun run build:native`)" : `unknown backend ${b.backend}`);
     killWorkers();
@@ -133,7 +152,8 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     if (!mix) throw new Error(`unknown mixture ${b.mixture}`);
     await ensureTokenizers(w.tokenizers);
     const policy = await policyOf(), reqs = (await requestsOf()).filter((r) => r.status === "approved");
-    const bad = mix.entries.filter((e) => e.weight > 0).flatMap((e) => { const src = w.sources.find((x) => x.id === e.source)!; return checkSource(policy, src).map((m) => `${src.id}: ${m}`); });
+    const sampled = mix.entries.filter((e) => e.weight > 0 || (e.weightEnd ?? 0) > 0);
+    const bad = sampled.flatMap((e) => { const src = w.sources.find((x) => x.id === e.source)!; return checkSource(policy, src).map((m) => `${src.id}: ${m}`); });
     if (bad.length) throw new Error(`blocked by data policy: ${bad.join("; ")}`);
     w.sources = w.sources.map((x) => ({ ...x, pii: x.pii ?? policy.pii, exclude: reqs.filter((r) => r.source === x.id).map((r) => r.hash) }));
     const ctx = +b.ctx, probe = { vocab: await probeVocab({ sources: w.sources, mixture: mix, tokenizers: w.tokenizers, ctx, cache: process.env.JABUTI_TOKENS }) };
@@ -155,18 +175,16 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
       if ((await loadCheckpoint(tp)).model.cfg.vocab !== model.vocab) throw new Error("teacher and student must share the vocabulary");
       spec.distill = { teacher: tp, alpha: Math.min(1, Math.max(0, b.alpha === undefined ? 0.5 : +b.alpha)), temp: +b.temp || 2 };
     }
-    if (b.viaChunks) {
-      if (spec.distill) { const { ref } = await addPath(store, spec.distill.teacher, `${b.teacher}.ckpt`, "base"); spec.distill.teacher = `ref:${ref}`; } // workers get the base and the datasets by hash from this node instead of from a shared disk
-      spec.peers = [self()];
-      if (rank) { const { ref } = await addPath(store, ckptFile(`base:${b.init}`), `${b.init}.ckpt`, "base"); spec.base = `ref:${ref}`; }
-      const used = new Set(mix.entries.filter((e) => e.weight > 0).map((e) => e.source));
-      spec.sources = await Promise.all(spec.sources.map(async (x) => {
-        if (x.kind !== "folder" || !used.has(x.id)) return x;
-        const { path: _p, kind: _k, ...rest } = x, { ref } = await addPath(store, x.path, x.id, "dataset");
-        return { ...rest, kind: "ref" as const, ref, peers: [self()] };
-      }));
-    }
-    const startedAt = Date.now(), usedSources = mix.entries.filter((e) => e.weight > 0).map((e) => e.source);
+    // every run can be joined from another machine: what it reads from this disk goes into the chunk store, so a joiner fetches it by hash
+    // ponytail: hashes and copies the mixture's data at every start; publish on the first remote join if that gets slow for huge datasets
+    const put = async (path: string, name: string, kind: Kind) => (await addPath(store, path, name, kind)).ref;
+    const share: NonNullable<JobConfig["share"]> = { sources: {}, tokenizers: {} };
+    if (rank) share.base = await put(spec.base!, `${b.init}.ckpt`, "base");
+    if (spec.distill) share.teacher = await put(spec.distill.teacher, `${b.teacher}.ckpt`, "base");
+    for (const x of w.sources) if ((x.kind === "folder" || x.kind === "parallel") && sampled.some((e) => e.source === x.id)) share.sources[x.id] = await put(x.path, x.id, "dataset");
+    for (const t of w.tokenizers ?? []) if (sampled.some((e) => e.tokenizer === t.id)) share.tokenizers[t.id] = await put(t.dir, t.id, "file");
+    spec.share = share;
+    const startedAt = Date.now(), usedSources = sampled.map((e) => e.source);
     const c = new Coordinator(spec, b.strategy === "async" ? asynchronous() : sync(), base && !rank ? getWeights(base.model) : undefined, rank ? base!.model : undefined);
     const tokenizer = mix.entries[0]!.tokenizer, label0 = mix.id;
     c.onStep = async () => {
@@ -191,15 +209,10 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
         await autoEval(`run:${id}`);
       } catch (e) { notify("error", `Saving the result of ${label} failed`, "/training", String((e as Error).message ?? e)); }
     };
-    const env = { ...process.env, JABUTI_CHUNKS: join(root, "worker-chunks"), JABUTI_CACHE: join(root, "worker-cache") }; // workers keep their own store: assets reach them over the network
-    const procs = Array.from({ length: +b.workers }, () => Bun.spawn([process.execPath, cli, "worker", "--url", self()], { stdout: "ignore", stderr: "pipe", env }));
-    for (const p of procs) {
-      const stderr = new Response(p.stderr).text(); // read as it comes (a full pipe would block the worker); it says why a worker died
-      void p.exited.then(async (code) => { if (!stopped.has(p) && !c.done && code) notify("error", `A training worker stopped unexpectedly`, "/training", `${label0} worker process exited with code ${code}: ${workerError(await stderr)}`); });
-    }
+    const procs = spawnWorkers(+b.workers, self(), "--local", label0, () => c.done);
     st.job = { c, http: httpHandler(c), ws: wsRoutes(c), procs, tokenizer, strategy: b.strategy };
   };
-  return { trackJob, untrackJob, workspacePath, ckptPath, st, root, baseDir, runsDir, evalsDir, dbPath, sqlite, hfJobs, kv, notifications, saveNotifications, notify, stopped, pool, MASK, mcpServers, masked, keepSecrets, openrouter, govDir, jsonOr, policyOf, requestsOf, manifestOf, annPath, withAnn, syncOpts, store, seed, refsPath, peersPath, downloads, registry, self, GROUP_TEXT, swarmState, perfPath, perfLive, recordPerf, names, adaptersDir, adapterNames, ckptFile, modelFor, evalCkpt, killWorkers, startJob };
+  return { trackJob, untrackJob, workspacePath, ckptPath, st, root, baseDir, runsDir, evalsDir, dbPath, sqlite, hfJobs, kv, notifications, saveNotifications, notify, stopped, pool, MASK, mcpServers, masked, keepSecrets, openrouter, govDir, jsonOr, policyOf, requestsOf, manifestOf, annPath, withAnn, syncOpts, store, seed, refsPath, peersPath, downloads, registry, self, GROUP_TEXT, swarmState, perfPath, perfLive, recordPerf, names, adaptersDir, adapterNames, ckptFile, modelFor, evalCkpt, killWorkers, startJob, joinJob, leaveJob };
 };
 /** The line of a dead worker's output that says what went wrong. */
 export const workerError = (stderr: string) => (stderr.match(/^.*(Error|error:|panic|out of memory).*$/m)?.[0] ?? stderr.trim().split("\n").at(-1) ?? "").trim().slice(0, 300) || "no error output (killed by the system? check free memory)";

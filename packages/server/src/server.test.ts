@@ -234,7 +234,7 @@ test("api chunk store: node B fetches a base from node A by hash and sees A as s
   A.s.stop(); B.s.stop();
 }, 30_000);
 
-test("api: LoRA job whose workers get the base and the dataset by hash, not from a shared disk", async () => {
+test("api: LoRA job whose another server joins the run and gets the base and the dataset by hash, not from a shared disk", async () => {
   const { GPT } = await import("./features/model/index.ts");
   const { saveCheckpoint } = await import("./features/training/index.ts");
   const { readdirSync, existsSync } = await import("node:fs");
@@ -243,12 +243,20 @@ test("api: LoRA job whose workers get the base and the dataset by hash, not from
   await saveCheckpoint(join(dir, "base", "tiny.ckpt"), new GPT({ vocab: 256, ctx: 16, dim: 16, heads: 2, layers: 1 }), 0, { tokenizer: "text/bytes" });
   await Bun.write(join(dir, "corpus", "a.txt"), "abcabcabc ".repeat(40));
   await call("PUT", "workspace", { sources: [{ id: "c", kind: "folder", modality: "text", path: join(dir, "corpus") }], mixtures: [{ id: "m", entries: [{ source: "c", weight: 1, tokenizer: "text/bytes" }] }] });
-  await call("POST", "train", { init: "tiny", rank: 4, viaChunks: true, mixture: "m", steps: 3, strategy: "sync", workers: 2, batch: 2, ctx: 8, lr: 0.01 });
+  await call("POST", "train", { init: "tiny", rank: 4, mixture: "m", steps: 60, strategy: "sync", workers: 1, batch: 2, ctx: 8, lr: 0.01 });
+  const otherDir = mkdtempSync(join(tmpdir(), "jabuti-joiner-")), other = startServer({ port: 0, workspacePath: join(otherDir, "w.json"), ckptPath: join(otherDir, "m.ckpt") });
+  const there = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${other.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  expect(await there("POST", "join", { url: `http://localhost:${other.server.port}` })).toHaveProperty("error"); // nothing running there
+  expect(await there("POST", "join", { url: `localhost:${s.server.port}`, workers: 1 })).toEqual({ ok: true });
+  expect((await there("GET", "join")).job.steps).toBe(60);
   let st: any;
   for (let i = 0; i < 150 && !st?.adapters?.length; i++) { await Bun.sleep(200); st = await call("GET", "state"); }
   expect(st.adapters.length).toBe(1);
-  expect(existsSync(join(dir, "worker-chunks")) && readdirSync(join(dir, "worker-chunks")).length > 0).toBe(true); // workers pulled chunks over HTTP
-  s.stop();
+  expect(existsSync(join(otherDir, "worker-chunks")) && readdirSync(join(otherDir, "worker-chunks")).length > 0).toBe(true); // the joiner pulled chunks over HTTP
+  expect((await there("GET", "notifications")).filter?.((n: any) => n.level === "error") ?? []).toEqual([]);
+  await there("POST", "leave");
+  expect(await there("GET", "join")).toBeNull();
+  other.stop(); s.stop();
 }, 40_000);
 
 test("api gossip: swarm trains with no coordinator, peers leave and join, a rotating peer's checkpoint appears in the chunk store", async () => {
