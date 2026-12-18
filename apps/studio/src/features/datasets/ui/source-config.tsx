@@ -11,7 +11,7 @@ import { Err } from "@/shared/components/bits";
 import { palette } from "@/shared/components/charts";
 import { useFields } from "@/shared/lib/form";
 import { useDescribe, useParallelReport } from "@/features/datasets/io/hooks";
-import { setLicense, setDedup, removeSource } from "@/features/datasets/app/sources";
+import { setLicense, setDedup, setNearDedup, removeSource } from "@/features/datasets/app/sources";
 import { Source, Tokenizer } from "@/features/workspace/domain/schemas";
 import { useServerState, useSources } from "@/features/workspace/io/hooks";
 
@@ -35,6 +35,9 @@ function SourceForm({ s, toks, onRemoved }: { s: Source; toks: string[]; onRemov
         <Input type="checkbox" className="mt-0.5" checked={!!s.dedup} onChange={(e) => setDedup(s.id, e.target.checked)} />
         <span><span className="font-medium">Drop repeated paragraphs</span><span className="block text-muted-foreground">Removes duplicate paragraphs when this dataset is read for training.</span></span>
       </label>
+      <Field label="Near-duplicate threshold" hint="0 = off. 0.8 also drops paragraphs that are 80% similar to one already kept (boilerplate, lightly edited copies).">
+        <Input key={s.nearDedup ?? 0} type="number" min={0} max={1} step={0.05} defaultValue={s.nearDedup ?? 0} onBlur={(e) => setNearDedup(s.id, +e.target.value)} />
+      </Field>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" onClick={() => desc.mutate(undefined)}>Inspect</Button>
         {s.kind === "parallel" && <Button type="button" variant="outline" onClick={() => par.mutate(undefined)}>Alignment report</Button>}
