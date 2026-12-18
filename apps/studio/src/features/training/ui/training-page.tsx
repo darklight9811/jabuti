@@ -1,61 +1,47 @@
 import { NewRun } from "@/features/training/ui/new-run-dialog";
 import { fileSize } from "@/features/training/helpers/format";
 import { PageHeader } from "@/features/shell/ui/page-header";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
-import { Loader2, Plus, Square, Trash2, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { Loader2, LogOut, Plus, Square, Trash2, TriangleAlert, Users } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Err } from "@/shared/components/bits";
 import { LineChart } from "@/shared/components/charts";
-import { Runs } from "@/features/training/domain/schemas";
+import { Job } from "@/features/training/domain/schemas";
 import { getServerUrl } from "@/shared/lib/server-url";
-import { useJob, useRuns, useStopTraining, useDeleteRun } from "@/features/training/io/hooks";
-import { GossipSwarm } from "@/features/gossip/ui/gossip-swarm";
+import { useJob, useRuns, useStopTraining, useDeleteRun, useJoined, useLeaveRun } from "@/features/training/io/hooks";
+import { JoinRun } from "@/features/training/ui/join-run";
 
-/** Training: the run in progress, the finished runs, and a form to start a new one. */
+/** Training: the run this server hosts, the one it joined, the finished runs, and the ways to start or join one. */
 export function Training() {
   const { data: job } = useJob();
   const runs = useRuns(!!job && !job.done);
-  const [starting, setStarting] = useState(false);
-  const stop = useStopTraining(), del = useDeleteRun();
+  const { data: joined } = useJoined();
+  const [starting, setStarting] = useState(false), [joining, setJoining] = useState(false);
+  const stop = useStopTraining(), del = useDeleteRun(), leave = useLeaveRun();
+  const url = getServerUrl(), local = /\/\/(localhost|127\.0\.0\.1)\b/.test(url);
   const running = !!job && !job.done;
   return (
     <div className="space-y-6">
-      <PageHeader crumbs={[{ label: "Training" }]} title="Training" description={"Train a model on a mixture and keep the finished runs, or try decentralized training with a gossip swarm."}>
+      <PageHeader crumbs={[{ label: "Training" }]} title="Training" description="Train a model on a mixture, alone or together with other machines, and keep the finished runs.">
+        <Button variant="outline" disabled={!!joined} title={joined ? "Leave the joined run first" : undefined} onClick={() => setJoining(true)}><Users /> Join run</Button>
         <Button disabled={running} title={running ? "A run is already in progress" : undefined} onClick={() => setStarting(true)}><Plus /> New run</Button>
       </PageHeader>
-      <Tabs defaultValue="runs">
-        <TabsList><TabsTrigger value="runs">Runs</TabsTrigger><TabsTrigger value="gossip">Gossip swarm</TabsTrigger></TabsList>
-        <TabsContent value="runs" className="space-y-6">
+      {joined && (
+        <RunCard job={joined.job} title={`Joined run at ${joined.url}`}
+          action={<Button size="sm" variant="outline" disabled={leave.isPending} onClick={() => leave.mutate({})}><LogOut /> Leave</Button>}
+          note={<>{joined.alive} of {joined.workers} of your workers running{!joined.job && " · the host is not reporting a run"}</>}>
+          <Err m={leave} />
+        </RunCard>
+      )}
       {job && (
-        <Card>
-          <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="flex items-center gap-2 text-primary">{running ? "Run in progress" : "Last run finished"}<Badge variant={running ? "default" : "secondary"}>{running ? "running" : "done"}</Badge></CardTitle>
-              {running && <Button size="sm" variant="destructive" disabled={stop.isPending} onClick={() => stop.mutate({})}><Square /> Stop</Button>}
-            </div>
-            <CardDescription>Step {job.step}/{job.steps} · {job.workers} workers · {job.strategy} · loss {job.history.at(-1)?.toFixed(3) ?? "–"}{running && job.port && <> · external workers: <code>bun packages/server/src/cli.ts worker --url http://HOST:{job.port}</code></>}</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-3">
-            {running && job.phase && (
-              <p role="status" className={`flex items-center gap-2 text-sm ${job.stalled ? "text-destructive" : "text-muted-foreground"}`}>
-                {job.stalled ? <TriangleAlert className="size-4 shrink-0" /> : <Loader2 className="size-4 shrink-0 animate-spin" />}
-                <span>{job.phase}{!job.stalled && job.sinceStepMs !== undefined && <> · {job.step ? "last step" : "started"} {time(job.sinceStepMs)} ago</>}</span>
-              </p>
-            )}
-            <div className="h-2 overflow-hidden rounded-full bg-muted"><div className={`h-full bg-primary transition-all ${running && !job.stalled && !job.step ? "animate-pulse" : ""}`} style={{ width: running && !job.stalled && !job.step ? "100%" : `${Math.min(100, (job.step / Math.max(1, job.steps)) * 100)}%`, opacity: running && !job.step ? 0.4 : 1 }} /></div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-              {([["Elapsed", time(job.stats.elapsedMs)], [running ? "Time left" : "Finished", running ? (job.stats.etaMs === null ? "–" : time(job.stats.etaMs)) : "done"], ["Speed", job.stats.stepsPerSec === null ? "–" : `${job.stats.stepsPerSec.toFixed(2)} steps/s`], ["Latest loss", num(job.stats.last)], ["Lowest loss", job.stats.min === null ? "–" : `${num(job.stats.min)} (step ${job.stats.minStep})`], ["Average loss", num(job.stats.avg)], ["Last 50 avg", num(job.stats.recent)], ["First loss", num(job.stats.first)]] as [string, string][]).map(([k, v]) => (
-                <div key={k} className="rounded-md border px-3 py-2"><div className="text-xs text-muted-foreground">{k}</div><div className="font-mono text-sm tabular-nums">{v}</div></div>
-              ))}
-            </div>
-            <LineChart values={job.history} label="loss" />
-            <Err m={stop} />
-          </CardContent>
-        </Card>
+        <RunCard job={job} title={running ? "Run in progress" : "Last run finished"}
+          action={running && <Button size="sm" variant="destructive" disabled={stop.isPending} onClick={() => stop.mutate({})}><Square /> Stop</Button>}
+          note={running && <>others can join with <code>{url}</code>{local && " (for other machines, start the server with HOST=0.0.0.0 and use this computer's address; anyone who can reach it has full access)"}</>}>
+          <Err m={stop} />
+        </RunCard>
       )}
       {runs.error && <p className="text-sm text-destructive">{runs.error.message}</p>}
       {runs.data?.length === 0 && <div className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">No finished runs yet.</div>}
@@ -75,11 +61,43 @@ export function Training() {
         </Table></section>
       )}
       <Err m={del} />
-        </TabsContent>
-        <TabsContent value="gossip"><GossipSwarm /></TabsContent>
-      </Tabs>
       <NewRun open={starting} onClose={() => setStarting(false)} />
+      <JoinRun open={joining} onClose={() => setJoining(false)} />
     </div>
+  );
+}
+
+/** Progress of a run, hosted here or joined; `job` is null while a joined host has nothing to report. */
+function RunCard({ job, title, action, note, children }: { job: typeof Job.infer; title: string; action?: ReactNode; note?: ReactNode; children?: ReactNode }) {
+  const running = !!job && !job.done;
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="flex items-center gap-2 text-primary">{title}{job && <Badge variant={running ? "default" : "secondary"}>{running ? "running" : "done"}</Badge>}</CardTitle>
+          {action}
+        </div>
+        <CardDescription>{job && <>Step {job.step}/{job.steps} · {job.workers} workers · {job.strategy} · loss {job.history.at(-1)?.toFixed(3) ?? "–"}{note && " · "}</>}{note}</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        {job && <>
+          {running && job.phase && (
+            <p role="status" className={`flex items-center gap-2 text-sm ${job.stalled ? "text-destructive" : "text-muted-foreground"}`}>
+              {job.stalled ? <TriangleAlert className="size-4 shrink-0" /> : <Loader2 className="size-4 shrink-0 animate-spin" />}
+              <span>{job.phase}{!job.stalled && job.sinceStepMs !== undefined && <> · {job.step ? "last step" : "started"} {time(job.sinceStepMs)} ago</>}</span>
+            </p>
+          )}
+          <div className="h-2 overflow-hidden rounded-full bg-muted"><div className={`h-full bg-primary transition-all ${running && !job.stalled && !job.step ? "animate-pulse" : ""}`} style={{ width: running && !job.stalled && !job.step ? "100%" : `${Math.min(100, (job.step / Math.max(1, job.steps)) * 100)}%`, opacity: running && !job.step ? 0.4 : 1 }} /></div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+            {([["Elapsed", time(job.stats.elapsedMs)], [running ? "Time left" : "Finished", running ? (job.stats.etaMs === null ? "–" : time(job.stats.etaMs)) : "done"], ["Speed", job.stats.stepsPerSec === null ? "–" : `${job.stats.stepsPerSec.toFixed(2)} steps/s`], ["Latest loss", num(job.stats.last)], ["Lowest loss", job.stats.min === null ? "–" : `${num(job.stats.min)} (step ${job.stats.minStep})`], ["Average loss", num(job.stats.avg)], ["Last 50 avg", num(job.stats.recent)], ["First loss", num(job.stats.first)]] as [string, string][]).map(([k, v]) => (
+              <div key={k} className="rounded-md border px-3 py-2"><div className="text-xs text-muted-foreground">{k}</div><div className="font-mono text-sm tabular-nums">{v}</div></div>
+            ))}
+          </div>
+          <LineChart values={job.history} label="loss" />
+        </>}
+        {children}
+      </CardContent>
+    </Card>
   );
 }
 

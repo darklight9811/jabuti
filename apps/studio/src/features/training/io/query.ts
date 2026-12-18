@@ -2,7 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { type } from "arktype";
 import { api } from "@/shared/lib/api";
 import { Ok, act } from "@/shared/lib/query";
-import { Job, Runs } from "../domain/schemas";
+import { Job, Joined, Runs } from "../domain/schemas";
 
 const REFRESH = [["job"], ["perf"], ["runs"]];
 export const jobQuery = () => queryOptions({ queryKey: ["job"], queryFn: () => api(Job, "GET", "job"), refetchInterval: 1000 });
@@ -10,6 +10,9 @@ export const backendsQuery = () => queryOptions({ queryKey: ["backends"], queryF
 export const runsQuery = (polling: boolean) => queryOptions({ queryKey: ["runs"], queryFn: () => api(Runs, "GET", "runs"), refetchOnMount: "always", refetchInterval: polling ? 3000 : false });
 export const startTraining = act(Ok, "POST", "train", REFRESH);
 export const stopTraining = act(Ok, "POST", "stop", REFRESH);
+export const joinedQuery = () => queryOptions({ queryKey: ["join"], queryFn: () => api(Joined, "GET", "join"), refetchInterval: 1000 });
+export const joinRun = act(Ok, "POST", "join", [["join"]]);
+export const leaveRun = act(Ok, "POST", "leave", [["join"]]);
 export const deleteRun = act(Ok, "DELETE", (b: { name: string; kind: string }) => `run?kind=${b.kind}&name=${encodeURIComponent(b.name)}`, [["runs"]]);
 
 const Estimate = type({ gflops: "number", stepSeconds: "number", totalSeconds: "number" });
