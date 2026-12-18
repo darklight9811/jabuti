@@ -1,8 +1,9 @@
 import { addPath, chunkRoutes, ChunkStore, type Kind } from "./features/chunks/index.ts";
-import { mkdirSync, readdirSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadWorkspace } from "./features/datasets/index.ts";
+import { cleanCopy, loadWorkspace, openSource } from "./features/datasets/index.ts";
 import { T } from "./features/onboarding/index.ts";
 import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig } from "./features/distributed/index.ts";
 import { loadDb, loadTasks, record, runCodeTask, runTask, saveDb } from "./features/evals/index.ts";
@@ -155,7 +156,8 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     const sampled = mix.entries.filter((e) => e.weight > 0 || (e.weightEnd ?? 0) > 0);
     const bad = sampled.flatMap((e) => { const src = w.sources.find((x) => x.id === e.source)!; return checkSource(policy, src).map((m) => `${src.id}: ${m}`); });
     if (bad.length) throw new Error(`blocked by data policy: ${bad.join("; ")}`);
-    w.sources = w.sources.map((x) => ({ ...x, pii: x.pii ?? policy.pii, exclude: reqs.filter((r) => r.source === x.id).map((r) => r.hash) }));
+    // "clean the data": PII is redacted (or dropped) and repeated paragraphs removed even where a source does not ask, and the shared files are rewritten to match
+    w.sources = w.sources.map((x) => { const pii = x.pii ?? policy.pii; return { ...x, pii, exclude: reqs.filter((r) => r.source === x.id).map((r) => r.hash), ...(b.cleanData ? { pii: pii === "drop" ? pii : "redact" as const, dedup: true } : {}) }; });
     const ctx = +b.ctx, probe = { vocab: await probeVocab({ sources: w.sources, mixture: mix, tokenizers: w.tokenizers, ctx, cache: process.env.JABUTI_TOKENS }) };
     const base = b.init ? await loadCheckpoint(join(baseDir, `${b.init}.ckpt`)) : null;
     const rank = +b.rank || 0;
@@ -181,7 +183,13 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     const share: NonNullable<JobConfig["share"]> = { sources: {}, tokenizers: {} };
     if (rank) share.base = await put(spec.base!, `${b.init}.ckpt`, "base");
     if (spec.distill) share.teacher = await put(spec.distill.teacher, `${b.teacher}.ckpt`, "base");
-    for (const x of w.sources) if ((x.kind === "folder" || x.kind === "parallel") && sampled.some((e) => e.source === x.id)) share.sources[x.id] = await put(x.path, x.id, "dataset");
+    const putClean = async (x: Parameters<typeof cleanCopy>[0]) => {
+      const dir = mkdtempSync(join(tmpdir(), "jabuti-clean-"));
+      try { await cleanCopy(x, dir); return await put(dir, x.id, "dataset"); } finally { rmSync(dir, { recursive: true, force: true }); }
+    };
+    for (const x of w.sources) if ((x.kind === "folder" || x.kind === "parallel") && sampled.some((e) => e.source === x.id)) share.sources[x.id] = b.cleanData ? await putClean(x) : await put(x.path, x.id, "dataset");
+    // inline text travels inside the job itself
+    if (b.cleanData) spec.sources = await Promise.all(spec.sources.map(async (x) => (x.kind === "inline" ? { ...x, text: (await Array.fromAsync(openSource(x).samples(), (s) => String(s.raw))).join("") } : x)));
     for (const t of w.tokenizers ?? []) if (sampled.some((e) => e.tokenizer === t.id)) share.tokenizers[t.id] = await put(t.dir, t.id, "file");
     spec.share = share;
     const startedAt = Date.now(), usedSources = sampled.map((e) => e.source);
