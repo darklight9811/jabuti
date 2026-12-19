@@ -33,7 +33,7 @@ export const parallelReport = (source: string) => act(Parallel, "GET", () => `pa
 
 export const importScrape = act(Started, "POST", "datasets/scrape", [["hf-jobs"]]);
 export const importText = act(Started, "POST", "datasets/text", [["hf-jobs"]]);
-export const importGit = act(Started, "POST", "datasets/git", [["hf-jobs"]]);
+export const importGit = act(Started, "POST", "datasets/git", [["hf-jobs"], ...REFRESH]);
 export const importOpenRouter = act(Started, "POST", "datasets/openrouter", [["hf-jobs"]]);
 export const searchHf = (term: string) => api(HfList, "GET", `huggingface/search?q=${enc(term)}`);
 export const startHfImport = act(HfStarted, "POST", "datasets/huggingface", [["hf-jobs"], ...REFRESH]);

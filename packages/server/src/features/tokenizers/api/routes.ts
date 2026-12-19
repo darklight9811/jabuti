@@ -1,5 +1,6 @@
 import { dirname, join } from "node:path";
 import { loadWorkspace, openSource, saveWorkspace } from "../../datasets/index.ts";
+import { imported } from "../../hub/index.ts";
 import { refused } from "../../evals/index.ts";
 import { BPE, compare, efficiency, ensureTokenizers, get, list, register, saveBPE, trainBPEWeighted, unregister } from "../index.ts";
 import { json, type Ctx } from "../../../context.ts";
@@ -69,6 +70,7 @@ export const routes =
             modality,
             vocabSize,
             custom: custom.has(id),
+            imported: imported(c, w.tokenizers, id),
             usedBy: w.mixtures.filter((m) => m.entries.some((e) => e.tokenizer === id)).map((m) => m.id),
           })),
         );

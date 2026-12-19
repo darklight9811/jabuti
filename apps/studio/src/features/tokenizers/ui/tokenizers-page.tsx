@@ -74,7 +74,7 @@ export function Tokenizers() {
                         <Play /> Try
                       </Button>
                     )}
-                    {t.custom && t.id.startsWith("bpe/") && (
+                    {t.custom && !t.imported && t.id.startsWith("bpe/") && (
                       <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setExporting({ kind: "tokenizer", name: t.id })}>
                         <Upload /> Export
                       </Button>

@@ -1,6 +1,6 @@
 import { type } from "arktype";
 
-export const Tokenizers = type({ id: "string", modality: "string", vocabSize: "number", custom: "boolean", usedBy: "string[]" }).array();
+export const Tokenizers = type({ id: "string", modality: "string", vocabSize: "number", custom: "boolean", imported: "boolean", usedBy: "string[]" }).array();
 export type Tok = (typeof Tokenizers.infer)[number];
 export const Tokenized = type({ ids: "number[]", pieces: "string[]", count: "number" });
 export const Compared = type({ id: "string", tokens: "number", tokensPerWord: "number", charsPerToken: "number" }).array();

@@ -31,8 +31,8 @@ function SourceForm({ s, toks, onRemoved }: { s: Source; toks: string[]; onRemov
         <Field label="Kind">
           <Input value={`${s.modality} ${s.kind}`} readOnly disabled />
         </Field>
-        <Field label={s.kind === "inline" ? "Text" : s.kind === "huggingface" ? "Dataset" : "Path"} className="sm:col-span-2">
-          <Input value={s.path ?? s.text?.slice(0, 200) ?? (s.dataset ? `${s.dataset} (${s.config}/${s.split})` : "")} readOnly disabled />
+        <Field label={s.kind === "inline" ? "Text" : s.kind === "huggingface" ? "Dataset" : s.kind === "git" ? "Repository" : "Path"} className="sm:col-span-2">
+          <Input value={s.path ?? s.url ?? s.text?.slice(0, 200) ?? (s.dataset ? `${s.dataset} (${s.config}/${s.split})` : "")} readOnly disabled />
         </Field>
         <Field label="Licence" hint={s.license ? undefined : "Missing: the release gate will block training on this."}>
           <Input key={s.license ?? ""} placeholder="e.g. CC-BY-4.0" defaultValue={s.license ?? ""} onBlur={(e) => setLicense(s.id, e.target.value)} />

@@ -71,7 +71,7 @@ export const TOOLS: Tool[] = [
   {
     name: "import_git_dataset",
     description: "Create a dataset from the text files of a git repository.",
-    props: { name: s("Dataset name"), url: s("Repository URL"), license: s("Licence, optional") },
+    props: { name: s("Dataset name"), url: s("Repository URL"), license: s("Licence, optional"), stream: { type: "boolean", description: "Fetch it each time it is read instead of keeping a copy" } },
     required: ["name", "url"],
     run: (x) => send("POST", "datasets/git", x),
   },

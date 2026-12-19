@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { loadWorkspace, openSource, type SourceConfig } from "../../datasets/index.ts";
 import { toGPT2 } from "../../model/index.ts";
 import { writeSafetensors } from "../../model/io/safetensors.ts";
@@ -10,6 +10,10 @@ import type { HubFile, RepoType } from "../io/upload.ts";
 
 export type Kind = "dataset" | "run" | "base" | "adapter" | "tokenizer";
 export const repoType = (kind: Kind): RepoType => (kind === "dataset" ? "dataset" : "model");
+
+/** What came from Hugging Face is not sent back there: it is someone else's, and already published. */
+const HUB_ORIGIN = /^(huggingface:|https?:\/\/([\w-]+\.)?(huggingface\.co|hf\.co)\/)/i;
+const refuse = (what: string) => new Error(`this ${what} came from Hugging Face: it is not exported back`);
 
 const card = (title: string, body: string[], meta: Record<string, string> = {}) =>
   `---\n${Object.entries(meta)
@@ -23,13 +27,14 @@ export const collect = async (c: Ctx, kind: Kind, name: string): Promise<(tmp: s
   if (kind === "dataset") {
     const src = w.sources.find((s) => s.id === name);
     if (!src) throw new Error("no such dataset");
-    if (src.kind === "huggingface") throw new Error("this dataset is streamed from Hugging Face: it is already there");
+    if (src.kind === "huggingface" || HUB_ORIGIN.test(src.origin ?? "") || (src.kind === "git" && HUB_ORIGIN.test(src.url))) throw refuse("dataset");
     openSource(src); // refuses evaluation folders, which are held out
     return (tmp) => datasetFiles(src, tmp);
   }
   if (kind === "tokenizer") {
     const tok = get(name);
     if (!(tok instanceof BPE)) throw new Error("only BPE tokenizers can be exported");
+    if (imported(c, w.tokenizers, name)) throw refuse("tokenizer");
     return async (tmp) => {
       await saveBPE(tmp, tok);
       return [
@@ -43,7 +48,17 @@ export const collect = async (c: Ctx, kind: Kind, name: string): Promise<(tmp: s
   const ext = kind === "adapter" ? ".adapter" : ".ckpt",
     file = join(kind === "adapter" ? c.adaptersDir : kind === "base" ? c.baseDir : c.runsDir, name + ext);
   if (!existsSync(file)) throw new Error("no such model");
+  // a base model imported from a GPT-2 style folder is a downloaded checkpoint; what you train or merge on it is yours
+  if (kind === "base" && (await header(file)).imported) throw refuse("model");
   return (tmp) => modelFiles(kind, name, file, ext, tmp);
+};
+
+const header = async (file: string) => JSON.parse((await Bun.file(file).slice(0, 16384).text()).split("\n")[0]!) as { tokenizer?: string; base?: string; imported?: string };
+
+/** A tokenizer that was not trained here: it came with an imported checkpoint. */
+export const imported = (c: Ctx, specs: { id: string; dir?: string }[] | undefined, id: string) => {
+  const dir = specs?.find((t) => t.id === id)?.dir;
+  return !!dir && !resolve(dir).startsWith(resolve(dirname(c.ckptPath), "tokenizers") + sep);
 };
 
 /** Text goes through the source's own reader, so PII rules, deletions and dedup hold for what leaves this machine too. */
@@ -83,7 +98,7 @@ const datasetFiles = async (src: SourceConfig, tmp: string) => {
 
 const modelFiles = async (kind: "run" | "base" | "adapter", name: string, file: string, ext: string, tmp: string) => {
   const files: HubFile[] = [{ path: name + ext, file }],
-    head = JSON.parse((await Bun.file(file).slice(0, 16384).text()).split("\n")[0]!) as { tokenizer?: string; base?: string },
+    head = await header(file),
     tok = head.tokenizer ? get(head.tokenizer) : undefined;
   if (tok instanceof BPE) {
     await saveBPE(tmp, tok);

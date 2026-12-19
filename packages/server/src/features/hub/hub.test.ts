@@ -51,6 +51,16 @@ test("export to Hugging Face: a dataset goes out redacted and private, and a pub
     expect((await call("POST", "huggingface/export", { kind: "dataset", name: "pt" })).error).toContain("token");
     await call("PUT", "settings/huggingface", { token: "hf_good" });
     expect(await call("GET", "settings/huggingface")).toEqual({ keySet: true, keyHint: "good" });
+    await call("PUT", "workspace", {
+      sources: [
+        { id: "pt", kind: "inline", modality: "text", text: "escreva para ana@example.com", pii: "redact" },
+        { id: "theirs", kind: "inline", modality: "text", text: "x", origin: "huggingface:org/set" },
+      ],
+      mixtures: [],
+    });
+    expect((await call("POST", "huggingface/export", { kind: "dataset", name: "theirs" })).error).toContain("came from Hugging Face");
+    await saveCheckpoint(join(dir, "base", "gpt2.ckpt"), new GPT({ vocab: 256, ctx: 8, dim: 8, heads: 2, layers: 1 }, 1, false), 0, { imported: "C:/models/gpt2" });
+    expect((await call("POST", "huggingface/export", { kind: "base", name: "gpt2" })).error).toContain("came from Hugging Face");
     expect((await call("POST", "huggingface/export", { kind: "dataset", name: "pt", repo: "public" })).error).toContain("is public");
     expect((await call("POST", "huggingface/export", { kind: "dataset", name: "pt" })).repo).toBe("ana/pt");
     for (let i = 0; i < 100 && !hub.commits.length; i++) await Bun.sleep(20);

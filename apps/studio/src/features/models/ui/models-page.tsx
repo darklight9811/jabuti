@@ -177,9 +177,11 @@ export function ModelsPage() {
                             >
                               <Download /> Export file
                             </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => setExporting({ kind: m.kind, name: m.name })}>
-                              <Upload /> Export to Hugging Face…
-                            </DropdownMenuItem>
+                            {!(m.kind === "base" && m.origin?.startsWith("imported")) && (
+                              <DropdownMenuItem onSelect={() => setExporting({ kind: m.kind, name: m.name })}>
+                                <Upload /> Export to Hugging Face…
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuItem className="text-destructive" onSelect={() => remove(m)}>
                               <Trash2 /> Delete
                             </DropdownMenuItem>
