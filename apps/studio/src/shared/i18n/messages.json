@@ -4130,5 +4130,9 @@
  "step {0}/{1} · {2} worker(s) · {3} · loss {4}": [
   "passo {0}/{1} · {2} worker(s) · {3} · perda {4}",
   "第 {0}/{1} 步 · {2} 个工作进程 · {3} · 损失 {4}"
+ ],
+ "The model asked for a tool. Turn on Tools under the message box to let it run.": [
+  "O modelo pediu uma ferramenta. Ligue Ferramentas abaixo da caixa de mensagem para que ela rode.",
+  "模型请求使用工具。请在消息框下方开启“工具”以允许运行。"
  ]
 }
