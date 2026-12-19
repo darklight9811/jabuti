@@ -227,9 +227,15 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "train_tokenizer",
-    description: "Train a byte-pair-encoding tokenizer on a dataset source.",
-    props: { name: s("Tokenizer name"), source: s("Source name"), vocab: n("Vocabulary size, default 1000"), extend: s("Existing tokenizer to extend, optional") },
-    required: ["name", "source"],
+    description: "Train a byte-pair-encoding tokenizer on a dataset source or a mixture (give one of the two).",
+    props: {
+      name: s("Tokenizer name"),
+      source: s("Source name"),
+      mixture: s("Mixture id, instead of a source"),
+      vocab: n("Vocabulary size, default 1000"),
+      extend: s("Existing tokenizer to extend, optional"),
+    },
+    required: ["name"],
     run: (x) => send("POST", "tokenizer/train", x),
   },
   {

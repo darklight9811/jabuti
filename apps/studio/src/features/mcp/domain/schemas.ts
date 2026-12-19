@@ -4,7 +4,7 @@ export const McpServer = type({
   id: "string",
   name: "string",
   enabled: "boolean",
-  transport: "'stdio' | 'http'",
+  transport: "'stdio' | 'http' | 'builtin'",
   "command?": "string",
   "args?": "string[]",
   "env?": "Record<string, string>",
