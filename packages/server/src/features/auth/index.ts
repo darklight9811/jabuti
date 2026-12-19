@@ -1,7 +1,15 @@
 import type { Db } from "../db/index.ts";
+import { networkInterfaces } from "node:os";
 import { newKey } from "./join-key.ts";
 
 export * from "./join-key.ts";
+
+/** This machine's first address on its network, for the link an owner shares: "localhost" means nothing to anyone else.
+ *  ponytail: with several networks (VPN, virtual adapters) it may pick the wrong one; let the owner choose if that bites. */
+const lanAddress = () =>
+  Object.values(networkInterfaces())
+    .flat()
+    .find((i) => i?.family === "IPv4" && !i.internal)?.address;
 
 /**
  * Accounts and sessions. The first account registered is the owner; after that only the owner adds (or removes) accounts.
@@ -119,7 +127,7 @@ export const makeAuth = (kv: () => Db) => {
         return reply({ share: sharesStats() });
       }
       case "GET /api/auth/join-key":
-        return owner ? reply({ key: joinKey(), fixed: !!process.env.JABUTI_JOIN_KEY }) : fail("owner only", 403);
+        return owner ? reply({ key: joinKey(), fixed: !!process.env.JABUTI_JOIN_KEY, address: lanAddress() }) : fail("owner only", 403);
       case "POST /api/auth/join-key": {
         if (!owner) return fail("owner only", 403);
         if (process.env.JABUTI_JOIN_KEY) return fail("the key is set by JABUTI_JOIN_KEY", 400);

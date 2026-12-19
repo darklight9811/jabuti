@@ -14,6 +14,7 @@ import { getServerUrl } from "@/shared/lib/server-url";
 import { download } from "@/shared/lib/api";
 import { useJob, useRuns, useStopTraining, useDeleteRun, useJoined, useLeaveRun } from "@/features/training/io/hooks";
 import { JoinRun } from "@/features/training/ui/join-run";
+import { ShareRun } from "@/features/training/ui/share-run";
 
 /** Training: the run this server hosts, the one it joined, the finished runs, and the ways to start or join one. */
 export function Training() {
@@ -62,16 +63,19 @@ export function Training() {
           title={running ? "Run in progress" : "Last run finished"}
           action={
             running && (
-              <Button size="sm" variant="destructive" disabled={stop.isPending} onClick={() => stop.mutate({})}>
-                <Square /> Stop
-              </Button>
+              <div className="flex gap-2">
+                <ShareRun />
+                <Button size="sm" variant="destructive" disabled={stop.isPending} onClick={() => stop.mutate({})}>
+                  <Square /> Stop
+                </Button>
+              </div>
             )
           }
           note={
             running && (
               <>
                 others can join with <code>{url}</code>
-                {local && " (for other machines, start the server with HOST=0.0.0.0 and use this computer's address). They need the join key from Settings, Account"}
+                {local && " (for other machines, start the server with HOST=0.0.0.0)"}. They need the join key: the Share button copies both
               </>
             )
           }

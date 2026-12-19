@@ -35,6 +35,6 @@ export const useChangePassword = () => useMutation(act(Ok, "POST", "auth/passwor
 const Share = type({ share: "boolean" });
 export const useShareStats = () => useQuery({ queryKey: ["auth", "share-stats"], queryFn: () => api(Share, "GET", "auth/share-stats") });
 export const useSetShareStats = () => useMutation(act(Share, "POST", "auth/share-stats", [["auth", "share-stats"]])());
-const JoinKey = type({ key: "string", fixed: "boolean" });
+const JoinKey = type({ key: "string", fixed: "boolean", "address?": "string" });
 export const useJoinKey = () => useQuery({ queryKey: ["auth", "join-key"], queryFn: () => api(JoinKey, "GET", "auth/join-key") });
 export const useNewJoinKey = () => useMutation(act(JoinKey, "POST", "auth/join-key", [["auth", "join-key"]])());

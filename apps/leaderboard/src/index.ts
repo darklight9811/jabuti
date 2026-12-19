@@ -3,6 +3,22 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { isDatasetId, type RunStats } from "@jabuti/server/src/features/telemetry/index.ts";
 import { dataPage, home, SCRIPT } from "./pages.ts";
+// three.js and the scene are served from here (embedded in the compiled binary), so the page loads nothing from anyone else
+// @ts-ignore: a file path, not a module (by folder: the package does not export its core file)
+import scene from "./scene.js" with { type: "file" };
+// @ts-ignore: a file path, not a module (by folder: the package does not export its core file)
+import three from "../node_modules/three/build/three.module.js" with { type: "file" };
+// @ts-ignore: a file path, not a module (by folder: the package does not export its core file)
+import threeCore from "../node_modules/three/build/three.core.js" with { type: "file" };
+
+const FILES: Record<string, string> = { "GET /scene.js": scene, "GET /three.js": three, "GET /three.core.js": threeCore };
+const gzipped = new Map<string, Uint8Array<ArrayBuffer>>(); // three.js is large as text: compressed once, on first ask
+const script = async (req: Request, path: string) => {
+  const headers: Record<string, string> = { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600", vary: "accept-encoding" };
+  if (!req.headers.get("accept-encoding")?.includes("gzip")) return new Response(Bun.file(path), { headers });
+  if (!gzipped.has(path)) gzipped.set(path, Bun.gzipSync(await Bun.file(path).bytes()));
+  return new Response(gzipped.get(path)!, { headers: { ...headers, "content-encoding": "gzip" } });
+};
 
 /** The community statistics: takes anonymous finished runs (POST /runs) and shows them on a landing page (GET /) and a data page (GET /data). No accounts, no addresses stored. */
 
@@ -54,8 +70,8 @@ export const parseRun = (x: unknown): RunStats | null => {
 /** Who to count a request against. Behind a proxy (TRUST_PROXY) every socket is the proxy's, so take the address it appended: earlier ones are the client's say-so. */
 export const callerOf = (req: Request, socket: string | undefined, proxied = !!process.env.TRUST_PROXY) => (proxied && req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim()) || socket;
 
-// only the landing page's own script may run: it is allowed by its hash
-const CSP = `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${new Bun.CryptoHasher("sha256").update(SCRIPT).digest("base64")}'`;
+// only the landing page's own scripts may run: the inline one by its hash, the scene from this server
+const CSP = `default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'sha256-${new Bun.CryptoHasher("sha256").update(SCRIPT).digest("base64")}'`;
 
 export const makeLeaderboard = (file: string, perHour = 60) => {
   if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
@@ -67,6 +83,7 @@ export const makeLeaderboard = (file: string, perHour = 60) => {
   return async (req: Request, ip = "local"): Promise<Response> => {
     const url = new URL(req.url),
       route = `${req.method} ${url.pathname}`;
+    if (FILES[route]) return script(req, FILES[route]);
     if (route === "POST /runs") {
       const now = Math.floor(Date.now() / 3_600_000);
       if (now !== hour) {

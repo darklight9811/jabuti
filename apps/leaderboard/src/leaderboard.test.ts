@@ -153,11 +153,23 @@ test("the landing page stands empty, shares recipes, and only allows its own scr
   await handle(post(stats));
   const res = await view(),
     html = await res.text(),
-    script = html.match(/<script>([\s\S]*)<\/script>/)![1]!;
+    script = html.match(/<script>([\s\S]*?)<\/script>/)![1]!;
   expect(html).toContain('class="place"');
   expect(html).toContain("extra workers lent");
   expect(html).not.toMatch(/🥇|podium is|leaderboard/i);
   expect(html).toContain("Best settings so far");
   expect(res.headers.get("content-security-policy")).toContain(new Bun.CryptoHasher("sha256").update(script).digest("base64"));
   expect(() => new Function(script)).not.toThrow(); // it is written as a string, so nothing else checks its syntax
+});
+
+test("the landing page's 3D scene and three.js come from this server", async () => {
+  const handle = makeLeaderboard(":memory:");
+  for (const file of ["scene.js", "three.js", "three.core.js"]) {
+    const res = await handle(new Request(`http://x/${file}`));
+    expect(res.headers.get("content-type")).toStartWith("text/javascript");
+    const code = await res.text();
+    expect(() => new Bun.Transpiler({ loader: "js" }).scan(code)).not.toThrow();
+  }
+  // the core file is asked for by the name the module imports it with
+  expect(await (await handle(new Request("http://x/three.js"))).text()).toContain("./three.core.js");
 });
