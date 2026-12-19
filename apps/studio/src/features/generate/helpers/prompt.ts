@@ -4,4 +4,4 @@ import type { Gen, Opts } from "../domain/schemas";
 export const wrap = (o: Opts) => (o.template === "instruction" ? `### Instrução:\n${o.prompt}\n\n### Resposta:\n` : o.prompt);
 /** What a past generation actually sent. */
 export const wrapped = (g: Gen) => wrap({ ...g.opts, prompt: g.prompt });
-export const modelLabel = (m: string) => (m === "latest" ? "latest run" : m.replace(":", " "));
+export const modelLabel = (m: string) => (m === "latest" ? "latest run" : m === "training" ? "run in progress" : m.replace(":", " "));

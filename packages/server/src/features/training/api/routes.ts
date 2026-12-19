@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from "node:f
 import { join } from "node:path";
 import { memoryMode } from "../app/step.ts";
 import { quantizeCheckpoint } from "../index.ts";
+import { listPaused, removePaused } from "../io/paused.ts";
 import { get } from "../../tokenizers/index.ts";
 import { json, type Ctx } from "../../../context.ts";
 
@@ -62,7 +63,7 @@ export const runPhase = (j: { done: boolean; step: number; joined: number; spawn
 export const routes =
   (c: Ctx) =>
   async (key: string, q: URLSearchParams, body: any): Promise<Response | undefined> => {
-    const { st, baseDir, runsDir, adaptersDir, ckptFile, killWorkers, startJob, joinJob, leaveJob } = c;
+    const { st, baseDir, runsDir, adaptersDir, ckptFile, killWorkers, startJob, resumeJob, pausedDir, joinJob, leaveJob } = c;
     switch (key) {
       case "GET /api/runs": {
         // finished training outputs: full checkpoints and LoRA adapters, newest first
@@ -111,6 +112,21 @@ export const routes =
       case "POST /api/train":
         await startJob(body);
         return json({ ok: true });
+      case "GET /api/paused":
+        // unfinished runs saved to disk, except the one running now
+        return json((await listPaused(pausedDir)).filter((r) => !st.job || st.job.c.done || r.id !== st.job.id).map(({ body, model: _, ...r }) => ({ ...r, name: String(body.mixture) })));
+      case "POST /api/pause":
+        if (!st.job || st.job.c.done) throw new Error("no run to pause");
+        if (body.atLevelEnd !== undefined) st.job.pauseAtLevelEnd = !!body.atLevelEnd;
+        else await st.job.pause();
+        return json({ ok: true });
+      case "POST /api/resume":
+        await resumeJob(String(body.id));
+        return json({ ok: true });
+      case "DELETE /api/paused":
+        if (st.job && !st.job.c.done && st.job.id === q.get("id")) throw new Error("this run is in progress: stop it instead");
+        removePaused(pausedDir, String(q.get("id")));
+        return json({ ok: true });
       case "POST /api/join":
         await joinJob(body);
         return json({ ok: true });
@@ -134,6 +150,7 @@ export const routes =
       case "POST /api/stop":
         if (st.job && !st.job.c.done) c.notify("info", "Training stopped", "/training", `Stopped at step ${st.job.c.step} of ${st.job.c.job.steps}`);
         killWorkers();
+        await st.job?.discard();
         st.job = null;
         return json({ ok: true });
       case "GET /api/job":
@@ -156,6 +173,8 @@ export const routes =
             }),
             sinceStepMs: Date.now() - (st.job.c.history.at(-1)?.at ?? st.job.c.startedAt),
             tokenizer: st.job.tokenizer,
+            level: st.job.level(),
+            pauseAtLevelEnd: st.job.pauseAtLevelEnd,
             privacy: st.job.c.job.privacy ? { ...st.job.c.job.privacy, epsilon: st.job.c.accountant.epsilon, rounds: st.job.c.accountant.rounds, delta: st.job.c.accountant.delta } : null,
             port: st.server!.port,
           },

@@ -35,7 +35,18 @@ export const importScrape = act(Started, "POST", "datasets/scrape", [["hf-jobs"]
 export const importText = act(Started, "POST", "datasets/text", [["hf-jobs"]]);
 export const importGit = act(Started, "POST", "datasets/git", [["hf-jobs"], ...REFRESH]);
 export const importOpenRouter = act(Started, "POST", "datasets/openrouter", [["hf-jobs"]]);
-export const searchHf = (term: string) => api(HfList, "GET", `huggingface/search?q=${enc(term)}`);
+/** With nothing to search for: what jabuti users train on most, else the Hub's most downloaded. */
+export const hfSearchQuery = (term: string) =>
+  queryOptions({
+    queryKey: ["hf-search", term],
+    queryFn: async () => {
+      // an older model server has no popular list: fall back quietly
+      const popular = term.trim() ? [] : await api(HfList, "GET", "huggingface/popular").catch(() => []);
+      return popular.length ? popular : api(HfList, "GET", `huggingface/search?q=${enc(term)}`);
+    },
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
 export const startHfImport = act(HfStarted, "POST", "datasets/huggingface", [["hf-jobs"], ...REFRESH]);
 export const retryJob = act(type({ ok: "boolean" }), "POST", (b: { id: string }) => `jobs/retry?id=${b.id}`, [["hf-jobs"], ["notifications"]]);
 export const dismissJob = act(type({ ok: "boolean" }), "DELETE", (b: { id: string }) => `jobs?id=${b.id}`, [["hf-jobs"], ["datasets"], ["state"]]);

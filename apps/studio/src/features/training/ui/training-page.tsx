@@ -1,18 +1,19 @@
 import { NewRun } from "@/features/training/ui/new-run-dialog";
 import { fileSize } from "@/features/training/helpers/format";
 import { PageHeader } from "@/features/shell/ui/page-header";
-import { Loader2, LogOut, Plus, Square, Trash2, TriangleAlert, Users } from "lucide-react";
+import { Loader2, LogOut, Pause, Play, Plus, Square, Trash2, TriangleAlert, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Input } from "@/shared/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Err } from "@/shared/components/bits";
 import { LineChart } from "@/shared/components/charts";
 import { Job } from "@/features/training/domain/schemas";
 import { getServerUrl } from "@/shared/lib/server-url";
-import { download } from "@/shared/lib/api";
-import { useJob, useRuns, useStopTraining, useDeleteRun, useJoined, useLeaveRun } from "@/features/training/io/hooks";
+import { LossReport } from "@/features/training/ui/loss-report";
+import { useJob, useRuns, useStopTraining, useDeleteRun, useJoined, useLeaveRun, usePaused, usePauseTraining, useResumeTraining, useDiscardPaused } from "@/features/training/io/hooks";
 import { JoinRun } from "@/features/training/ui/join-run";
 import { ShareRun } from "@/features/training/ui/share-run";
 
@@ -22,10 +23,15 @@ export function Training() {
   const runs = useRuns(!!job && !job.done);
   const { data: joined } = useJoined();
   const [starting, setStarting] = useState(false),
-    [joining, setJoining] = useState(false);
+    [joining, setJoining] = useState(false),
+    [report, setReport] = useState<string | null>(null);
   const stop = useStopTraining(),
     del = useDeleteRun(),
-    leave = useLeaveRun();
+    leave = useLeaveRun(),
+    pause = usePauseTraining(),
+    resume = useResumeTraining(),
+    discard = useDiscardPaused();
+  const { data: paused } = usePaused();
   const url = getServerUrl(),
     local = /\/\/(localhost|127\.0\.0\.1)\b/.test(url);
   const running = !!job && !job.done;
@@ -65,7 +71,15 @@ export function Training() {
             running && (
               <div className="flex gap-2">
                 <ShareRun />
-                <Button size="sm" variant="destructive" disabled={stop.isPending} onClick={() => stop.mutate({})}>
+                <Button size="sm" disabled={pause.isPending} title="Saves the run and frees the GPU. Resume it whenever you like." onClick={() => pause.mutate({})}>
+                  <Pause /> Pause
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  disabled={stop.isPending}
+                  onClick={() => confirm("Stop and throw away this run's progress? To continue later, use Pause instead.") && stop.mutate({})}
+                >
                   <Square /> Stop
                 </Button>
               </div>
@@ -80,8 +94,68 @@ export function Training() {
             )
           }
         >
+          {running && job.level && (
+            <label className="flex items-center gap-2 text-sm">
+              <Input type="checkbox" checked={!!job.pauseAtLevelEnd} onChange={(e) => pause.mutate({ atLevelEnd: e.target.checked })} />
+              Pause when level {job.level.level} ends
+            </label>
+          )}
           <Err m={stop} />
+          <Err m={pause} />
         </RunCard>
+      )}
+      {!!paused?.length && (
+        <section className="grid gap-2">
+          <h2 className="text-sm font-semibold">
+            Paused runs <span className="font-normal text-muted-foreground">({paused.length})</span>
+          </h2>
+          <p className="text-sm text-muted-foreground">Saved to disk. A run also lands here if the server or the computer is turned off, at its last save (every level and every 10 minutes).</p>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-full">Run</TableHead>
+                <TableHead>Progress</TableHead>
+                <TableHead className="text-right">Size</TableHead>
+                <TableHead>Saved</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {paused.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell className="font-mono font-medium">{r.name}</TableCell>
+                  <TableCell className="whitespace-nowrap tabular-nums">
+                    {r.levelSteps ? `Level ${Math.floor(r.step / r.levelSteps) + 1} of ${Math.ceil(r.steps / r.levelSteps)} · ` : ""}step {r.step}/{r.steps}
+                  </TableCell>
+                  <TableCell className="text-right whitespace-nowrap text-muted-foreground tabular-nums">{fileSize(r.bytes)}</TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">{new Date(r.savedAt).toLocaleString()}</TableCell>
+                  <TableCell className="w-px whitespace-nowrap">
+                    <Button
+                      size="sm"
+                      className="h-7 px-2"
+                      disabled={running || resume.isPending}
+                      title={running ? "Pause the run in progress first" : undefined}
+                      onClick={() => resume.mutate({ id: r.id })}
+                    >
+                      <Play /> Resume
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-destructive hover:bg-destructive/15"
+                      disabled={discard.isPending}
+                      onClick={() => confirm(`Discard the paused run ${r.name}? Its progress is deleted.`) && discard.mutate({ id: r.id })}
+                    >
+                      <Trash2 /> Discard
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <Err m={resume} />
+          <Err m={discard} />
+        </section>
       )}
       {runs.error && <p className="text-sm text-destructive">{runs.error.message}</p>}
       {runs.data?.length === 0 && <div className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">No finished runs yet.</div>}
@@ -110,8 +184,8 @@ export function Training() {
                   <TableCell className="text-right whitespace-nowrap text-muted-foreground tabular-nums">{fileSize(r.bytes)}</TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">{new Date(r.at).toLocaleString()}</TableCell>
                   <TableCell className="w-px whitespace-nowrap">
-                    <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => void download(`run/loss?name=${encodeURIComponent(r.name)}`, `${r.name}-loss.csv`)}>
-                      Loss CSV
+                    <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setReport(r.name)}>
+                      Loss report
                     </Button>
                     <Button
                       size="sm"
@@ -132,6 +206,7 @@ export function Training() {
       <Err m={del} />
       <NewRun open={starting} onClose={() => setStarting(false)} />
       <JoinRun open={joining} onClose={() => setJoining(false)} />
+      {report && <LossReport name={report} onClose={() => setReport(null)} />}
     </div>
   );
 }
@@ -152,6 +227,7 @@ function RunCard({ job, title, action, note, children }: { job: typeof Job.infer
         <CardDescription>
           {job && (
             <>
+              {job.level && `Level ${job.level.level} of ${job.level.levels} (about an hour each) · `}
               Step {job.step}/{job.steps} · {job.workers} workers · {job.strategy} · loss {job.history.at(-1)?.toFixed(3) ?? "–"}
               {note && " · "}
             </>

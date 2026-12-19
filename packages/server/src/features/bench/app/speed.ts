@@ -22,7 +22,7 @@ const measured = new Map<string, number>(); // backend -> achieved GFLOPS on a p
 /** Run a few real steps of a small model on `id` and keep the throughput. GPUs get a bigger probe so launch overhead does not dominate. */
 const calibrate = (id: string) => {
   const gpu = id.startsWith("cuda"),
-    probe: Shape = gpu ? { dim: 128, layers: 4, ctx: 128, batch: 8 } : id.startsWith("native") ? { dim: 128, layers: 2, ctx: 64, batch: 4 } : { dim: 64, layers: 2, ctx: 64, batch: 2 };
+    probe: Shape = gpu ? { dim: 320, layers: 4, ctx: 256, batch: 16 } : id.startsWith("native") ? { dim: 128, layers: 2, ctx: 64, batch: 4 } : { dim: 64, layers: 2, ctx: 64, batch: 2 };
   const prev = backend();
   try {
     useBackend(id);
@@ -44,7 +44,7 @@ const calibrate = (id: string) => {
   }
 };
 
-/** Estimated seconds per step for this shape on this backend. The first call per backend runs the probe (about a second, a few on the plain CPU). Large models run closer to peak than the probe, so this leans slow. */
+/** Estimated seconds per step for this shape on this backend. The first call per backend runs the probe (a few seconds). The GPU probe is close to the toy preset: a small one leaves the card idle and reads several times too slow. */
 export const estimateStep = (id: string, s: Shape) => {
   const g = measured.get(id) ?? calibrate(id);
   return { gflops: g, stepSeconds: (stepFlops(s) * overhead(s)) / (g * 1e9) };

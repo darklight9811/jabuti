@@ -20,6 +20,9 @@ export interface AdamStep {
 /** Moments kept on the device for a fixed list of parameter sizes. */
 export interface AdamState {
   step(params: Tensor[], o: AdamStep): void;
+  /** The moments, flattened in parameter order, for pausing a run; `load` puts them back. */
+  save(): { m: Float32Array; v: Float32Array };
+  load(m: Float32Array, v: Float32Array): void;
 }
 
 /** Ops that run on tensors living on the device: only the weights go up and the grads come back, activations never leave. */

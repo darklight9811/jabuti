@@ -4,14 +4,15 @@ import { get, type Tokenizer } from "../../tokenizers/index.ts";
 import { rng } from "../../tensor/index.ts";
 import { langOf } from "../../bilingual/index.ts";
 import { openSource } from "../io/sources.ts";
-import { cachedTokens, inMemory, streamTokens, type Tokens } from "../io/token-cache.ts";
+import { cachedTokens, encodeDocument, inMemory, streamTokens, type Tokens } from "../io/token-cache.ts";
 import type { Mixture, SourceConfig } from "../domain/source.ts";
 
-export const tokenizeSource = async (c: SourceConfig, tok: Tokenizer<any>) => {
+/** `training` closes each document with the end marker; counting and inspecting a source leave it out. */
+export const tokenizeSource = async (c: SourceConfig, tok: Tokenizer<any>, training = false) => {
   const src = openSource(c);
   if (src.modality !== tok.modality) throw new Error(`source ${c.id} is ${src.modality}, tokenizer ${tok.id} is ${tok.modality}`);
   const parts: Int32Array[] = [];
-  for await (const s of src.samples()) parts.push(bench.span("tokenize", () => tok.encode(s.raw)));
+  for await (const s of src.samples()) parts.push(bench.span("tokenize", () => (training ? encodeDocument(tok, s.raw) : tok.encode(s.raw))));
   const out = new Int32Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0;
   for (const p of parts) {
@@ -29,8 +30,8 @@ const tokensOf = async (c: SourceConfig, tok: Tokenizer<any>, seed: number): Pro
     return streamTokens(c, tok, seed);
   }
   const dir = process.env.JABUTI_TOKENS;
-  if (c.kind === "git") return inMemory(await tokenizeSource(c, tok)); // cloned anew each run: a cache would serve the old commit
-  if (!dir) return inMemory(await tokenizeSource(c, tok));
+  if (c.kind === "git") return inMemory(await tokenizeSource(c, tok, true)); // cloned anew each run: a cache would serve the old commit
+  if (!dir) return inMemory(await tokenizeSource(c, tok, true));
   if (openSource(c).modality !== tok.modality) throw new Error(`source ${c.id} is ${c.modality}, tokenizer ${tok.id} is ${tok.modality}`);
   return cachedTokens(c, tok, dir);
 };

@@ -8,7 +8,7 @@ import { Err } from "@/shared/components/bits";
 import { useFields } from "@/shared/lib/form";
 import { Field } from "@/shared/components/field";
 import { bestBackend, FORM_DEFAULTS, PRESETS } from "@/features/training/domain/presets";
-import { useBackends, useEstimate, useStartTraining } from "@/features/training/io/hooks";
+import { useBackends, useEstimate, useRuns, useStartTraining } from "@/features/training/io/hooks";
 import { trainBody, validateTrain } from "@/features/training/app/train-body";
 import { opt } from "@/features/training/ui/options";
 import { Mixture } from "@/features/workspace/domain/schemas";
@@ -21,7 +21,7 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
     init: "",
     strategy: "sync",
     ...FORM_DEFAULTS,
-    ...PRESETS[1]!.set,
+    ...PRESETS[1]!.set, // the toy model
     localSteps: "1",
     codec: "f32",
     checkpointing: false,
@@ -41,10 +41,26 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
   const n = f.num,
     v = f.v,
     start = useStartTraining(),
-    backends = useBackends();
-  const mixture = v.mixture || state?.workspace.mixtures[0]?.id;
+    backends = useBackends(),
+    runs = useRuns(false);
+  const from = [
+    <option key="" value="">
+      scratch
+    </option>,
+    ...opt(state?.bases ?? []),
+    ...(runs.data ?? [])
+      .filter((r) => r.kind === "run")
+      .map((r) => (
+        <option key={r.name} value={`run:${r.name}`}>
+          run {r.name}
+        </option>
+      )),
+  ];
+  const mixtures = state?.workspace.mixtures;
+  // an empty mixture cannot be trained on, so do not preselect one
+  const mixture = v.mixture || (mixtures?.find((m) => m.entries.length) ?? mixtures?.[0])?.id;
   const body = trainBody(v, (k) => n(k as never), mixture);
-  const [preset, setPreset] = useState("small"),
+  const [preset, setPreset] = useState("toy"),
     [advanced, setAdvanced] = useState(false),
     picked = useRef(false);
   // simple mode never shows the backend, so use the fastest one; once you choose one yourself it is left alone
@@ -127,10 +143,9 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
                     {opt(state?.workspace.mixtures.map((m) => m.id) ?? [])}
                   </NativeSelect>
                 </Field>
-                <Field label="Start from" hint="A base model to continue from, or a fresh one.">
+                <Field label="Start from" hint="A base model or a finished run to continue from, or a fresh one.">
                   <NativeSelect className="h-9" {...f.bind("init")}>
-                    <option value="">scratch</option>
-                    {opt(state?.bases ?? [])}
+                    {from}
                   </NativeSelect>
                 </Field>
                 {num("steps", "Steps", "More steps train longer.")}
@@ -161,8 +176,9 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
                 {!v.init && params > 0 ? `, about ${(params / 1e6).toFixed(1)}M parameters` : ""} on the {v.backend} backend.
                 {est.data && (
                   <span className="block font-medium text-foreground">
-                    Estimated time: {duration(est.data.totalSeconds)} ({(est.data.stepSeconds * 1000).toFixed(est.data.stepSeconds < 1 ? 0 : 1)} ms per step). A rough guide measured on this machine,
-                    off by up to 2x; large models usually run faster than the probe.
+                    Estimated time: {duration(est.data.totalSeconds)} ({(est.data.stepSeconds * 1000).toFixed(est.data.stepSeconds < 1 ? 0 : 1)} ms per step), about {levelsFor(est.data.totalSeconds)}.
+                    A rough guide measured on this machine, off by up to 2x; large models usually run faster than the probe.
+                    <span className="block font-normal text-muted-foreground">Pause at any time (to work, game or sleep) and resume where you left off.</span>
                   </span>
                 )}
                 {est.isFetching && !est.data && <span className="block">Measuring this machine...</span>}
@@ -198,10 +214,9 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
                       {opt(state?.workspace.mixtures.map((m) => m.id) ?? [])}
                     </NativeSelect>
                   </Field>
-                  <Field label="Start from" hint="A base model to continue from, or a fresh one.">
+                  <Field label="Start from" hint="A base model or a finished run to continue from, or a fresh one.">
                     <NativeSelect className="h-9" {...f.bind("init")}>
-                      <option value="">scratch</option>
-                      {opt(state?.bases ?? [])}
+                      {from}
                     </NativeSelect>
                   </Field>
                 </div>
@@ -317,4 +332,8 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
   );
 }
 
+const levelsFor = (s: number) => {
+  const n = Math.max(1, Math.ceil(s / 3600));
+  return n === 1 ? "1 level (under an hour)" : `${n.toLocaleString()} levels of one hour`;
+};
 const duration = (s: number) => (s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${(s / 3600).toFixed(1)} h` : `${(s / 86400).toFixed(1)} days`);

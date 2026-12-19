@@ -1,16 +1,20 @@
 import type { Ctx, Msg, Part } from "../domain/types";
 import type { McpToolT } from "@/features/mcp/domain/schemas";
 
-/** A plain language model keeps writing: cut its output where it starts a new section or turn. */
-export const clean = (s: string) => s.split(/<\|fim\|>|### (?:Instrução|Resposta|Raciocínio|Contexto|Ferramentas|Resultado|Sistema)/)[0]!.trim();
+/** A plain language model keeps writing: keep its own turn, cutting where it starts a new section. Some repeat the "### Resposta:" heading first. */
+export const clean = (s: string) =>
+  s
+    .replace(/^\s*### Resposta:/, "")
+    .split(/<\|fim\|>|### (?:Instrução|Resposta|Raciocínio|Contexto|Ferramentas|Resultado|Sistema)/)[0]!
+    .trim();
 /** `<think>…</think>` (models trained that way) is shown as reasoning, not as the answer. */
 export const splitThink = (s: string) => {
   const m = /<think>([\s\S]*?)(?:<\/think>|$)/.exec(s);
   return m ? { reasoning: m[1]!.trim(), text: (s.slice(0, m.index) + s.slice(m.index + m[0].length)).trim() } : { reasoning: "", text: s };
 };
-/** The tool the model asked for: `<tool>{"name":"server.tool","arguments":{…}}</tool>`. */
+/** The tool the model asked for: `<tool>{"name":"server.tool","arguments":{…}}</tool>`. Only in its own turn: the text it runs on with repeats the instructions, example call included. */
 export const parseCall = (s: string) => {
-  const m = /<tool>([\s\S]*?)<\/tool>/.exec(s);
+  const m = /<tool>([\s\S]*?)<\/tool>/.exec(clean(s));
   if (!m) return null;
   try {
     const j = JSON.parse(m[1]!),

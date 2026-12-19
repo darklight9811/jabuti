@@ -40,6 +40,7 @@ export function ChatSettings({
           <Field label="Model">
             <NativeSelect className="h-9" value={st.model} onChange={(e) => set({ model: e.target.value })}>
               <option value="latest">latest run</option>
+              {state?.training && <option value="training">run in progress</option>}
               {state?.adapters.map((a) => (
                 <option key={a.name} value={`adapter:${a.name}`}>
                   adapter {a.name}

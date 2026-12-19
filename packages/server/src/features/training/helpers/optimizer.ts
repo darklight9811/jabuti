@@ -10,16 +10,45 @@ export interface AdamWOpts {
   clip?: number;
 }
 
+export interface AdamSnapshot {
+  t: number;
+  m: Float32Array;
+  v: Float32Array;
+}
+
 export class AdamW {
   private m: Float32Array[] = [];
   private v: Float32Array[] = [];
   private t = 0;
   private gpu?: AdamState;
+  private sizes: number[] = [];
+  private pending?: AdamSnapshot;
   /** `dev`: run on this device (the coordinator has no backend of its own); default is the current backend's, if it has one. */
   constructor(
     public opts: AdamWOpts,
     private dev?: DeviceOps,
   ) {}
+
+  /** Step count and moments (flattened in parameter order), for pausing a run; undefined before the first step. */
+  save(): AdamSnapshot | undefined {
+    if (this.pending || !this.t) return this.pending;
+    if (this.gpu) return { t: this.t, ...this.gpu.save() };
+    const flat = (xs: Float32Array[]) => {
+      const out = new Float32Array(this.sizes.reduce((a, b) => a + b, 0));
+      let o = 0;
+      this.sizes.forEach((n, i) => {
+        if (xs[i]) out.set(xs[i]!, o);
+        o += n;
+      });
+      return out;
+    };
+    return { t: this.t, m: flat(this.m), v: flat(this.v) };
+  }
+  /** Takes effect at the next step, when the parameters are known. */
+  load(s: AdamSnapshot) {
+    this.pending = s;
+    this.t = s.t;
+  }
 
   /** Uses each tensor's .grad. `lr` overrides opts.lr (for schedules). */
   step(params: Tensor[], lr = this.opts.lr) {
@@ -32,9 +61,23 @@ export class AdamW {
     const c1 = 1 - b1 ** this.t,
       c2 = 1 - b2 ** this.t;
     const dev = this.dev ?? backend().dev;
+    this.sizes = params.map((p) => p.size);
+    const saved = this.pending;
+    this.pending = undefined;
+    if (saved && saved.m.length !== this.sizes.reduce((a, b) => a + b, 0)) throw new Error("saved optimizer state does not match the model");
     if (dev) {
-      (this.gpu ??= dev.adam(params.map((p) => p.size))).step(params, { lr, b1, b2, eps, wd, k, c1, c2 });
+      if (!this.gpu) this.gpu = dev.adam(this.sizes);
+      if (saved) this.gpu.load(saved.m, saved.v);
+      this.gpu.step(params, { lr, b1, b2, eps, wd, k, c1, c2 });
       return norm;
+    }
+    if (saved) {
+      let o = 0;
+      this.sizes.forEach((n, i) => {
+        this.m[i] = saved.m.slice(o, o + n);
+        this.v[i] = saved.v.slice(o, o + n);
+        o += n;
+      });
     }
     const nat = backend().kernels;
     params.forEach((p, i) => {
@@ -58,11 +101,36 @@ export class AdamW {
 /** Outer optimizer for local-step training: SGD with Nesterov momentum on averaged weight deltas (DiLoCo). lr 1, momentum 0 = plain averaging of workers' weights. */
 export class NesterovSGD {
   private v: Float32Array[] = [];
+  private pending?: Float32Array;
+  private sizes: number[] = [];
+  /** The momentum, flattened in parameter order (for pausing a run). */
+  save() {
+    if (this.pending || !this.v.length) return this.pending;
+    const out = new Float32Array(this.sizes.reduce((a, b) => a + b, 0));
+    let o = 0;
+    this.sizes.forEach((n, i) => {
+      if (this.v[i]) out.set(this.v[i]!, o);
+      o += n;
+    });
+    return out;
+  }
+  load(flat: Float32Array) {
+    this.pending = flat;
+  }
   constructor(
     public lr: number,
     public momentum: number,
   ) {}
   step(params: Tensor[]) {
+    this.sizes = params.map((p) => p.size);
+    if (this.pending) {
+      let o = 0;
+      this.sizes.forEach((n, i) => {
+        this.v[i] = this.pending!.slice(o, o + n);
+        o += n;
+      });
+      this.pending = undefined;
+    }
     params.forEach((p, i) => {
       const g = p.grad;
       if (!g) return;

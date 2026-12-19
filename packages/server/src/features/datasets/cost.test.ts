@@ -36,6 +36,7 @@ test("curriculum: mixture weights move from weight to weightEnd as progress goes
         for (const t of x) {
           n++;
           if (t === 98) b++;
+          else if (t !== 97) n--; // the end marker closing each document
         }
       }
       return b / n;

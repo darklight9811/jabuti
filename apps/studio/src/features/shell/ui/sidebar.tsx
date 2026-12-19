@@ -11,7 +11,7 @@ import { useServerState } from "@/features/workspace/io/hooks";
 /** First thing in the sidebar. Off until there is a model to talk to. */
 function ChatButton() {
   const { data } = useServerState();
-  const can = !!data && data.runs.length + data.bases.length + data.adapters.length > 0;
+  const can = !!data && (!!data.training || data.runs.length + data.bases.length + data.adapters.length > 0);
   const cls = "flex w-full items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium";
   return can ? (
     <Link to="/chat" className={`${cls} bg-primary text-primary-foreground hover:bg-primary/90 [&.active]:ring-2 [&.active]:ring-ring`}>
