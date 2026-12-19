@@ -135,8 +135,8 @@ export function SignIn({ register }: { register: boolean }) {
                     <span>
                       Help others: share my training runs with the community
                       <span className="block text-xs text-muted-foreground">
-                        Anonymous: model shape, settings, losses, duration, helper count and which public Hugging Face datasets were used. Never your own data, names or files. You can change this in Settings.{" "}
-                        <CommunityLink>See the statistics page</CommunityLink>
+                        Anonymous: model shape, settings, losses, duration, helper count and which public Hugging Face datasets were used. Never your own data, names or files. You can change this in
+                        Settings. <CommunityLink>See the statistics page</CommunityLink>
                       </span>
                     </span>
                   </label>
