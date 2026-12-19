@@ -1,3 +1,4 @@
+import { LanguageSelect } from "@/shared/i18n/language-select";
 import { CommunityLink } from "@/shared/components/community-link";
 import { Eye, EyeOff, Loader2, Lock, Network, ShieldCheck, Sprout, User } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -157,6 +158,9 @@ export function SignIn({ register }: { register: boolean }) {
                 )}
               </form>
             </div>
+          </div>
+          <div className="mt-4 flex justify-center">
+            <LanguageSelect />
           </div>
         </div>
       </div>

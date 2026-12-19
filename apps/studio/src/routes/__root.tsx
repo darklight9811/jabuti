@@ -1,6 +1,7 @@
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AppShell } from "@/features/shell/ui/app-shell";
+import { lang } from "@/shared/i18n/translate";
 import css from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -14,7 +15,7 @@ export const Route = createRootRoute({
   }),
   // the shell always renders on the server (even with defaultSsr off); the app inside renders on the client
   shellComponent: ({ children }: { children: ReactNode }) => (
-    <html lang="en">
+    <html lang={lang === "pt" ? "pt-BR" : lang === "zh" ? "zh-CN" : "en"} suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>

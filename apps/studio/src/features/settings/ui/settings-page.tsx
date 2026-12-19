@@ -13,6 +13,8 @@ import { HubKey } from "@/features/hub/ui/hub-key";
 import { OpenRouter } from "@/features/openrouter/ui/openrouter-panel";
 import { McpSettings } from "@/features/mcp/ui/mcp-settings";
 import { Chat } from "@/features/chat/domain/types";
+import { LanguageSelect } from "@/shared/i18n/language-select";
+import { Panel } from "@/features/settings/ui/panel";
 
 /** Studio settings: the connection and this browser's data, and the data policy the model server enforces. */
 export function Settings() {
@@ -51,6 +53,9 @@ export function Settings() {
           </TabsTrigger>
         </TabsList>
         <TabsContent value="general" className="grid gap-5">
+          <Panel title="Interface language" note="Kept in this browser. Text you and your models write is never translated.">
+            <LanguageSelect />
+          </Panel>
           <Connection />
           <WebMcp />
         </TabsContent>

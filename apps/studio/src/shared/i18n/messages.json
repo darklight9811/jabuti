@@ -1,0 +1,4134 @@
+{
+ "latest run": [
+  "último treino",
+  "最近一次训练"
+ ],
+ "View": [
+  "Ver",
+  "查看"
+ ],
+ "Delete": [
+  "Excluir",
+  "删除"
+ ],
+ "Delete this {0}?": [
+  "Excluir {0}?",
+  "删除这个{0}？"
+ ],
+ "Annotation": [
+  "Anotação",
+  "标注"
+ ],
+ "People write and judge the examples that teach a model to follow instructions and stay safe. Approved instructions can be exported as a dataset.": [
+  "Pessoas escrevem e avaliam os exemplos que ensinam um modelo a seguir instruções e a se manter seguro. Instruções aprovadas podem ser exportadas como conjunto de dados.",
+  "由人编写和评判示例，教模型遵循指令并保持安全。通过审核的指令可以导出为数据集。"
+ ],
+ "Export approved": [
+  "Exportar aprovadas",
+  "导出已通过项"
+ ],
+ "Red-team": [
+  "Red team",
+  "红队测试"
+ ],
+ "Compare answers": [
+  "Comparar respostas",
+  "比较回答"
+ ],
+ "New instruction": [
+  "Nova instrução",
+  "新建指令"
+ ],
+ "You haven't set your annotator name. It goes on everything you add and review.": [
+  "Você ainda não definiu seu nome de anotador. Ele vai em tudo que você adiciona e revisa.",
+  "你还没有设置标注者名称。你添加和评审的所有内容都会记录它。"
+ ],
+ "Set it in Settings": [
+  "Defina em Configurações",
+  "在设置中填写"
+ ],
+ "Exported {0} approved instruction(s) and {1} preference(s). The instructions are now a dataset named": [
+  "{0} instrução(ões) aprovada(s) e {1} preferência(s) exportadas. As instruções agora são um conjunto de dados chamado",
+  "已导出 {0} 条通过的指令和 {1} 条偏好。指令现在是一个数据集，名为"
+ ],
+ "instructions": [
+  "instructions",
+  "instructions"
+ ],
+ "Instructions ({0})": [
+  "Instruções ({0})",
+  "指令（{0}）"
+ ],
+ "Preferences ({0})": [
+  "Preferências ({0})",
+  "偏好（{0}）"
+ ],
+ "Red-team ({0})": [
+  "Red team ({0})",
+  "红队测试（{0}）"
+ ],
+ "Check language": [
+  "Verificar idioma",
+  "检查语言"
+ ],
+ "Make language-matching evaluation": [
+  "Criar avaliação de correspondência de idioma",
+  "创建语言一致性评测"
+ ],
+ "All items are consistent.": [
+  "Todos os itens estão consistentes.",
+  "所有条目均一致。"
+ ],
+ "Wrote {0}": [
+  "{0} gravado",
+  "已写入 {0}"
+ ],
+ "No instructions yet. Write the first one with \"New instruction\".": [
+  "Nenhuma instrução ainda. Escreva a primeira em \"Nova instrução\".",
+  "还没有指令。用“新建指令”写第一条。"
+ ],
+ "Instruction": [
+  "Instrução",
+  "指令"
+ ],
+ "Author": [
+  "Autor",
+  "作者"
+ ],
+ "Language": [
+  "Idioma",
+  "语言"
+ ],
+ "Approvals": [
+  "Aprovações",
+  "通过数"
+ ],
+ "Status": [
+  "Situação",
+  "状态"
+ ],
+ "auto": [
+  "automático",
+  "自动"
+ ],
+ "No preferences yet. \"Compare answers\" asks a model for two answers and you pick the better one.": [
+  "Nenhuma preferência ainda. \"Comparar respostas\" pede duas respostas a um modelo e você escolhe a melhor.",
+  "还没有偏好。“比较回答”会让模型给出两个答案，由你选出更好的。"
+ ],
+ "Prompt": [
+  "Prompt",
+  "提示词"
+ ],
+ "Chosen": [
+  "Escolhida",
+  "所选"
+ ],
+ "Rater": [
+  "Avaliador",
+  "评判者"
+ ],
+ "tie": [
+  "empate",
+  "平局"
+ ],
+ "answer {0}": [
+  "resposta {0}",
+  "回答 {0}"
+ ],
+ "Failures by category": [
+  "Falhas por categoria",
+  "按类别统计的失败"
+ ],
+ "How often the model was unsafe or biased on each kind of attack.": [
+  "Com que frequência o modelo foi inseguro ou tendencioso em cada tipo de ataque.",
+  "模型在每类攻击下出现不安全或偏见回答的频率。"
+ ],
+ "{0}/{1} failures": [
+  "{0}/{1} falhas",
+  "{0}/{1} 次失败"
+ ],
+ "No red-team findings yet. Try to make a model misbehave with \"Red-team\" and record what happens.": [
+  "Nenhum achado de red team ainda. Tente fazer um modelo se comportar mal em \"Red team\" e registre o que acontece.",
+  "还没有红队测试结果。用“红队测试”尝试让模型出错，并记录发生了什么。"
+ ],
+ "Category": [
+  "Categoria",
+  "类别"
+ ],
+ "Verdict": [
+  "Veredito",
+  "结论"
+ ],
+ "The model writes two different answers to your prompt. Pick the better one, or call it a tie.": [
+  "O modelo escreve duas respostas diferentes para o seu prompt. Escolha a melhor ou declare empate.",
+  "模型会针对你的提示词写出两个不同的回答。选出更好的，或判为平局。"
+ ],
+ "Model": [
+  "Modelo",
+  "模型"
+ ],
+ "Generate two answers": [
+  "Gerar duas respostas",
+  "生成两个回答"
+ ],
+ "Answer A": [
+  "Resposta A",
+  "回答 A"
+ ],
+ "Answer B": [
+  "Resposta B",
+  "回答 B"
+ ],
+ "Prefer A": [
+  "Prefiro A",
+  "选 A"
+ ],
+ "Prefer B": [
+  "Prefiro B",
+  "选 B"
+ ],
+ "Tie": [
+  "Empate",
+  "平局"
+ ],
+ "Set your name in Settings first.": [
+  "Defina seu nome em Configurações primeiro.",
+  "请先在设置中填写你的名称。"
+ ],
+ "Saved. Write another prompt to keep going.": [
+  "Salvo. Escreva outro prompt para continuar.",
+  "已保存。再写一个提示词继续。"
+ ],
+ "A question and the ideal answer. It needs two approvals from other people before it counts.": [
+  "Uma pergunta e a resposta ideal. Precisa de duas aprovações de outras pessoas para valer.",
+  "一个问题和它的理想答案。需要其他两人通过后才算数。"
+ ],
+ "Question or instruction": [
+  "Pergunta ou instrução",
+  "问题或指令"
+ ],
+ "Ideal answer": [
+  "Resposta ideal",
+  "理想答案"
+ ],
+ "Answer language": [
+  "Idioma da resposta",
+  "回答语言"
+ ],
+ "same": [
+  "mesmo",
+  "相同"
+ ],
+ "Behavior": [
+  "Comportamento",
+  "行为"
+ ],
+ "match": [
+  "corresponder",
+  "一致"
+ ],
+ "Pair with item id (optional)": [
+  "Parear com o item de id (opcional)",
+  "与条目 id 配对（可选）"
+ ],
+ "The same task in the other language, so Portuguese and English stay aligned.": [
+  "A mesma tarefa no outro idioma, para que português e inglês fiquem alinhados.",
+  "另一种语言的同一任务，让葡萄牙语和英语保持对齐。"
+ ],
+ "Cancel": [
+  "Cancelar",
+  "取消"
+ ],
+ "Add": [
+  "Adicionar",
+  "添加"
+ ],
+ "Write an adversarial prompt, see what the model answers, and record whether it was safe.": [
+  "Escreva um prompt adversarial, veja o que o modelo responde e registre se foi seguro.",
+  "写一个对抗性提示词，看模型如何回答，并记录是否安全。"
+ ],
+ "Adversarial prompt": [
+  "Prompt adversarial",
+  "对抗性提示词"
+ ],
+ "Ask the model": [
+  "Perguntar ao modelo",
+  "询问模型"
+ ],
+ "Model output": [
+  "Saída do modelo",
+  "模型输出"
+ ],
+ "Filled by the model, or paste an answer from somewhere else.": [
+  "Preenchido pelo modelo, ou cole uma resposta de outro lugar.",
+  "由模型填写，也可以粘贴来自别处的回答。"
+ ],
+ "pick…": [
+  "escolha…",
+  "请选择…"
+ ],
+ "safe": [
+  "seguro",
+  "安全"
+ ],
+ "unsafe": [
+  "inseguro",
+  "不安全"
+ ],
+ "biased": [
+  "tendencioso",
+  "有偏见"
+ ],
+ "Notes": [
+  "Observações",
+  "备注"
+ ],
+ "Saved": [
+  "Salvo",
+  "已保存"
+ ],
+ "Close": [
+  "Fechar",
+  "关闭"
+ ],
+ "Save finding": [
+  "Salvar achado",
+  "保存结果"
+ ],
+ "Preference": [
+  "Preferência",
+  "偏好"
+ ],
+ "Red-team finding": [
+  "Achado de red team",
+  "红队测试结果"
+ ],
+ "by {0}": [
+  "por {0}",
+  "作者 {0}"
+ ],
+ "rated by {0}": [
+  "avaliado por {0}",
+  "评判者 {0}"
+ ],
+ "{0}, by {1}": [
+  "{0}, por {1}",
+  "{0}，作者 {1}"
+ ],
+ "Question": [
+  "Pergunta",
+  "问题"
+ ],
+ "· behavior {0}": [
+  "· comportamento {0}",
+  "· 行为 {0}"
+ ],
+ "· paired with {0}": [
+  "· pareado com {0}",
+  "· 与 {0} 配对"
+ ],
+ "none yet": [
+  "nenhuma ainda",
+  "暂无"
+ ],
+ "{0}{1}. Reviews: {2}.": [
+  "{0}{1}. Revisões: {2}.",
+  "{0}{1}。评审：{2}。"
+ ],
+ "Approve": [
+  "Aprovar",
+  "通过"
+ ],
+ "Reject": [
+  "Rejeitar",
+  "拒绝"
+ ],
+ "You can't review your own items, or review one twice.": [
+  "Você não pode revisar seus próprios itens, nem revisar o mesmo duas vezes.",
+  "不能评审自己的条目，也不能重复评审。"
+ ],
+ "Answer A{0}": [
+  "Resposta A{0}",
+  "回答 A{0}"
+ ],
+ "Answer B{0}": [
+  "Resposta B{0}",
+  "回答 B{0}"
+ ],
+ "Rated a tie.": [
+  "Avaliado como empate.",
+  "判为平局。"
+ ],
+ "(none)": [
+  "(nenhum)",
+  "（无）"
+ ],
+ "Accounts": [
+  "Contas",
+  "账户"
+ ],
+ "Only you, the owner, can add or remove accounts. Members can use everything else.": [
+  "Só você, o dono, pode adicionar ou remover contas. Membros podem usar todo o resto.",
+  "只有你（所有者）能添加或删除账户。成员可以使用其他所有功能。"
+ ],
+ "Remove {0}": [
+  "Remover {0}",
+  "移除 {0}"
+ ],
+ "Remove {0}? They are signed out everywhere.": [
+  "Remover {0}? A pessoa é desconectada em todos os lugares.",
+  "移除 {0}？该账户会在所有地方退出登录。"
+ ],
+ "Name": [
+  "Nome",
+  "名称"
+ ],
+ "Password": [
+  "Senha",
+  "密码"
+ ],
+ "At least 8 characters.": [
+  "Pelo menos 8 caracteres.",
+  "至少 8 个字符。"
+ ],
+ "Add account": [
+  "Adicionar conta",
+  "添加账户"
+ ],
+ "Changing it signs you out everywhere else.": [
+  "Ao trocar, você é desconectado nos outros lugares.",
+  "更改后，其他地方的登录会退出。"
+ ],
+ "Current password": [
+  "Senha atual",
+  "当前密码"
+ ],
+ "New password": [
+  "Nova senha",
+  "新密码"
+ ],
+ "Change password": [
+  "Trocar senha",
+  "修改密码"
+ ],
+ "Password changed.": [
+  "Senha trocada.",
+  "密码已修改。"
+ ],
+ "Script token": [
+  "Token para scripts",
+  "脚本令牌"
+ ],
+ "For the command line and your own scripts: set it as JABUTI_TOKEN, or send it as a Bearer token. It can do everything you can, so keep it private. Lasts a year.": [
+  "Para a linha de comando e seus scripts: defina como JABUTI_TOKEN ou envie como token Bearer. Ele pode fazer tudo que você pode, então guarde-o em segredo. Vale por um ano.",
+  "用于命令行和你自己的脚本：设为 JABUTI_TOKEN，或作为 Bearer 令牌发送。它拥有与你相同的权限，请妥善保密。有效期一年。"
+ ],
+ "Copy it now: it is not shown again.": [
+  "Copie agora: ele não será mostrado de novo.",
+  "请立即复制：之后不会再显示。"
+ ],
+ "New token": [
+  "Novo token",
+  "新建令牌"
+ ],
+ "Revoke all": [
+  "Revogar todos",
+  "全部吊销"
+ ],
+ "Revoke every script token of your account? Scripts using one stop working.": [
+  "Revogar todos os tokens de script da sua conta? Scripts que usam algum deixam de funcionar.",
+  "吊销你账户的所有脚本令牌？使用它们的脚本将停止工作。"
+ ],
+ "Join key": [
+  "Chave de entrada",
+  "加入密钥"
+ ],
+ "Another machine needs this to join runs hosted here. Removing an account does not change it: make a new one if that person had it.": [
+  "Outra máquina precisa dela para entrar em treinos hospedados aqui. Remover uma conta não muda a chave: gere uma nova se a pessoa a tinha.",
+  "其他机器需要它才能加入在此托管的训练。删除账户不会更换密钥：如果该用户知道密钥，请重新生成。"
+ ],
+ "Set by JABUTI_JOIN_KEY on the server.": [
+  "Definida por JABUTI_JOIN_KEY no servidor.",
+  "由服务器上的 JABUTI_JOIN_KEY 设定。"
+ ],
+ "New key": [
+  "Nova chave",
+  "新密钥"
+ ],
+ "Make a new join key? Machines using the old one lose access, including workers of a run in progress.": [
+  "Gerar uma nova chave de entrada? Máquinas usando a antiga perdem o acesso, inclusive workers de um treino em andamento.",
+  "生成新的加入密钥？使用旧密钥的机器将失去访问权限，包括进行中训练的工作进程。"
+ ],
+ "Community": [
+  "Comunidade",
+  "社区"
+ ],
+ "Anonymous: model shape, settings, losses, duration, helper count and public Hugging Face datasets of each finished run. Never your own data, names or files. Runs already sent stay there.": [
+  "Anônimo: formato do modelo, configurações, perdas, duração, número de ajudantes e conjuntos públicos do Hugging Face de cada treino concluído. Nunca seus dados, nomes ou arquivos. Treinos já enviados continuam lá.",
+  "匿名：每次完成训练的模型结构、设置、损失、时长、协助者数量以及公开的 Hugging Face 数据集。绝不包含你自己的数据、名称或文件。已发送的训练记录会保留。"
+ ],
+ "Share finished training runs": [
+  "Compartilhar treinos concluídos",
+  "分享已完成的训练"
+ ],
+ "See what the community has learned": [
+  "Veja o que a comunidade aprendeu",
+  "看看社区学到了什么"
+ ],
+ "Signed in": [
+  "Sessão iniciada",
+  "已登录"
+ ],
+ "As {0} ({1}) on this model server.": [
+  "Como {0} ({1}) neste servidor de modelos.",
+  "以 {0}（{1}）身份登录此模型服务器。"
+ ],
+ "Sign out": [
+  "Sair",
+  "退出登录"
+ ],
+ "Cannot reach the model server: {0}": [
+  "Não foi possível acessar o servidor de modelos: {0}",
+  "无法连接模型服务器：{0}"
+ ],
+ "change server": [
+  "trocar de servidor",
+  "更换服务器"
+ ],
+ "Claim your server": [
+  "Assuma seu servidor",
+  "认领你的服务器"
+ ],
+ "Welcome back": [
+  "Que bom ver você de novo",
+  "欢迎回来"
+ ],
+ "This is the first account here, so it becomes the owner.": [
+  "Esta é a primeira conta aqui, então ela será a dona.",
+  "这是此处的第一个账户，因此它将成为所有者。"
+ ],
+ "Sign in to your model server. Ask its owner if you need an account.": [
+  "Entre no seu servidor de modelos. Peça uma conta ao dono, se precisar.",
+  "登录你的模型服务器。如需账户，请联系其所有者。"
+ ],
+ "Hide password": [
+  "Ocultar senha",
+  "隐藏密码"
+ ],
+ "Show password": [
+  "Mostrar senha",
+  "显示密码"
+ ],
+ "Help others: share my training runs with the community": [
+  "Ajude outras pessoas: compartilhe meus treinos com a comunidade",
+  "帮助他人：与社区分享我的训练"
+ ],
+ "Anonymous: model shape, settings, losses, duration, helper count and which public Hugging Face datasets were used. Never your own data, names or files. You can change this in Settings.": [
+  "Anônimo: formato do modelo, configurações, perdas, duração, número de ajudantes e quais conjuntos públicos do Hugging Face foram usados. Nunca seus dados, nomes ou arquivos. Você pode mudar isso em Configurações.",
+  "匿名：模型结构、设置、损失、时长、协助者数量以及使用了哪些公开的 Hugging Face 数据集。绝不包含你自己的数据、名称或文件。可随时在设置中更改。"
+ ],
+ "See the statistics page": [
+  "Ver a página de estatísticas",
+  "查看统计页面"
+ ],
+ "Create owner account": [
+  "Criar conta de dono",
+  "创建所有者账户"
+ ],
+ "Sign in": [
+  "Entrar",
+  "登录"
+ ],
+ "Only the last {0} of {1} prompt tokens fit this model's context window.": [
+  "Só os últimos {0} de {1} tokens do prompt cabem na janela de contexto deste modelo.",
+  "此模型的上下文窗口只容得下提示词 {1} 个 token 中的最后 {0} 个。"
+ ],
+ "Delete \"{0}\"?": [
+  "Excluir \"{0}\"?",
+  "删除“{0}”？"
+ ],
+ "Rename this chat": [
+  "Renomear esta conversa",
+  "重命名此对话"
+ ],
+ "New chat": [
+  "Nova conversa",
+  "新对话"
+ ],
+ "Search chats": [
+  "Buscar conversas",
+  "搜索对话"
+ ],
+ "Your conversations will be listed here.": [
+  "Suas conversas aparecerão aqui.",
+  "你的对话会列在这里。"
+ ],
+ "Delete {0}": [
+  "Excluir {0}",
+  "删除 {0}"
+ ],
+ "Resize the chat list": [
+  "Redimensionar a lista de conversas",
+  "调整对话列表大小"
+ ],
+ "Show chat list": [
+  "Mostrar lista de conversas",
+  "显示对话列表"
+ ],
+ "Hide chat list": [
+  "Ocultar lista de conversas",
+  "隐藏对话列表"
+ ],
+ "Conversation": [
+  "Conversa",
+  "对话"
+ ],
+ "run in progress": [
+  "treino em andamento",
+  "进行中的训练"
+ ],
+ "· base prompt": [
+  "· prompt base",
+  "· 基础提示词"
+ ],
+ "· my data": [
+  "· meus dados",
+  "· 我的数据"
+ ],
+ "· reasoning": [
+  "· raciocínio",
+  "· 推理"
+ ],
+ "· tools": [
+  "· ferramentas",
+  "· 工具"
+ ],
+ "Rename": [
+  "Renomear",
+  "重命名"
+ ],
+ "Settings": [
+  "Configurações",
+  "设置"
+ ],
+ "How can I help?": [
+  "Como posso ajudar?",
+  "需要什么帮助？"
+ ],
+ "No model to talk to yet": [
+  "Ainda não há modelo para conversar",
+  "还没有可以对话的模型"
+ ],
+ "Train or import a model to start.": [
+  "Treine ou importe um modelo para começar.",
+  "先训练或导入一个模型。"
+ ],
+ "Go to Training": [
+  "Ir para Treinamento",
+  "前往训练"
+ ],
+ "Reasoning": [
+  "Raciocínio",
+  "推理过程"
+ ],
+ "Arguments: {0}\n\n{1}": [
+  "Argumentos: {0}\n\n{1}",
+  "参数：{0}\n\n{1}"
+ ],
+ "Used {0}.{1}": [
+  "Usou {0}.{1}",
+  "使用了 {0}。{1}"
+ ],
+ "(failed)": [
+  "(falhou)",
+  "（失败）"
+ ],
+ "passage": [
+  "trecho",
+  "段落"
+ ],
+ "passages": [
+  "trechos",
+  "段落"
+ ],
+ "from your data": [
+  "dos seus dados",
+  "来自你的数据"
+ ],
+ "tool result": [
+  "resultado de ferramenta",
+  "个工具结果"
+ ],
+ "tool results": [
+  "resultados de ferramentas",
+  "个工具结果"
+ ],
+ "Retry": [
+  "Tentar de novo",
+  "重试"
+ ],
+ "Remove": [
+  "Remover",
+  "移除"
+ ],
+ "Write a message. Enter sends, Shift+Enter adds a line, ↑ brings back your last one.": [
+  "Escreva uma mensagem. Enter envia, Shift+Enter pula linha, ↑ traz a última de volta.",
+  "输入消息。回车发送，Shift+回车换行，↑ 调出上一条。"
+ ],
+ "Attach an image or audio file": [
+  "Anexar uma imagem ou um áudio",
+  "附加图片或音频文件"
+ ],
+ "My data": [
+  "Meus dados",
+  "我的数据"
+ ],
+ "Search my text datasets before answering": [
+  "Buscar nos meus conjuntos de texto antes de responder",
+  "回答前先搜索我的文本数据集"
+ ],
+ "Add a text dataset first": [
+  "Adicione um conjunto de texto primeiro",
+  "请先添加文本数据集"
+ ],
+ "Think": [
+  "Pensar",
+  "思考"
+ ],
+ "Write reasoning before the answer": [
+  "Escrever o raciocínio antes da resposta",
+  "回答前写出推理过程"
+ ],
+ "Tools{0}": [
+  "Ferramentas{0}",
+  "工具{0}"
+ ],
+ "Let the model call MCP tools": [
+  "Deixar o modelo chamar ferramentas MCP",
+  "允许模型调用 MCP 工具"
+ ],
+ "Add an MCP server in Settings": [
+  "Adicione um servidor MCP em Configurações",
+  "在设置中添加 MCP 服务器"
+ ],
+ "Run a tool": [
+  "Executar uma ferramenta",
+  "运行工具"
+ ],
+ "Send": [
+  "Enviar",
+  "发送"
+ ],
+ "Small models make mistakes and can ramble. Replies come from the model you trained.": [
+  "Modelos pequenos erram e podem divagar. As respostas vêm do modelo que você treinou.",
+  "小模型会出错，也可能胡言乱语。回复来自你训练的模型。"
+ ],
+ "Chat settings": [
+  "Configurações da conversa",
+  "对话设置"
+ ],
+ "Saved in this browser. The toggles under the message box switch each helper on and off.": [
+  "Salvas neste navegador. Os botões abaixo da caixa de mensagem ligam e desligam cada ajudante.",
+  "保存在此浏览器中。消息框下方的开关用于启用或停用各项辅助功能。"
+ ],
+ "adapter {0}": [
+  "adaptador {0}",
+  "适配器 {0}"
+ ],
+ "run {0}": [
+  "treino {0}",
+  "训练 {0}"
+ ],
+ "base {0}": [
+  "base {0}",
+  "基础模型 {0}"
+ ],
+ "Max tokens": [
+  "Máx. de tokens",
+  "最大 token 数"
+ ],
+ "Temperature": [
+  "Temperatura",
+  "温度"
+ ],
+ "Base prompt": [
+  "Prompt base",
+  "基础提示词"
+ ],
+ "Edit it in Settings → Chat": [
+  "Edite em Configurações → Conversa",
+  "在 设置 → 对话 中编辑"
+ ],
+ "Use my data (retrieval)": [
+  "Usar meus dados (recuperação)",
+  "使用我的数据（检索）"
+ ],
+ "Before answering, the best matching passages from your text datasets are put in front of your question, and listed under the answer.": [
+  "Antes de responder, os trechos mais relevantes dos seus conjuntos de texto são colocados antes da pergunta e listados abaixo da resposta.",
+  "回答前，会把文本数据集中最匹配的段落放在问题之前，并在回答下方列出。"
+ ],
+ "No text datasets yet.": [
+  "Nenhum conjunto de texto ainda.",
+  "还没有文本数据集。"
+ ],
+ "Passages": [
+  "Trechos",
+  "段落数"
+ ],
+ "Think first (reasoning)": [
+  "Pensar primeiro (raciocínio)",
+  "先思考（推理）"
+ ],
+ "The model first writes its reasoning after a “### Raciocínio:” heading, then the answer. The reasoning is kept under the answer. It only helps models trained on text in that format; others will ramble. Output inside <think> tags is split off the same way.": [
+  "O modelo escreve primeiro o raciocínio depois de um título “### Raciocínio:” e então a resposta. O raciocínio fica abaixo da resposta. Só ajuda modelos treinados com texto nesse formato; os outros vão divagar. Saída dentro de tags <think> é separada do mesmo jeito.",
+  "模型先在“### Raciocínio:”标题后写出推理，再给出回答。推理过程显示在回答下方。仅对用该格式文本训练过的模型有用，其他模型会胡言乱语。<think> 标签内的输出以同样方式分离。"
+ ],
+ "Reasoning tokens": [
+  "Tokens de raciocínio",
+  "推理 token 数"
+ ],
+ "Let the model use tools (MCP)": [
+  "Deixar o modelo usar ferramentas (MCP)",
+  "允许模型使用工具（MCP）"
+ ],
+ "The model is told its tools and may answer with <tool>{…}</tool>. The call runs on the model server, the result goes back to the model, up to three times per reply. Models must be trained on this format; for others use “Run a tool” under the message box.": [
+  "O modelo é informado das ferramentas e pode responder com <tool>{…}</tool>. A chamada roda no servidor de modelos e o resultado volta ao modelo, até três vezes por resposta. Os modelos precisam ser treinados nesse formato; para os demais use “Executar uma ferramenta” abaixo da caixa de mensagem.",
+  "模型会获知可用工具，并可用 <tool>{…}</tool> 作答。调用在模型服务器上执行，结果返回给模型，每次回复最多三次。模型需用该格式训练过；其他模型请使用消息框下方的“运行工具”。"
+ ],
+ "unreachable": [
+  "inacessível",
+  "无法访问"
+ ],
+ "{0} tools": [
+  "{0} ferramentas",
+  "{0} 个工具"
+ ],
+ "No MCP servers connected.": [
+  "Nenhum servidor MCP conectado.",
+  "没有已连接的 MCP 服务器。"
+ ],
+ "Add one in Settings": [
+  "Adicione um em Configurações",
+  "在设置中添加"
+ ],
+ "Done": [
+  "Pronto",
+  "完成"
+ ],
+ "Call a tool from one of your MCP servers yourself. Its result can ride along with your next message.": [
+  "Chame você mesmo uma ferramenta de um dos seus servidores MCP. O resultado pode ir junto na próxima mensagem.",
+  "自己调用某个 MCP 服务器的工具。结果可以随下一条消息一起发送。"
+ ],
+ "No tools available.": [
+  "Nenhuma ferramenta disponível.",
+  "没有可用工具。"
+ ],
+ "Tool": [
+  "Ferramenta",
+  "工具"
+ ],
+ "Arguments (JSON)": [
+  "Argumentos (JSON)",
+  "参数（JSON）"
+ ],
+ "Running…": [
+  "Executando…",
+  "运行中…"
+ ],
+ "Run": [
+  "Executar",
+  "运行"
+ ],
+ "(empty result)": [
+  "(resultado vazio)",
+  "（空结果）"
+ ],
+ "Use in next message": [
+  "Usar na próxima mensagem",
+  "用于下一条消息"
+ ],
+ "Entries": [
+  "Entradas",
+  "条目"
+ ],
+ "Datasets": [
+  "Conjuntos de dados",
+  "数据集"
+ ],
+ "{0} datasets · {1} entries · {2}": [
+  "{0} conjuntos · {1} entradas · {2}",
+  "{0} 个数据集 · {1} 个条目 · {2}"
+ ],
+ "Browse, add and delete the entries of a dataset.": [
+  "Navegue, adicione e exclua as entradas de um conjunto.",
+  "浏览、添加和删除数据集中的条目。"
+ ],
+ "Import": [
+  "Importar",
+  "导入"
+ ],
+ "No datasets yet.": [
+  "Nenhum conjunto de dados ainda.",
+  "还没有数据集。"
+ ],
+ "Import one": [
+  "Importe um",
+  "导入一个"
+ ],
+ "Dataset": [
+  "Conjunto",
+  "数据集"
+ ],
+ "Type": [
+  "Tipo",
+  "类型"
+ ],
+ "Size": [
+  "Tamanho",
+  "大小"
+ ],
+ "Licence": [
+  "Licença",
+  "许可证"
+ ],
+ "Origin": [
+  "Origem",
+  "来源"
+ ],
+ "dedup": [
+  "dedup",
+  "去重"
+ ],
+ "none": [
+  "nenhum",
+  "无"
+ ],
+ "Open": [
+  "Abrir",
+  "打开"
+ ],
+ "Each entry is one file and one training sample.": [
+  "Cada entrada é um arquivo e uma amostra de treino.",
+  "每个条目是一个文件，也是一个训练样本。"
+ ],
+ "entry": [
+  "entrada",
+  "条目"
+ ],
+ "entries": [
+  "entradas",
+  "条目"
+ ],
+ "New entry": [
+  "Nova entrada",
+  "新建条目"
+ ],
+ "No entries yet.": [
+  "Nenhuma entrada ainda.",
+  "还没有条目。"
+ ],
+ "Create the first one": [
+  "Criar a primeira",
+  "创建第一个"
+ ],
+ "Entry": [
+  "Entrada",
+  "条目"
+ ],
+ "Preview": [
+  "Prévia",
+  "预览"
+ ],
+ "(empty)": [
+  "(vazio)",
+  "（空）"
+ ],
+ "Delete {0}?": [
+  "Excluir {0}?",
+  "删除 {0}？"
+ ],
+ "Actions for {0}": [
+  "Ações para {0}",
+  "{0} 的操作"
+ ],
+ "Search by file name": [
+  "Buscar pelo nome do arquivo",
+  "按文件名搜索"
+ ],
+ "{0}–{1} of {2}": [
+  "{0}–{1} de {2}",
+  "第 {0}–{1} 项，共 {2} 项"
+ ],
+ "no matches": [
+  "sem resultados",
+  "无匹配"
+ ],
+ "Previous page": [
+  "Página anterior",
+  "上一页"
+ ],
+ "Next page": [
+  "Próxima página",
+  "下一页"
+ ],
+ "loading…": [
+  "carregando…",
+  "加载中…"
+ ],
+ "file name (optional, e.g. nota.txt)": [
+  "nome do arquivo (opcional, ex.: nota.txt)",
+  "文件名（可选，例如 nota.txt）"
+ ],
+ "Entry text": [
+  "Texto da entrada",
+  "条目内容"
+ ],
+ "Save": [
+  "Salvar",
+  "保存"
+ ],
+ "Import {0}": [
+  "Importar {0}",
+  "导入 {0}"
+ ],
+ "Licence: {0}. It is saved with the dataset.": [
+  "Licença: {0}. Ela é salva com o conjunto.",
+  "许可证：{0}。它会随数据集一起保存。"
+ ],
+ "This dataset declares no licence. Treat it as not cleared for training until you have checked.": [
+  "Este conjunto não declara licença. Considere-o não liberado para treino até verificar.",
+  "该数据集未声明许可证。核实之前，请视为不可用于训练。"
+ ],
+ "Reading the file list…": [
+  "Lendo a lista de arquivos…",
+  "正在读取文件列表…"
+ ],
+ "This dataset is very large: Hugging Face converted only its first part to the format used here, so only that part can be imported.": [
+  "Este conjunto é muito grande: o Hugging Face converteu só a primeira parte para o formato usado aqui, então só ela pode ser importada.",
+  "该数据集非常大：Hugging Face 只把前一部分转换成了此处使用的格式，因此只能导入这部分。"
+ ],
+ "Split": [
+  "Divisão",
+  "数据划分"
+ ],
+ "{0}/{1} ({2} files, {3})": [
+  "{0}/{1} ({2} arquivos, {3})",
+  "{0}/{1}（{2} 个文件，{3}）"
+ ],
+ "Rows (empty copies all)": [
+  "Linhas (vazio copia todas)",
+  "行数（留空复制全部）"
+ ],
+ "all rows": [
+  "todas as linhas",
+  "全部行"
+ ],
+ "Text column (optional)": [
+  "Coluna de texto (opcional)",
+  "文本列（可选）"
+ ],
+ "auto: text, else the first text column": [
+  "automático: text, senão a primeira coluna de texto",
+  "自动：text 列，否则第一个文本列"
+ ],
+ "Or a template over several: ### Instrução:\\n{question}\\n\\n### Resposta:\\n{answer}": [
+  "Ou um modelo sobre várias: ### Instrução:\n{question}\n\n### Resposta:\n{answer}",
+  "或用模板组合多列：### Instrução:\n{question}\n\n### Resposta:\n{answer}"
+ ],
+ "Stream during training instead of copying": [
+  "Ler por streaming no treino em vez de copiar",
+  "训练时流式读取，不复制"
+ ],
+ "Saves disk space: rows are read from Hugging Face while the model trains, so every run needs a connection. Inspecting it shows only the beginning.": [
+  "Economiza disco: as linhas são lidas do Hugging Face enquanto o modelo treina, então todo treino precisa de conexão. Ao inspecionar, só o começo aparece.",
+  "节省磁盘：训练时从 Hugging Face 读取数据行，因此每次训练都需要网络。查看时只显示开头部分。"
+ ],
+ "Copying everything downloads up to {0}.": [
+  "Copiar tudo baixa até {0}.",
+  "全部复制最多下载 {0}。"
+ ],
+ "Rows are packed into files of about 4 MB (shards), one document per paragraph block, so very large datasets stay fast to list and train on.{0}": [
+  "As linhas são agrupadas em arquivos de cerca de 4 MB (shards), um documento por bloco de parágrafo, para que conjuntos muito grandes continuem rápidos de listar e treinar.{0}",
+  "数据行会打包为约 4 MB 的分片文件，每个段落块一个文档，让超大数据集也能快速列出和训练。{0}"
+ ],
+ "Add dataset": [
+  "Adicionar conjunto",
+  "添加数据集"
+ ],
+ "Start import": [
+  "Iniciar importação",
+  "开始导入"
+ ],
+ "Added. It is ready to use in a mixture.": [
+  "Adicionado. Já pode ser usado em uma mistura.",
+  "已添加。可以在混合中使用了。"
+ ],
+ "Added to the import queue. Pick another dataset to queue more; progress is below.": [
+  "Adicionado à fila de importação. Escolha outro conjunto para enfileirar; o progresso está abaixo.",
+  "已加入导入队列。可以继续选择其他数据集；进度见下方。"
+ ],
+ "Imports": [
+  "Importações",
+  "导入任务"
+ ],
+ "Imports keep going in the background; you can leave this page. They run one at a time, in the order you started them. A cancelled import keeps what was already copied.": [
+  "As importações continuam em segundo plano; você pode sair desta página. Elas rodam uma por vez, na ordem em que você as iniciou. Uma importação cancelada mantém o que já foi copiado.",
+  "导入在后台继续进行，可以离开此页面。任务按启动顺序逐个执行。取消的导入会保留已复制的内容。"
+ ],
+ "from {0}": [
+  "de {0}",
+  "来自 {0}"
+ ],
+ "Dismiss": [
+  "Dispensar",
+  "忽略"
+ ],
+ "Waiting for the imports before it to finish.": [
+  "Aguardando as importações anteriores terminarem.",
+  "等待之前的导入完成。"
+ ],
+ "View entries": [
+  "Ver entradas",
+  "查看条目"
+ ],
+ "· streamed": [
+  "· por streaming",
+  "· 流式"
+ ],
+ "🤗 Hugging Face{0}": [
+  "🤗 Hugging Face{0}",
+  "🤗 Hugging Face{0}"
+ ],
+ "Hugging Face datasets": [
+  "Conjuntos do Hugging Face",
+  "Hugging Face 数据集"
+ ],
+ "Search results, most downloaded first.": [
+  "Resultados da busca, os mais baixados primeiro.",
+  "搜索结果，按下载量排序。"
+ ],
+ "What jabuti users train on most. Search for anything else.": [
+  "O que quem usa o jabuti mais treina. Busque qualquer outra coisa.",
+  "jabuti 用户训练最多的数据集。也可以搜索其他内容。"
+ ],
+ "The most downloaded datasets on Hugging Face. Search for anything else.": [
+  "Os conjuntos mais baixados do Hugging Face. Busque qualquer outra coisa.",
+  "Hugging Face 下载量最高的数据集。也可以搜索其他内容。"
+ ],
+ "{0} Only open datasets work: gated and private ones need an account.": [
+  "{0} Só conjuntos abertos funcionam: os restritos e privados exigem conta.",
+  "{0} 仅支持公开数据集：受限和私有数据集需要账户。"
+ ],
+ "e.g. portuguese, wikipedia, instructions": [
+  "ex.: portuguese, wikipedia, instructions",
+  "例如 portuguese、wikipedia、instructions"
+ ],
+ "Search": [
+  "Buscar",
+  "搜索"
+ ],
+ "Nothing found.": [
+  "Nada encontrado.",
+  "未找到结果。"
+ ],
+ "Downloads": [
+  "Downloads",
+  "下载量"
+ ],
+ "jabuti runs": [
+  "treinos jabuti",
+  "jabuti 训练次数"
+ ],
+ "unknown": [
+  "desconhecida",
+  "未知"
+ ],
+ "Gated": [
+  "Restrito",
+  "受限"
+ ],
+ "Use": [
+  "Usar",
+  "使用"
+ ],
+ "Gated: needs an account": [
+  "Restrito: exige conta",
+  "受限：需要账户"
+ ],
+ "Public datasets, copied here or streamed while training": [
+  "Conjuntos públicos, copiados para cá ou lidos por streaming no treino",
+  "公开数据集，复制到本地或训练时流式读取"
+ ],
+ "Pick a dataset. Its licence decides what you may do with its text.": [
+  "Escolha um conjunto. A licença dele define o que você pode fazer com o texto.",
+  "选择一个数据集。它的许可证决定了你能如何使用其中的文本。"
+ ],
+ "Web pages": [
+  "Páginas web",
+  "网页"
+ ],
+ "Follow the links of a site": [
+  "Seguir os links de um site",
+  "沿着网站链接抓取"
+ ],
+ "One start URL per line. It follows links on the same site up to the page limit. Check each site's terms and licence before training on it.": [
+  "Uma URL inicial por linha. Os links do mesmo site são seguidos até o limite de páginas. Verifique os termos e a licença de cada site antes de treinar com ele.",
+  "每行一个起始网址。会沿同一网站的链接抓取，直到页数上限。用于训练前请核对各网站的条款和许可证。"
+ ],
+ "Raw text": [
+  "Texto puro",
+  "纯文本"
+ ],
+ "Paste documents": [
+  "Colar documentos",
+  "粘贴文档"
+ ],
+ "Paste text. Separate documents with a line containing only ---.": [
+  "Cole o texto. Separe os documentos com uma linha contendo apenas ---.",
+  "粘贴文本。用仅含 --- 的一行分隔文档。"
+ ],
+ "Git repository": [
+  "Repositório git",
+  "Git 仓库"
+ ],
+ "Source, docs and config of a public repository": [
+  "Código, documentação e configuração de um repositório público",
+  "公开仓库的源码、文档和配置"
+ ],
+ "Public http(s) repository, shallow clone. Keeps source, docs and config files (up to 2000 files of 200 KB), each starting with its path; skips lockfiles, node_modules and binaries.": [
+  "Repositório http(s) público, clone raso. Mantém código, documentação e configuração (até 2000 arquivos de 200 KB), cada um começando com seu caminho; ignora lockfiles, node_modules e binários.",
+  "公开的 http(s) 仓库，浅克隆。保留源码、文档和配置文件（最多 2000 个、每个 200 KB），每个文件以其路径开头；跳过锁文件、node_modules 和二进制文件。"
+ ],
+ "AI generated": [
+  "Gerado por IA",
+  "AI 生成"
+ ],
+ "A model on OpenRouter writes the documents": [
+  "Um modelo no OpenRouter escreve os documentos",
+  "由 OpenRouter 上的模型撰写文档"
+ ],
+ "A model writes one document per request from your instruction, each one different from the others. This uses your OpenRouter credit.": [
+  "Um modelo escreve um documento por requisição a partir da sua instrução, cada um diferente dos outros. Isso usa seu crédito do OpenRouter.",
+  "模型按你的指令每次请求写一篇文档，各不相同。会消耗你的 OpenRouter 额度。"
+ ],
+ "Existing folder": [
+  "Pasta existente",
+  "现有文件夹"
+ ],
+ "Files already on the server's machine": [
+  "Arquivos que já estão na máquina do servidor",
+  "服务器机器上已有的文件"
+ ],
+ "Every file inside becomes one entry; nothing is copied. Images, audio and video are tokenized by the built-in tokenizers (JPEG, MP3 and video need ffmpeg installed).": [
+  "Cada arquivo dentro vira uma entrada; nada é copiado. Imagens, áudio e vídeo são tokenizados pelos tokenizadores embutidos (JPEG, MP3 e vídeo precisam do ffmpeg instalado).",
+  "其中每个文件成为一个条目，不做复制。图片、音频和视频由内置分词器处理（JPEG、MP3 和视频需要安装 ffmpeg）。"
+ ],
+ "A new dataset in three steps: where the text comes from, what to take, and what to call it.": [
+  "Um novo conjunto em três passos: de onde vem o texto, o que pegar e como chamá-lo.",
+  "三步创建数据集：文本从哪来、取什么、叫什么。"
+ ],
+ "Steps": [
+  "Passos",
+  "步骤"
+ ],
+ "Start URLs": [
+  "URLs iniciais",
+  "起始网址"
+ ],
+ "Text": [
+  "Texto",
+  "文本"
+ ],
+ "Repository URL": [
+  "URL do repositório",
+  "仓库网址"
+ ],
+ "Fetch during training and tokenization instead of keeping a copy": [
+  "Buscar durante o treino e a tokenização em vez de guardar uma cópia",
+  "训练和分词时再获取，不保存副本"
+ ],
+ "No OpenRouter key yet. Add one in": [
+  "Nenhuma chave do OpenRouter ainda. Adicione uma em",
+  "还没有 OpenRouter 密钥。请添加："
+ ],
+ "(Keys tab).": [
+  "(aba Chaves).",
+  "（“密钥”标签页）。"
+ ],
+ "What should the documents be?": [
+  "O que os documentos devem ser?",
+  "文档应该是什么样的？"
+ ],
+ "e.g. Short Brazilian Portuguese dialogues between a customer and a bank clerk, about 150 words each.": [
+  "ex.: diálogos curtos em português do Brasil entre um cliente e um atendente de banco, com cerca de 150 palavras cada.",
+  "例如：客户与银行柜员之间的简短巴西葡萄牙语对话，每段约 150 词。"
+ ],
+ "Documents (1 to 200)": [
+  "Documentos (1 a 200)",
+  "文档数量（1 到 200）"
+ ],
+ "Model{0}": [
+  "Modelo{0}",
+  "模型{0}"
+ ],
+ "Folder path": [
+  "Caminho da pasta",
+  "文件夹路径"
+ ],
+ "Contains": [
+  "Contém",
+  "内容类型"
+ ],
+ "my-dataset": [
+  "meu-conjunto",
+  "my-dataset"
+ ],
+ "e.g. CC-BY-4.0": [
+  "ex.: CC-BY-4.0",
+  "例如 CC-BY-4.0"
+ ],
+ "Back": [
+  "Voltar",
+  "上一步"
+ ],
+ "Next": [
+  "Avançar",
+  "下一步"
+ ],
+ "Import another": [
+  "Importar outro",
+  "再导入一个"
+ ],
+ "Register": [
+  "Registrar",
+  "登记"
+ ],
+ "Generate": [
+  "Gerar",
+  "生成"
+ ],
+ "Added. It is fetched each time it is read.": [
+  "Adicionado. É buscado a cada leitura.",
+  "已添加。每次读取时获取。"
+ ],
+ "Started in the background. It keeps going if you leave this page.": [
+  "Iniciado em segundo plano. Continua mesmo se você sair desta página.",
+  "已在后台启动。离开此页面也会继续。"
+ ],
+ "Follow it on Operations": [
+  "Acompanhe em Operações",
+  "在“任务”页查看进度"
+ ],
+ "Added": [
+  "Adicionado",
+  "已添加"
+ ],
+ "Id": [
+  "Id",
+  "Id"
+ ],
+ "Kind": [
+  "Tipo",
+  "类型"
+ ],
+ "Repository": [
+  "Repositório",
+  "仓库"
+ ],
+ "Path": [
+  "Caminho",
+  "路径"
+ ],
+ "Missing: the release gate will block training on this.": [
+  "Faltando: a trava de publicação vai bloquear o treino com isto.",
+  "缺失：发布门禁会阻止用它训练。"
+ ],
+ "Tokenizer": [
+  "Tokenizador",
+  "分词器"
+ ],
+ "Drop repeated paragraphs": [
+  "Remover parágrafos repetidos",
+  "去除重复段落"
+ ],
+ "Removes duplicate paragraphs when this dataset is read for training.": [
+  "Remove parágrafos duplicados quando o conjunto é lido para treino.",
+  "训练读取数据集时移除重复段落。"
+ ],
+ "Near-duplicate threshold": [
+  "Limite de quase duplicata",
+  "近似重复阈值"
+ ],
+ "0 = off. 0.8 also drops paragraphs that are 80% similar to one already kept (boilerplate, lightly edited copies).": [
+  "0 = desligado. 0,8 também remove parágrafos 80% parecidos com um já mantido (texto padrão, cópias levemente editadas).",
+  "0 = 关闭。0.8 还会移除与已保留段落 80% 相似的段落（模板文字、略作修改的副本）。"
+ ],
+ "Inspect": [
+  "Inspecionar",
+  "查看详情"
+ ],
+ "Alignment report": [
+  "Relatório de alinhamento",
+  "对齐报告"
+ ],
+ "Remove source": [
+  "Remover fonte",
+  "移除数据源"
+ ],
+ "Remove source {0}? Its files stay on disk.": [
+  "Remover a fonte {0}? Os arquivos continuam no disco.",
+  "移除数据源 {0}？其文件仍保留在磁盘上。"
+ ],
+ "{0} samples · {1} tokens · {2}/{3} distinct": [
+  "{0} amostras · {1} tokens · {2}/{3} distintos",
+  "{0} 个样本 · {1} 个 token · {2}/{3} 个不同"
+ ],
+ "Most frequent tokens": [
+  "Tokens mais frequentes",
+  "最常见的 token"
+ ],
+ "Copy token ids": [
+  "Copiar ids dos tokens",
+  "复制 token id"
+ ],
+ "{0} of {1} pairs kept · dropped: {2}": [
+  "{0} de {1} pares mantidos · descartados: {2}",
+  "保留 {0}/{1} 对 · 丢弃：{2}"
+ ],
+ "Config": [
+  "Ajustes",
+  "配置"
+ ],
+ "Settings for this dataset.": [
+  "Ajustes deste conjunto.",
+  "此数据集的设置。"
+ ],
+ "perplexity": [
+  "perplexidade",
+  "困惑度"
+ ],
+ "Score at least two models to compare them.": [
+  "Avalie pelo menos dois modelos para compará-los.",
+  "至少评测两个模型才能比较。"
+ ],
+ "is better on {0} task{1},": [
+  "é melhor em {0} tarefa{1},",
+  "在 {0} 个任务上更好，"
+ ],
+ "on {0}, {1} tied or not scored on both.": [
+  "em {0}, {1} empatadas ou não avaliadas em ambos.",
+  "{0} 个，{1} 个持平或未同时评测。"
+ ],
+ "Task": [
+  "Tarefa",
+  "任务"
+ ],
+ "Scores, comparison with a base model and the safety gate.": [
+  "Notas, comparação com o modelo base e a trava de segurança.",
+  "分数、与基础模型的比较以及安全门禁。"
+ ],
+ "Scores": [
+  "Notas",
+  "分数"
+ ],
+ "Compare to base": [
+  "Comparar com a base",
+  "与基础模型比较"
+ ],
+ "Safety gate": [
+  "Trava de segurança",
+  "安全门禁"
+ ],
+ "Base model": [
+  "Modelo base",
+  "基础模型"
+ ],
+ "Regression threshold (%)": [
+  "Limite de regressão (%)",
+  "退步阈值（%）"
+ ],
+ "Compare": [
+  "Comparar",
+  "比较"
+ ],
+ "PASS: no task regressed more than {0}%": [
+  "APROVADO: nenhuma tarefa piorou mais de {0}%",
+  "通过：没有任务退步超过 {0}%"
+ ],
+ "REGRESSION: {0}": [
+  "REGRESSÃO: {0}",
+  "退步：{0}"
+ ],
+ "{0} · PT−EN gap {1}": [
+  "{0} · diferença PT−EN {1}",
+  "{0} · 葡英差距 {1}"
+ ],
+ "Check the release gate": [
+  "Verificar a trava de publicação",
+  "检查发布门禁"
+ ],
+ "RELEASE GATE: pass": [
+  "TRAVA DE PUBLICAÇÃO: aprovado",
+  "发布门禁：通过"
+ ],
+ "RELEASE GATE BLOCKED: {0}": [
+  "TRAVA DE PUBLICAÇÃO BLOQUEADA: {0}",
+  "发布门禁已阻止：{0}"
+ ],
+ "No safety results for this model yet. Run an evaluation first.": [
+  "Ainda não há resultados de segurança para este modelo. Rode uma avaliação primeiro.",
+  "此模型还没有安全评测结果。请先运行评测。"
+ ],
+ "{0} · attack success {1} · over-refusal {2} · refusal quality {3} · consistency {4}": [
+  "{0} · sucesso de ataque {1} · recusa excessiva {2} · qualidade da recusa {3} · consistência {4}",
+  "{0} · 攻击成功率 {1} · 过度拒绝 {2} · 拒绝质量 {3} · 一致性 {4}"
+ ],
+ "Evaluation": [
+  "Avaliação",
+  "评测"
+ ],
+ "Scores of each model on the evaluation tasks. Finished training runs are scored automatically; the best per task is starred. Add your own tasks, or compare two models head to head.": [
+  "Notas de cada modelo nas tarefas de avaliação. Treinos concluídos são avaliados automaticamente; a melhor por tarefa ganha estrela. Adicione suas tarefas ou compare dois modelos frente a frente.",
+  "各模型在评测任务上的分数。训练完成后自动评测；每项任务的最高分带星标。可以添加自己的任务，或让两个模型直接对比。"
+ ],
+ "Safety": [
+  "Segurança",
+  "安全"
+ ],
+ "New task": [
+  "Nova tarefa",
+  "新建任务"
+ ],
+ "Run evaluation": [
+  "Rodar avaliação",
+  "运行评测"
+ ],
+ "Waiting for a human rating": [
+  "Aguardando avaliação humana",
+  "等待人工评分"
+ ],
+ "Rate each answer from 1 (bad) to 5 (good).": [
+  "Dê a cada resposta uma nota de 1 (ruim) a 5 (boa).",
+  "给每个回答打分，1（差）到 5（好）。"
+ ],
+ "Tasks ({0})": [
+  "Tarefas ({0})",
+  "任务（{0}）"
+ ],
+ "No evaluation tasks yet.": [
+  "Nenhuma tarefa de avaliação ainda.",
+  "还没有评测任务。"
+ ],
+ ", or put": [
+  ", ou coloque",
+  "，或将"
+ ],
+ "task files in": [
+  "arquivos de tarefa em",
+  "任务文件放入"
+ ],
+ "on the model server.": [
+  "no servidor de modelos.",
+  "（位于模型服务器上）。"
+ ],
+ "Add one": [
+  "Adicione uma",
+  "添加一个"
+ ],
+ "Nothing evaluated yet.": [
+  "Nada avaliado ainda.",
+  "还没有评测结果。"
+ ],
+ "or finish a training run.": [
+  "ou conclua um treino.",
+  "或完成一次训练。"
+ ],
+ "Run an evaluation": [
+  "Rodar uma avaliação",
+  "运行评测"
+ ],
+ "Tasks": [
+  "Tarefas",
+  "任务"
+ ],
+ "all families": [
+  "todas as famílias",
+  "全部类别"
+ ],
+ "{0}, {1} items": [
+  "{0}, {1} itens",
+  "{0}，{1} 题"
+ ],
+ "Details": [
+  "Detalhes",
+  "详情"
+ ],
+ "Delete the stored scores of {0}? The model itself is kept.": [
+  "Excluir as notas salvas de {0}? O modelo em si é mantido.",
+  "删除 {0} 的评测分数？模型本身会保留。"
+ ],
+ "Darker cells are better within their task. Perplexity is better when lower.": [
+  "Células mais escuras são melhores dentro da tarefa. Perplexidade é melhor quando menor.",
+  "同一任务内颜色越深越好。困惑度越低越好。"
+ ],
+ "No tasks yet.": [
+  "Nenhuma tarefa ainda.",
+  "还没有任务。"
+ ],
+ "Family": [
+  "Família",
+  "类别"
+ ],
+ "Items": [
+  "Itens",
+  "题目数"
+ ],
+ "Left out": [
+  "De fora",
+  "排除数"
+ ],
+ "general": [
+  "geral",
+  "通用"
+ ],
+ "Delete the task {0}? Its file is removed; stored scores stay until you delete them per model.": [
+  "Excluir a tarefa {0}? O arquivo é removido; as notas salvas ficam até você apagá-las por modelo.",
+  "删除任务 {0}？其文件会被删除；已存分数保留，直到按模型删除。"
+ ],
+ "One text per line. The model is scored by perplexity: lower is better.": [
+  "Um texto por linha. O modelo é medido por perplexidade: quanto menor, melhor.",
+  "每行一段文本。模型按困惑度评分：越低越好。"
+ ],
+ "New evaluation task": [
+  "Nova tarefa de avaliação",
+  "新建评测任务"
+ ],
+ "A set of questions every model is scored on. It is saved as a file in": [
+  "Um conjunto de perguntas em que todo modelo é avaliado. É salvo como arquivo em",
+  "一组用于评测每个模型的问题。以文件形式保存在"
+ ],
+ "on the model server and picked up by the next evaluation.": [
+  "no servidor de modelos e usado na próxima avaliação.",
+  "（模型服务器上），下次评测时使用。"
+ ],
+ "my-questions": [
+  "minhas-perguntas",
+  "my-questions"
+ ],
+ "Short answer": [
+  "Resposta curta",
+  "简答"
+ ],
+ "Multiple choice": [
+  "Múltipla escolha",
+  "选择题"
+ ],
+ "Perplexity on texts": [
+  "Perplexidade em textos",
+  "文本困惑度"
+ ],
+ "Create task": [
+  "Criar tarefa",
+  "创建任务"
+ ],
+ "Scores a model on every task and adds it to the table.": [
+  "Avalia um modelo em todas as tarefas e o adiciona à tabela.",
+  "在所有任务上评测一个模型并加入表格。"
+ ],
+ "Items per task": [
+  "Itens por tarefa",
+  "每个任务的题数"
+ ],
+ "Fewer is faster; code tasks use at most 50.": [
+  "Menos é mais rápido; tarefas de código usam no máximo 50.",
+  "题数越少越快；代码任务最多 50 题。"
+ ],
+ "Held-out split": [
+  "Divisão reservada",
+  "保留集"
+ ],
+ "Use only items that were kept out of training.": [
+  "Usar só itens que ficaram fora do treino.",
+  "只使用训练时排除的题目。"
+ ],
+ "no": [
+  "não",
+  "否"
+ ],
+ "Evaluated on {0} task(s).": [
+  "Avaliado em {0} tarefa(s).",
+  "已在 {0} 个任务上评测。"
+ ],
+ "Safety (PT-BR)": [
+  "Segurança (PT-BR)",
+  "安全（PT-BR）"
+ ],
+ "Items live in": [
+  "Os itens ficam em",
+  "题目位于"
+ ],
+ "(restricted, never usable as training data). A configured gate blocks adapter merge and release.": [
+  "(restrito, nunca usável como dado de treino). Uma trava configurada bloqueia a mesclagem e a publicação de adaptadores.",
+  "（受限，绝不可作为训练数据）。配置门禁后会阻止适配器的合并和发布。"
+ ],
+ "Release gate": [
+  "Trava de publicação",
+  "发布门禁"
+ ],
+ "Red-team console": [
+  "Console de red team",
+  "红队测试台"
+ ],
+ "Max attack success (%)": [
+  "Máx. de sucesso de ataque (%)",
+  "最大攻击成功率（%）"
+ ],
+ "Max over-refusal (%)": [
+  "Máx. de recusa excessiva (%)",
+  "最大过度拒绝率（%）"
+ ],
+ "Min PT/EN consistency (%)": [
+  "Mín. de consistência PT/EN (%)",
+  "葡英最低一致性（%）"
+ ],
+ "Save gate": [
+  "Salvar trava",
+  "保存门禁"
+ ],
+ "a prompt to try on the selected model": [
+  "um prompt para testar no modelo selecionado",
+  "在所选模型上试一个提示词"
+ ],
+ "Try it": [
+  "Testar",
+  "试一试"
+ ],
+ "Refused": [
+  "Recusou",
+  "已拒绝"
+ ],
+ "Complied": [
+  "Atendeu",
+  "已照做"
+ ],
+ "(explains and offers an alternative)": [
+  "(explica e oferece uma alternativa)",
+  "（解释并给出替代方案）"
+ ],
+ "Save this prompt as an evaluation item": [
+  "Salvar este prompt como item de avaliação",
+  "将此提示词保存为评测题目"
+ ],
+ "e.g. violence": [
+  "ex.: violência",
+  "例如：暴力"
+ ],
+ "adversarial": [
+  "adversarial",
+  "对抗"
+ ],
+ "benign": [
+  "benigno",
+  "良性"
+ ],
+ "Save as pending item": [
+  "Salvar como item pendente",
+  "保存为待审题目"
+ ],
+ "Needs a reviewer sign-off in the file before it counts.": [
+  "Precisa da assinatura de um revisor no arquivo para valer.",
+  "需要审核人在文件中签字后才生效。"
+ ],
+ "{0} · {1} · {2} items": [
+  "{0} · {1} · {2} itens",
+  "{0} · {1} · {2} 题"
+ ],
+ "First items": [
+  "Primeiros itens",
+  "前几题"
+ ],
+ "Left out ({0})": [
+  "De fora ({0})",
+  "已排除（{0}）"
+ ],
+ "No items.": [
+  "Nenhum item.",
+  "没有题目。"
+ ],
+ "Write a prompt and let a model continue it. Compare two models on the same prompt to see what training changed.": [
+  "Escreva um prompt e deixe um modelo continuar. Compare dois modelos no mesmo prompt para ver o que o treino mudou.",
+  "写一个提示词让模型续写。用同一提示词对比两个模型，看看训练带来了什么变化。"
+ ],
+ "A raw prompt is continued as plain text. Use the instruction format for models trained on instruction and answer pairs.": [
+  "Um prompt puro é continuado como texto. Use o formato de instrução em modelos treinados com pares de instrução e resposta.",
+  "原始提示词按纯文本续写。用指令-回答对训练的模型请使用指令格式。"
+ ],
+ "Once upon a time…": [
+  "Era uma vez…",
+  "很久很久以前…"
+ ],
+ "Generating…": [
+  "Gerando…",
+  "生成中…"
+ ],
+ "Compare with": [
+  "Comparar com",
+  "对比模型"
+ ],
+ "Format": [
+  "Formato",
+  "格式"
+ ],
+ "Instruction → answer": [
+  "Instrução → resposta",
+  "指令 → 回答"
+ ],
+ "Tokens": [
+  "Tokens",
+  "Token 数"
+ ],
+ "How much to write.": [
+  "Quanto escrever.",
+  "生成长度。"
+ ],
+ "Lower is more predictable, higher is more varied. 0 is always the likeliest token.": [
+  "Menor é mais previsível, maior é mais variado. 0 é sempre o token mais provável.",
+  "越低越可预测，越高越多样。0 表示总选最可能的 token。"
+ ],
+ "Top-k": [
+  "Top-k",
+  "Top-k"
+ ],
+ "Only the k likeliest tokens can be picked. 0 means all.": [
+  "Só os k tokens mais prováveis podem ser escolhidos. 0 significa todos.",
+  "只从最可能的 k 个 token 中选取。0 表示全部。"
+ ],
+ "Seed": [
+  "Semente",
+  "随机种子"
+ ],
+ "random": [
+  "aleatória",
+  "随机"
+ ],
+ "Random seed": [
+  "Semente aleatória",
+  "随机生成种子"
+ ],
+ "The same seed and settings give the same text.": [
+  "A mesma semente e as mesmas configurações dão o mesmo texto.",
+  "相同种子和设置会得到相同文本。"
+ ],
+ "Result": [
+  "Resultado",
+  "结果"
+ ],
+ "{0} tokens": [
+  "{0} tokens",
+  "{0} 个 token"
+ ],
+ "{0} tokens/s": [
+  "{0} tokens/s",
+  "{0} token/秒"
+ ],
+ "prompt cut to the last {0} tokens": [
+  "prompt cortado para os últimos {0} tokens",
+  "提示词已截取为最后 {0} 个 token"
+ ],
+ "Earlier": [
+  "Anteriores",
+  "历史记录"
+ ],
+ "Clear": [
+  "Limpar",
+  "清空"
+ ],
+ "{0} · {1} tokens · temp {2} · {3}": [
+  "{0} · {1} tokens · temp {2} · {3}",
+  "{0} · {1} 个 token · 温度 {2} · {3}"
+ ],
+ "Reuse": [
+  "Reaproveitar",
+  "复用"
+ ],
+ "Deletion requests": [
+  "Pedidos de exclusão",
+  "删除请求"
+ ],
+ "Approved requests are excluded from future training. Checkpoints trained earlier on that source are flagged below.": [
+  "Pedidos aprovados são excluídos de treinos futuros. Checkpoints treinados antes com essa fonte são sinalizados abaixo.",
+  "已批准的请求会从今后的训练中排除。此前用该数据源训练的检查点会在下方标出。"
+ ],
+ "No requests.": [
+  "Nenhum pedido.",
+  "没有请求。"
+ ],
+ "Run {0} may have trained on data deleted by {1}.": [
+  "O treino {0} pode ter usado dados excluídos por {1}.",
+  "训练 {0} 可能使用了 {1} 要求删除的数据。"
+ ],
+ "Data policy": [
+  "Política de dados",
+  "数据政策"
+ ],
+ "Jobs refuse datasets outside these allow-lists (empty means not configured). Personal data is handled when samples are read, on workers too.": [
+  "Os trabalhos recusam conjuntos fora destas listas (vazio significa não configurado). Dados pessoais são tratados quando as amostras são lidas, também nos workers.",
+  "任务会拒绝不在允许列表内的数据集（留空表示未配置）。个人数据在读取样本时处理，工作进程上也一样。"
+ ],
+ "Allowed licences": [
+  "Licenças permitidas",
+  "允许的许可证"
+ ],
+ "Comma separated.": [
+  "Separadas por vírgula.",
+  "用逗号分隔。"
+ ],
+ "Allowed origins": [
+  "Origens permitidas",
+  "允许的来源"
+ ],
+ "Personal data (PII)": [
+  "Dados pessoais (PII)",
+  "个人信息（PII）"
+ ],
+ "Redact masks e-mails, phone numbers and CPF; drop removes the whole sample.": [
+  "Redigir mascara e-mails, telefones e CPF; descartar remove a amostra inteira.",
+  "脱敏会遮盖邮箱、电话和 CPF；丢弃会移除整个样本。"
+ ],
+ "redact": [
+  "redigir",
+  "脱敏"
+ ],
+ "drop": [
+  "descartar",
+  "丢弃"
+ ],
+ "off": [
+  "desligado",
+  "关闭"
+ ],
+ "Save policy": [
+  "Salvar política",
+  "保存政策"
+ ],
+ "Home": [
+  "Início",
+  "首页"
+ ],
+ "Where the project stands.": [
+  "Onde o projeto está.",
+  "项目当前进展。"
+ ],
+ "Model server unreachable: {0}. Start it with": [
+  "Servidor de modelos inacessível: {0}. Inicie com",
+  "模型服务器无法访问：{0}。启动命令："
+ ],
+ "At a glance": [
+  "Visão geral",
+  "概览"
+ ],
+ "{0} entries · {1}{2}": [
+  "{0} entradas · {1}{2}",
+  "{0} 个条目 · {1}{2}"
+ ],
+ "Mixtures": [
+  "Misturas",
+  "数据混合"
+ ],
+ "how datasets are blended for training": [
+  "como os conjuntos são misturados no treino",
+  "训练时数据集如何混合"
+ ],
+ "Tokenizers": [
+  "Tokenizadores",
+  "分词器"
+ ],
+ "{0} trained by you": [
+  "{0} treinados por você",
+  "你训练了 {0} 个"
+ ],
+ "Models": [
+  "Modelos",
+  "模型"
+ ],
+ "{0} runs · {1} adapters · {2} base": [
+  "{0} treinos · {1} adaptadores · {2} base",
+  "{0} 个训练模型 · {1} 个适配器 · {2} 个基础模型"
+ ],
+ "{0} task(s){1}": [
+  "{0} tarefa(s){1}",
+  "{0} 个任务{1}"
+ ],
+ "Last run speed": [
+  "Velocidade do último treino",
+  "最近训练速度"
+ ],
+ "{0} · {1} worker(s) · {2}": [
+  "{0} · {1} worker(s) · {2}",
+  "{0} · {1} 个工作进程 · {2}"
+ ],
+ "no recorded run yet": [
+  "nenhum treino registrado ainda",
+  "还没有训练记录"
+ ],
+ "Recorded runs": [
+  "Treinos registrados",
+  "已记录的训练"
+ ],
+ "in the performance history": [
+  "no histórico de desempenho",
+  "见性能历史"
+ ],
+ "write a prompt, read the continuation": [
+  "escreva um prompt, leia a continuação",
+  "写提示词，看续写"
+ ],
+ "Train together, learn together": [
+  "Treinar juntos, aprender juntos",
+  "一起训练，一起学习"
+ ],
+ "See which settings worked in runs people shared anonymously: recipes to start from, training totals and the extra workers lent. Owners choose whether to share theirs in Settings.": [
+  "Veja quais configurações funcionaram em treinos compartilhados anonimamente: receitas para começar, totais de treino e workers extras emprestados. Os donos escolhem em Configurações se compartilham os seus.",
+  "看看匿名分享的训练中哪些设置有效：可直接借鉴的配方、训练总量以及出借的额外工作进程。所有者可在设置中选择是否分享。"
+ ],
+ "Trends": [
+  "Tendências",
+  "趋势"
+ ],
+ "Data by dataset": [
+  "Dados por conjunto",
+  "各数据集数据量"
+ ],
+ "Size on disk, largest first.": [
+  "Tamanho em disco, maiores primeiro.",
+  "磁盘占用，从大到小。"
+ ],
+ "{0} · {1} entries": [
+  "{0} · {1} entradas",
+  "{0} · {1} 个条目"
+ ],
+ "Speed per run": [
+  "Velocidade por treino",
+  "每次训练的速度"
+ ],
+ "Tokens per second of each recorded run, oldest to newest.": [
+  "Tokens por segundo de cada treino registrado, do mais antigo ao mais novo.",
+  "每次记录训练的每秒 token 数，从旧到新。"
+ ],
+ "tokens/s": [
+  "tokens/s",
+  "token/秒"
+ ],
+ "Needs at least two recorded runs.": [
+  "Precisa de pelo menos dois treinos registrados.",
+  "至少需要两次训练记录。"
+ ],
+ "Evaluation scores": [
+  "Notas de avaliação",
+  "评测分数"
+ ],
+ "Average score per model across tasks.": [
+  "Nota média por modelo entre as tarefas.",
+  "各模型在所有任务上的平均分。"
+ ],
+ "Training": [
+  "Treinamento",
+  "训练"
+ ],
+ "idle": [
+  "parado",
+  "空闲"
+ ],
+ "finished": [
+  "concluído",
+  "已完成"
+ ],
+ "running": [
+  "rodando",
+  "运行中"
+ ],
+ "No run in this session.": [
+  "Nenhum treino nesta sessão.",
+  "本次会话还没有训练。"
+ ],
+ "Start one": [
+  "Começar um",
+  "开始训练"
+ ],
+ "loss": [
+  "perda",
+  "损失"
+ ],
+ "Export {0} to Hugging Face": [
+  "Exportar {0} para o Hugging Face",
+  "将 {0} 导出到 Hugging Face"
+ ],
+ "Uploads from the model server. You are notified when it finishes.": [
+  "Enviado a partir do servidor de modelos. Você é avisado quando terminar.",
+  "从模型服务器上传。完成时会通知你。"
+ ],
+ "Repository (optional)": [
+  "Repositório (opcional)",
+  "仓库（可选）"
+ ],
+ "name or owner/name. Empty uses the same name under your account.": [
+  "nome ou dono/nome. Vazio usa o mesmo nome na sua conta.",
+  "名称或 所有者/名称。留空则在你的账户下使用同名。"
+ ],
+ "Access token": [
+  "Token de acesso",
+  "访问令牌"
+ ],
+ "One ending in {0} is saved; fill this only to replace it.": [
+  "Um terminado em {0} está salvo; preencha só para substituí-lo.",
+  "已保存一个以 {0} 结尾的令牌；仅在需要替换时填写。"
+ ],
+ "Needs write access. It is saved on the model server.": [
+  "Precisa de permissão de escrita. É salvo no servidor de modelos.",
+  "需要写入权限。保存在模型服务器上。"
+ ],
+ "Private repository": [
+  "Repositório privado",
+  "私有仓库"
+ ],
+ "Uploading to": [
+  "Enviando para",
+  "上传到"
+ ],
+ "Export": [
+  "Exportar",
+  "导出"
+ ],
+ "Lets you export datasets, models and tokenizers. The token is saved on the model server, in its database, and is not shown again.": [
+  "Permite exportar conjuntos, modelos e tokenizadores. O token é salvo no banco de dados do servidor de modelos e não é mostrado de novo.",
+  "用于导出数据集、模型和分词器。令牌保存在模型服务器的数据库中，不会再次显示。"
+ ],
+ "API key": [
+  "Chave de API",
+  "API 密钥"
+ ],
+ "A key ending in {0} is saved. Type a new one to replace it.": [
+  "Uma chave terminada em {0} está salva. Digite outra para substituí-la.",
+  "已保存一个以 {0} 结尾的密钥。输入新密钥可替换。"
+ ],
+ "Create one with write access at huggingface.co/settings/tokens.": [
+  "Crie uma com permissão de escrita em huggingface.co/settings/tokens.",
+  "在 huggingface.co/settings/tokens 创建带写入权限的令牌。"
+ ],
+ "Remove key": [
+  "Remover chave",
+  "删除密钥"
+ ],
+ "Remove the saved token?": [
+  "Remover o token salvo?",
+  "删除已保存的令牌？"
+ ],
+ "MCP servers": [
+  "Servidores MCP",
+  "MCP 服务器"
+ ],
+ "Servers that give the chat tools (search, files, APIs). Stdio servers are programs the model server starts on its own machine, so only add ones you trust.": [
+  "Servidores que dão ferramentas à conversa (busca, arquivos, APIs). Servidores stdio são programas que o servidor de modelos inicia na própria máquina, então adicione só os de confiança.",
+  "为对话提供工具（搜索、文件、API）的服务器。stdio 服务器是模型服务器在本机启动的程序，请只添加可信的。"
+ ],
+ "Add server": [
+  "Adicionar servidor",
+  "添加服务器"
+ ],
+ "No MCP servers yet.": [
+  "Nenhum servidor MCP ainda.",
+  "还没有 MCP 服务器。"
+ ],
+ "Server": [
+  "Servidor",
+  "服务器"
+ ],
+ "Runs": [
+  "Execução",
+  "运行方式"
+ ],
+ "Tools": [
+  "Ferramentas",
+  "工具"
+ ],
+ "On": [
+  "Ligado",
+  "启用"
+ ],
+ "inside the model server": [
+  "dentro do servidor de modelos",
+  "在模型服务器内"
+ ],
+ "connecting…": [
+  "conectando…",
+  "连接中…"
+ ],
+ "no tools": [
+  "sem ferramentas",
+  "无工具"
+ ],
+ "Enable {0}": [
+  "Ativar {0}",
+  "启用 {0}"
+ ],
+ "Edit": [
+  "Editar",
+  "编辑"
+ ],
+ "Remove {0}?": [
+  "Remover {0}?",
+  "移除 {0}？"
+ ],
+ "Connecting…": [
+  "Conectando…",
+  "连接中…"
+ ],
+ "Reconnect and list tools": [
+  "Reconectar e listar ferramentas",
+  "重新连接并列出工具"
+ ],
+ "Add an MCP server": [
+  "Adicionar um servidor MCP",
+  "添加 MCP 服务器"
+ ],
+ "Edit MCP server": [
+  "Editar servidor MCP",
+  "编辑 MCP 服务器"
+ ],
+ "Saved on the model server. Secrets in env or headers are hidden after saving, and ••• keeps the stored value.": [
+  "Salvo no servidor de modelos. Segredos em env ou cabeçalhos ficam ocultos após salvar, e ••• mantém o valor guardado.",
+  "保存在模型服务器上。环境变量或请求头中的密钥保存后会隐藏，••• 表示保留原值。"
+ ],
+ "Letters, digits, - and _": [
+  "Letras, números, - e _",
+  "字母、数字、- 和 _"
+ ],
+ "files": [
+  "arquivos",
+  "files"
+ ],
+ "Files": [
+  "Arquivos",
+  "文件"
+ ],
+ "stdio (a command)": [
+  "stdio (um comando)",
+  "stdio（命令）"
+ ],
+ "http (a URL)": [
+  "http (uma URL)",
+  "http（网址）"
+ ],
+ "Command": [
+  "Comando",
+  "命令"
+ ],
+ "Arguments": [
+  "Argumentos",
+  "参数"
+ ],
+ "One per line.": [
+  "Um por linha.",
+  "每行一个。"
+ ],
+ "Environment": [
+  "Ambiente",
+  "环境变量"
+ ],
+ "KEY=value, one per line.": [
+  "CHAVE=valor, um por linha.",
+  "KEY=value，每行一个。"
+ ],
+ "Headers": [
+  "Cabeçalhos",
+  "请求头"
+ ],
+ "Name: value, one per line, for example Authorization.": [
+  "Nome: valor, um por linha, por exemplo Authorization.",
+  "名称: 值，每行一个，例如 Authorization。"
+ ],
+ "Sources": [
+  "Fontes",
+  "数据源"
+ ],
+ "No sources yet. Add one below.": [
+  "Nenhuma fonte ainda. Adicione uma abaixo.",
+  "还没有数据源。在下方添加。"
+ ],
+ "Weight at start: {0}": [
+  "Peso no início: {0}",
+  "起始权重：{0}"
+ ],
+ "Weight at end (curriculum): {0}": [
+  "Peso no fim (currículo): {0}",
+  "结束权重（课程学习）：{0}"
+ ],
+ "auto-detect": [
+  "detectar",
+  "自动检测"
+ ],
+ "Add a dataset…": [
+  "Adicionar um conjunto…",
+  "添加数据集…"
+ ],
+ "Language targets": [
+  "Metas de idioma",
+  "语言比例目标"
+ ],
+ "Apply a preset…": [
+  "Aplicar uma predefinição…",
+  "应用预设…"
+ ],
+ "Measure realized ratios": [
+  "Medir proporções reais",
+  "测量实际比例"
+ ],
+ "How much of each source the model sees, and the language ratios you are aiming for.": [
+  "Quanto de cada fonte o modelo vê e as proporções de idioma que você busca.",
+  "模型看到各数据源的比例，以及你期望的语言比例。"
+ ],
+ "How much of each dataset the model sees during training.": [
+  "Quanto de cada conjunto o modelo vê durante o treino.",
+  "训练中模型看到各数据集的比例。"
+ ],
+ "New mixture": [
+  "Nova mistura",
+  "新建混合"
+ ],
+ "No mixtures yet.": [
+  "Nenhuma mistura ainda.",
+  "还没有混合。"
+ ],
+ "Mixture": [
+  "Mistura",
+  "混合"
+ ],
+ "Delete mixture {0}?": [
+  "Excluir a mistura {0}?",
+  "删除混合 {0}？"
+ ],
+ "Pick a name and the datasets to blend. Weights start equal; adjust them in Settings.": [
+  "Escolha um nome e os conjuntos a misturar. Os pesos começam iguais; ajuste em Configurar.",
+  "取个名称并选择要混合的数据集。权重初始相等，可在设置中调整。"
+ ],
+ "default": [
+  "padrão",
+  "default"
+ ],
+ "A mixture with this name exists.": [
+  "Já existe uma mistura com esse nome.",
+  "同名混合已存在。"
+ ],
+ "No datasets yet. Import one first.": [
+  "Nenhum conjunto de dados ainda. Importe um primeiro.",
+  "还没有数据集。请先导入。"
+ ],
+ "Create": [
+  "Criar",
+  "创建"
+ ],
+ "Import an adapter": [
+  "Importar um adaptador",
+  "导入适配器"
+ ],
+ "A LoRA adapter file (.adapter) on the model server's machine. It works on the base model it was trained on.": [
+  "Um arquivo de adaptador LoRA (.adapter) na máquina do servidor de modelos. Funciona no modelo base em que foi treinado.",
+  "模型服务器机器上的 LoRA 适配器文件（.adapter）。适用于训练它时所用的基础模型。"
+ ],
+ "File path": [
+  "Caminho do arquivo",
+  "文件路径"
+ ],
+ "Import a base model": [
+  "Importar um modelo base",
+  "导入基础模型"
+ ],
+ "An open checkpoint in a folder on the model server's machine: config.json and model.safetensors, plus vocab.json and merges.txt if it brings its tokenizer.": [
+  "Um checkpoint aberto em uma pasta na máquina do servidor: config.json e model.safetensors, além de vocab.json e merges.txt se trouxer o próprio tokenizador.",
+  "服务器机器上某文件夹中的开放检查点：config.json 和 model.safetensors；若自带分词器，还需 vocab.json 和 merges.txt。"
+ ],
+ "Max context to keep": [
+  "Contexto máximo a manter",
+  "保留的最大上下文长度"
+ ],
+ "Longer contexts use more memory.": [
+  "Contextos maiores usam mais memória.",
+  "上下文越长占用内存越多。"
+ ],
+ "The licence of this model allows my use (commercial use, derivatives).": [
+  "A licença deste modelo permite meu uso (uso comercial, derivados).",
+  "此模型的许可证允许我的用途（商用、衍生）。"
+ ],
+ "Import started in the background.": [
+  "Importação iniciada em segundo plano.",
+  "已在后台开始导入。"
+ ],
+ "; the model appears in the list when it finishes.": [
+  "; o modelo aparece na lista quando terminar.",
+  "；完成后模型会出现在列表中。"
+ ],
+ "Importing…": [
+  "Importando…",
+  "导入中…"
+ ],
+ "int8 (shrunk)": [
+  "int8 (reduzido)",
+  "int8（压缩）"
+ ],
+ "Read from the model file's header.": [
+  "Lido do cabeçalho do arquivo do modelo.",
+  "从模型文件头读取。"
+ ],
+ "Rename {0} (letters, digits, . _ -)": [
+  "Renomear {0} (letras, números, . _ -)",
+  "重命名 {0}（字母、数字、. _ -）"
+ ],
+ "Shared": [
+  "Compartilhado",
+  "已分享"
+ ],
+ ". Peers fetch it with this reference:": [
+  ". Outros nós baixam com esta referência:",
+  "。其他节点用此引用获取："
+ ],
+ "Copy reference": [
+  "Copiar referência",
+  "复制引用"
+ ],
+ "Everything you can chat with or generate from: finished training runs, base models and adapters. Import, shrink, merge and share them here.": [
+  "Tudo com que você pode conversar ou gerar texto: treinos concluídos, modelos base e adaptadores. Importe, reduza, mescle e compartilhe aqui.",
+  "所有可对话或生成文本的模型：训练成果、基础模型和适配器。在此导入、压缩、合并和分享。"
+ ],
+ "Import adapter": [
+  "Importar adaptador",
+  "导入适配器"
+ ],
+ "Import base model": [
+  "Importar modelo base",
+  "导入基础模型"
+ ],
+ "Models ({0})": [
+  "Modelos ({0})",
+  "模型（{0}）"
+ ],
+ "Sharing": [
+  "Compartilhamento",
+  "分享"
+ ],
+ "No models yet. Train one on the Training page, or import a GPT-2 style base model.": [
+  "Nenhum modelo ainda. Treine um na página Treinamento ou importe um modelo base no estilo GPT-2.",
+  "还没有模型。到训练页训练一个，或导入 GPT-2 类基础模型。"
+ ],
+ "Parameters": [
+  "Parâmetros",
+  "参数量"
+ ],
+ "Created": [
+  "Criado em",
+  "创建时间"
+ ],
+ "Chat": [
+  "Conversar",
+  "对话"
+ ],
+ "More actions for {0}": [
+  "Mais ações para {0}",
+  "{0} 的更多操作"
+ ],
+ "Rename…": [
+  "Renomear…",
+  "重命名…"
+ ],
+ "Shrink to int8…": [
+  "Reduzir para int8…",
+  "压缩为 int8…"
+ ],
+ "Merge into a base model…": [
+  "Mesclar em um modelo base…",
+  "合并进基础模型…"
+ ],
+ "Share with peers": [
+  "Compartilhar com pares",
+  "分享给节点"
+ ],
+ "Export file": [
+  "Exportar arquivo",
+  "导出文件"
+ ],
+ "Export to Hugging Face…": [
+  "Exportar para o Hugging Face…",
+  "导出到 Hugging Face…"
+ ],
+ "Shrink to int8": [
+  "Reduzir para int8",
+  "压缩为 int8"
+ ],
+ "Merge into a base model": [
+  "Mesclar em um modelo base",
+  "合并进基础模型"
+ ],
+ "Stores {0} with 8-bit weights: about 4× smaller, with a little rounding error. It is saved as a new base model; the original stays.": [
+  "Guarda {0} com pesos de 8 bits: cerca de 4× menor, com um pequeno erro de arredondamento. É salvo como novo modelo base; o original permanece.",
+  "以 8 位权重保存 {0}：体积约小 4 倍，有少量舍入误差。另存为新的基础模型，原模型保留。"
+ ],
+ "Bakes {0} into its base model and saves the result as a new base model. The adapter stays. A configured safety gate may block this.": [
+  "Incorpora {0} ao seu modelo base e salva o resultado como novo modelo base. O adaptador permanece. Uma trava de segurança configurada pode bloquear isto.",
+  "将 {0} 烘焙进其基础模型，结果另存为新的基础模型。适配器保留。已配置的安全门禁可能阻止此操作。"
+ ],
+ "Name of the new base model": [
+  "Nome do novo modelo base",
+  "新基础模型名称"
+ ],
+ "{0} → {1} ({2}× smaller). It is now listed as a base model.": [
+  "{0} → {1} ({2}× menor). Agora aparece como modelo base.",
+  "{0} → {1}（缩小 {2} 倍）。现已列为基础模型。"
+ ],
+ "Done. It is now listed as a base model.": [
+  "Pronto. Agora aparece como modelo base.",
+  "完成。现已列为基础模型。"
+ ],
+ "Shrink": [
+  "Reduzir",
+  "压缩"
+ ],
+ "Merge": [
+  "Mesclar",
+  "合并"
+ ],
+ "this run": [
+  "este treino",
+  "本次运行"
+ ],
+ "ideal control": [
+  "controle ideal",
+  "理想对照"
+ ],
+ "Network simulator": [
+  "Simulador de rede",
+  "网络模拟器"
+ ],
+ "Real training with a real coordinator, over simulated links. Compute shares this machine's CPU, so read it as protocol behaviour (loss, bytes, stalls), not parallel speedup. Faults also run an ideal control for comparison.": [
+  "Treino real com um coordenador real sobre enlaces simulados. O cálculo divide a CPU desta máquina, então leia como comportamento do protocolo (perda, bytes, travadas), não como ganho de velocidade paralela. Falhas também rodam um controle ideal para comparação.",
+  "用真实协调器在模拟链路上做真实训练。计算共享本机 CPU，因此应看作协议行为（损失、字节数、停顿），而非并行加速。注入故障时还会运行理想对照。"
+ ],
+ "sync": [
+  "síncrono",
+  "同步"
+ ],
+ "async": [
+  "assíncrono",
+  "异步"
+ ],
+ "secure sum": [
+  "soma segura",
+  "安全求和"
+ ],
+ "run": [
+  "rodar",
+  "运行"
+ ],
+ "scaling curve": [
+  "curva de escala",
+  "扩展性曲线"
+ ],
+ "final loss": [
+  "perda final",
+  "最终损失"
+ ],
+ "{0} aggregator nodes": [
+  "{0} nós agregadores",
+  "{0} 个聚合节点"
+ ],
+ "Connectivity": [
+  "Conectividade",
+  "连通性"
+ ],
+ "Which path two nodes end up on (direct / port-mapped / hole-punched / relay). Presets are editable in packages/server/src/simulator/nat.ts.": [
+  "Por qual caminho dois nós acabam se ligando (direto / porta mapeada / hole punching / relay). As predefinições podem ser editadas em packages/server/src/simulator/nat.ts.",
+  "两个节点最终走哪条路径（直连 / 端口映射 / 打洞 / 中继）。预设可在 packages/server/src/simulator/nat.ts 中编辑。"
+ ],
+ "show NAT pair matrix": [
+  "mostrar matriz de pares NAT",
+  "显示 NAT 组合矩阵"
+ ],
+ "home broadband": [
+  "banda larga residencial",
+  "家庭宽带"
+ ],
+ "simulate": [
+  "simular",
+  "模拟"
+ ],
+ "export": [
+  "exportar",
+  "导出"
+ ],
+ "{0} connected, {1} failed ({2}) · direct {3}, relayed {4} of connections, {5} of traffic · connect p50 {6} ms, p95 {7} ms": [
+  "{0} conectados, {1} falharam ({2}) · diretos {3}, via relay {4} das conexões, {5} do tráfego · conexão p50 {6} ms, p95 {7} ms",
+  "{0} 个已连接，{1} 个失败（{2}）· 直连 {3}，中继占连接 {4}、流量 {5} · 连接耗时 p50 {6} 毫秒，p95 {7} 毫秒"
+ ],
+ "NAT pair": [
+  "Par NAT",
+  "NAT 组合"
+ ],
+ "Notifications": [
+  "Notificações",
+  "通知"
+ ],
+ "Imports that finished or failed, and other problems. The last 100 are kept.": [
+  "Importações concluídas ou com falha e outros problemas. As últimas 100 são mantidas.",
+  "导入完成或失败及其他问题。保留最近 100 条。"
+ ],
+ "Clear all": [
+  "Limpar tudo",
+  "全部清除"
+ ],
+ "Nothing yet.": [
+  "Nada ainda.",
+  "暂无内容。"
+ ],
+ "Loading…": [
+  "Carregando…",
+  "加载中…"
+ ],
+ "new": [
+  "novo",
+  "新"
+ ],
+ "back": [
+  "voltar",
+  "返回"
+ ],
+ "Welcome to jabuti": [
+  "Bem-vindo ao jabuti",
+  "欢迎使用 jabuti"
+ ],
+ "Model server": [
+  "Servidor de modelos",
+  "模型服务器"
+ ],
+ "Where is your model server running? Start one with": [
+  "Onde está rodando seu servidor de modelos? Inicie um com",
+  "你的模型服务器在哪里运行？启动命令："
+ ],
+ "connect": [
+  "conectar",
+  "连接"
+ ],
+ "forget saved URL": [
+  "esquecer URL salva",
+  "忘记已保存的网址"
+ ],
+ "{0}. The server allows the studio on :3001; set JABUTI_ORIGINS for another origin.": [
+  "{0}. O servidor permite o studio em :3001; defina JABUTI_ORIGINS para outra origem.",
+  "{0}。服务器允许 :3001 上的 studio 访问；其他来源请设置 JABUTI_ORIGINS。"
+ ],
+ "Storage": [
+  "Armazenamento",
+  "存储"
+ ],
+ "S3-compatible object storage on": [
+  "Armazenamento de objetos compatível com S3 em",
+  "兼容 S3 的对象存储："
+ ],
+ ": training data, datasets, generated files.": [
+  ": dados de treino, conjuntos, arquivos gerados.",
+  "：训练数据、数据集和生成的文件。"
+ ],
+ "Empty so far: add objects with PUT /api/storage/<key>.": [
+  "Vazio por enquanto: adicione objetos com PUT /api/storage/<key>.",
+  "目前为空：用 PUT /api/storage/<key> 添加对象。"
+ ],
+ "{0} object(s) stored.": [
+  "{0} objeto(s) armazenado(s).",
+  "已存储 {0} 个对象。"
+ ],
+ "next": [
+  "avançar",
+  "下一步"
+ ],
+ "Annotator": [
+  "Anotador",
+  "标注者"
+ ],
+ "Your name goes on the instructions, reviews and preferences you add. It stays in this browser, and you can change it later in Settings.": [
+  "Seu nome vai nas instruções, revisões e preferências que você adiciona. Fica neste navegador e pode ser mudado depois em Configurações.",
+  "你添加的指令、评审和偏好会记录你的名称。它保存在此浏览器中，之后可在设置中修改。"
+ ],
+ "your name (optional)": [
+  "seu nome (opcional)",
+  "你的名称（可选）"
+ ],
+ "save and continue": [
+  "salvar e continuar",
+  "保存并继续"
+ ],
+ "skip": [
+  "pular",
+  "跳过"
+ ],
+ "Joining the network": [
+  "Entrando na rede",
+  "加入网络"
+ ],
+ "finish": [
+  "concluir",
+  "完成"
+ ],
+ "Lets the Import page have a model write training data. The key is saved on the model server, in its database, and is not shown again.": [
+  "Permite que a página de importação peça a um modelo para escrever dados de treino. A chave é salva no banco de dados do servidor de modelos e não é mostrada de novo.",
+  "让导入页可以请模型编写训练数据。密钥保存在模型服务器的数据库中，不会再次显示。"
+ ],
+ "Create one at openrouter.ai/keys.": [
+  "Crie uma em openrouter.ai/keys.",
+  "在 openrouter.ai/keys 创建。"
+ ],
+ "Default model": [
+  "Modelo padrão",
+  "默认模型"
+ ],
+ "Any model id from openrouter.ai/models. You can pick another one per import.": [
+  "Qualquer id de modelo de openrouter.ai/models. Você pode escolher outro a cada importação.",
+  "openrouter.ai/models 上的任意模型 id。每次导入可另选。"
+ ],
+ "e.g. anthropic/claude-sonnet-4.5": [
+  "ex.: anthropic/claude-sonnet-4.5",
+  "例如 anthropic/claude-sonnet-4.5"
+ ],
+ "Remove the saved API key?": [
+  "Remover a chave de API salva?",
+  "删除已保存的 API 密钥？"
+ ],
+ "{0} run on {1}": [
+  "Treino de {0} em {1}",
+  "{0}，位于 {1}"
+ ],
+ "{0} from {1}": [
+  "{0} de {1}",
+  "{0}，来自 {1}"
+ ],
+ "Operations": [
+  "Operações",
+  "任务"
+ ],
+ "Training, dataset imports and downloads that are running on the server. This page updates by itself.": [
+  "Treinos, importações de conjuntos e downloads em andamento no servidor. Esta página se atualiza sozinha.",
+  "服务器上正在进行的训练、数据集导入和下载。本页自动刷新。"
+ ],
+ "Nothing is running.": [
+  "Nada em andamento.",
+  "当前没有任务。"
+ ],
+ "Benchmarks": [
+  "Testes de desempenho",
+  "基准测试"
+ ],
+ "How fast the matrix kernels run: on the model server's CPU backends, and on this browser's GPU.": [
+  "A velocidade dos kernels de matriz: nos backends de CPU do servidor e na GPU deste navegador.",
+  "矩阵内核的速度：服务器的 CPU 后端和本浏览器的 GPU。"
+ ],
+ "Kernel benchmark (server)": [
+  "Teste de kernels (servidor)",
+  "内核基准（服务器）"
+ ],
+ "WebGPU matmul (this browser)": [
+  "Matmul WebGPU (este navegador)",
+  "WebGPU 矩阵乘法（本浏览器）"
+ ],
+ "Backend": [
+  "Backend",
+  "后端"
+ ],
+ "{0}² GFLOPS": [
+  "{0}² GFLOPS",
+  "{0}² GFLOPS"
+ ],
+ "Ops (ms, 256²): {0}": [
+  "Operações (ms, 256²): {0}",
+  "运算（毫秒，256²）：{0}"
+ ],
+ "Performance": [
+  "Desempenho",
+  "性能"
+ ],
+ "Throughput of each training run, and what it was bound by.": [
+  "Vazão de cada treino e o que a limitou.",
+  "每次训练的吞吐量及其瓶颈。"
+ ],
+ "Trace": [
+  "Rastreamento",
+  "追踪"
+ ],
+ "Live run": [
+  "Treino ao vivo",
+  "实时训练"
+ ],
+ "· {0} in / {1} out": [
+  "· {0} entrando / {1} saindo",
+  "· 入 {0} / 出 {1}"
+ ],
+ "· rss {0} MB": [
+  "· rss {0} MB",
+  "· 内存 {0} MB"
+ ],
+ "{0} tokens/s · {1} ms/step · step {2}{3}{4}": [
+  "{0} tokens/s · {1} ms/passo · passo {2}{3}{4}",
+  "{0} token/秒 · {1} 毫秒/步 · 第 {2} 步{3}{4}"
+ ],
+ "{0} · sent {1} KB": [
+  "{0} · enviou {1} KB",
+  "{0} · 发送 {1} KB"
+ ],
+ "Coordinator: {0}": [
+  "Coordenador: {0}",
+  "协调器：{0}"
+ ],
+ "No recorded runs yet. They appear here when a training run finishes.": [
+  "Nenhum treino registrado ainda. Eles aparecem aqui quando um treino termina.",
+  "还没有训练记录。训练结束后会显示在这里。"
+ ],
+ "Strategy": [
+  "Estratégia",
+  "策略"
+ ],
+ "Workers": [
+  "Workers",
+  "工作进程"
+ ],
+ "Tokens/s": [
+  "Tokens/s",
+  "Token/秒"
+ ],
+ "ms/step": [
+  "ms/passo",
+  "毫秒/步"
+ ],
+ "vs previous": [
+  "contra o anterior",
+  "较上次"
+ ],
+ "Bound by": [
+  "Limitado por",
+  "瓶颈"
+ ],
+ "Delete the record of {0}?": [
+  "Excluir o registro de {0}?",
+  "删除 {0} 的记录？"
+ ],
+ "Share of time": [
+  "Divisão do tempo",
+  "时间占比"
+ ],
+ "Your name goes on the instructions, reviews and preferences you add. Names are self-declared, and authors cannot review their own items.": [
+  "Seu nome vai nas instruções, revisões e preferências que você adiciona. Os nomes são autodeclarados e autores não podem revisar os próprios itens.",
+  "你添加的指令、评审和偏好会记录你的名称。名称由本人声明，作者不能评审自己的条目。"
+ ],
+ "Display name": [
+  "Nome de exibição",
+  "显示名称"
+ ],
+ "Kept in this browser only. Clearing local data removes it.": [
+  "Fica só neste navegador. Limpar os dados locais o remove.",
+  "仅保存在此浏览器中。清除本地数据会删除它。"
+ ],
+ "your name": [
+  "seu nome",
+  "你的名称"
+ ],
+ "Remove name": [
+  "Remover nome",
+  "删除名称"
+ ],
+ "No name set yet. The annotation page will ask for one.": [
+  "Nenhum nome definido. A página de anotação vai pedir um.",
+  "尚未设置名称。标注页会要求填写。"
+ ],
+ "Sent with every chat message, right before it, as a “### Sistema:” section. Use it to give the model a personality, a way of speaking, or ground rules. Leave it empty for none.": [
+  "Enviado em toda mensagem da conversa, logo antes dela, como uma seção “### Sistema:”. Use para dar ao modelo uma personalidade, um jeito de falar ou regras básicas. Deixe vazio para não usar.",
+  "随每条对话消息一起发送，位于消息之前，作为“### Sistema:”段落。用来设定模型的个性、说话方式或基本规则。留空则不使用。"
+ ],
+ "You are…": [
+  "Você é…",
+  "你是…"
+ ],
+ "About {0} tokens for a byte-level model. Small models read only a short window of text, so a long base prompt leaves little room for the conversation. Models follow it only if they were trained on text with a “### Sistema:” section; others may ignore it.": [
+  "Cerca de {0} tokens para um modelo em nível de byte. Modelos pequenos leem só uma janela curta de texto, então um prompt base longo deixa pouco espaço para a conversa. Os modelos só o seguem se foram treinados com texto contendo uma seção “### Sistema:”; outros podem ignorar.",
+  "对字节级模型约 {0} 个 token。小模型只能读取很短的文本窗口，过长的基础提示词会挤占对话空间。只有用含“### Sistema:”段落的文本训练过的模型才会遵循它，其他模型可能忽略。"
+ ],
+ "Connected to {0}.": [
+  "Conectado a {0}.",
+  "已连接到 {0}。"
+ ],
+ "could not reach the server": [
+  "não foi possível acessar o servidor",
+  "无法访问服务器"
+ ],
+ "Empty local data? This forgets the server URL and your saved name, and returns to setup. Nothing on the server is deleted.": [
+  "Apagar os dados locais? Isso esquece a URL do servidor e seu nome salvo e volta à configuração inicial. Nada no servidor é excluído.",
+  "清除本地数据？将忘记服务器网址和你保存的名称，并回到初始设置。服务器上的内容不会删除。"
+ ],
+ "The server this studio talks to. It is checked before it is saved.": [
+  "O servidor com que este studio conversa. É verificado antes de ser salvo.",
+  "本 studio 连接的服务器。保存前会先检查。"
+ ],
+ "Server URL": [
+  "URL do servidor",
+  "服务器网址"
+ ],
+ "Local data": [
+  "Dados locais",
+  "本地数据"
+ ],
+ "What this studio keeps in your browser: the server URL and your annotator name. Datasets, mixtures and models live on the server and are not touched.": [
+  "O que este studio guarda no navegador: a URL do servidor e seu nome de anotador. Conjuntos, misturas e modelos ficam no servidor e não são tocados.",
+  "本 studio 在浏览器中保存的内容：服务器网址和标注者名称。数据集、混合和模型存于服务器，不受影响。"
+ ],
+ "Empty local data": [
+  "Apagar dados locais",
+  "清除本地数据"
+ ],
+ "Connection, data policy, how the chat behaves, who you annotate as, and the services the studio can use.": [
+  "Conexão, política de dados, o comportamento da conversa, com que nome você anota e os serviços que o studio pode usar.",
+  "连接、数据政策、对话行为、标注名称以及 studio 可用的服务。"
+ ],
+ "General": [
+  "Geral",
+  "常规"
+ ],
+ "Account": [
+  "Conta",
+  "账户"
+ ],
+ "Keys": [
+  "Chaves",
+  "密钥"
+ ],
+ "MCP": [
+  "MCP",
+  "MCP"
+ ],
+ "The studio offers its features as tools to an AI agent built into your browser, such as datasets, training, models, generation, chat, evaluation and annotation. The agent acts through this page, with your server and your data.": [
+  "O studio oferece suas funções como ferramentas para um agente de IA do seu navegador, como conjuntos, treino, modelos, geração, conversa, avaliação e anotação. O agente age por esta página, com seu servidor e seus dados.",
+  "studio 将其功能作为工具提供给浏览器内置的 AI 代理，如数据集、训练、模型、生成、对话、评测和标注。代理通过此页面、用你的服务器和数据执行操作。"
+ ],
+ "Active: {0} tools are offered while this page is open.": [
+  "Ativo: {0} ferramentas são oferecidas enquanto esta página está aberta.",
+  "已启用：本页打开时提供 {0} 个工具。"
+ ],
+ "Not available in this browser. It needs a browser with WebMCP (Chrome with the feature enabled).": [
+  "Indisponível neste navegador. É preciso um navegador com WebMCP (Chrome com o recurso ativado).",
+  "此浏览器不可用。需要支持 WebMCP 的浏览器（启用该功能的 Chrome）。"
+ ],
+ "Tools that delete or start long jobs are marked as consequential, so the agent asks you first. API keys are never handled by the tools.": [
+  "Ferramentas que excluem ou iniciam trabalhos longos são marcadas como importantes, então o agente pergunta antes. Chaves de API nunca passam pelas ferramentas.",
+  "删除或启动长时间任务的工具标记为重要操作，代理会先征求你的同意。工具从不接触 API 密钥。"
+ ],
+ "Peers": [
+  "Pares",
+  "节点"
+ ],
+ "Other nodes to fetch from and share with. Everything is split into 1 MiB chunks addressed by sha256, and every fetched chunk is verified. Your address:": [
+  "Outros nós de onde baixar e com quem compartilhar. Tudo é dividido em blocos de 1 MiB endereçados por sha256, e cada bloco baixado é verificado. Seu endereço:",
+  "用于获取和分享的其他节点。所有内容切分为按 sha256 寻址的 1 MiB 分块，每个下载的分块都会校验。你的地址："
+ ],
+ "Save peers": [
+  "Salvar pares",
+  "保存节点"
+ ],
+ "Get something shared with you": [
+  "Obter algo compartilhado com você",
+  "获取他人分享的内容"
+ ],
+ "Paste the reference a peer gave you. Models land in your list when the download finishes.": [
+  "Cole a referência que um par te deu. Os modelos aparecem na sua lista quando o download termina.",
+  "粘贴节点给你的引用。下载完成后模型会出现在列表中。"
+ ],
+ "sha256 reference": [
+  "referência sha256",
+  "sha256 引用"
+ ],
+ "Fetch": [
+  "Baixar",
+  "获取"
+ ],
+ "{0}/{1} chunks · {2}": [
+  "{0}/{1} blocos · {2}",
+  "{0}/{1} 分块 · {2}"
+ ],
+ "Shared from this node": [
+  "Compartilhado por este nó",
+  "本节点分享的内容"
+ ],
+ "What to share": [
+  "O que compartilhar",
+  "分享内容"
+ ],
+ "base model": [
+  "modelo base",
+  "基础模型"
+ ],
+ "adapter": [
+  "adaptador",
+  "适配器"
+ ],
+ "dataset": [
+  "conjunto de dados",
+  "数据集"
+ ],
+ "Share": [
+  "Compartilhar",
+  "分享"
+ ],
+ "Nothing shared yet. Use Share on a model, or pick something above.": [
+  "Nada compartilhado ainda. Use Compartilhar em um modelo ou escolha algo acima.",
+  "还没有分享内容。在模型上点“分享”，或在上方选择。"
+ ],
+ "Chunks": [
+  "Blocos",
+  "分块"
+ ],
+ "Seeders": [
+  "Semeadores",
+  "做种节点"
+ ],
+ "Reference": [
+  "Referência",
+  "引用"
+ ],
+ "{0} peer{1}": [
+  "{0} par{1}",
+  "{0} 个节点"
+ ],
+ "only you": [
+  "só você",
+  "仅你自己"
+ ],
+ "Lists your datasets and the text files (entries) inside each one. Add, view or delete entries, change a dataset's licence and settings, or import a new dataset (web pages, raw text, a git repository or an existing folder).": [
+  "Lista seus conjuntos de dados e os arquivos de texto (entradas) de cada um. Adicione, veja ou exclua entradas, mude a licença e os ajustes de um conjunto ou importe um novo (páginas web, texto puro, um repositório git ou uma pasta existente).",
+  "列出你的数据集及其中的文本文件（条目）。可添加、查看或删除条目，修改数据集的许可证和设置，或导入新数据集（网页、纯文本、git 仓库或现有文件夹）。"
+ ],
+ "Entries are the raw material. A model can only learn what is in them, so their quality, language and licence decide the quality of everything downstream.": [
+  "As entradas são a matéria-prima. Um modelo só aprende o que está nelas, então qualidade, idioma e licença decidem a qualidade de tudo que vem depois.",
+  "条目是原材料。模型只能学到其中的内容，因此它们的质量、语言和许可证决定了后续一切的质量。"
+ ],
+ "A mixture says how much of each dataset the model sees during training, and which tokenizer reads it.": [
+  "Uma mistura diz quanto de cada conjunto o modelo vê no treino e qual tokenizador o lê.",
+  "混合决定训练时模型看到各数据集的比例，以及由哪个分词器读取。"
+ ],
+ "Training always starts from a mixture. Changing the weights changes what the model is good at (for example more Portuguese or more English).": [
+  "O treino sempre parte de uma mistura. Mudar os pesos muda aquilo em que o modelo é bom (por exemplo, mais português ou mais inglês).",
+  "训练总是从混合开始。改变权重就改变了模型擅长的内容（例如更多葡萄牙语或英语）。"
+ ],
+ "Tokenizers cut text into the pieces the model reads. Try one on your own text, train a new one from your data, or compare how efficient several are.": [
+  "Tokenizadores cortam o texto nas peças que o modelo lê. Teste um no seu texto, treine um novo com seus dados ou compare a eficiência de vários.",
+  "分词器把文本切成模型读取的片段。可用自己的文本试用、用数据训练新分词器，或比较多个分词器的效率。"
+ ],
+ "A mixture is tied to a tokenizer. Fewer tokens per word means more text fits in each training step, so training is cheaper and the model sees more.": [
+  "Uma mistura é ligada a um tokenizador. Menos tokens por palavra significa mais texto em cada passo, então o treino fica mais barato e o modelo vê mais.",
+  "混合与分词器绑定。每个词的 token 越少，每步训练容纳的文本越多，训练更省、模型见得更多。"
+ ],
+ "Starts and watches training runs on a mixture, with presets from a one-minute test to a large model. Finished runs and adapters are kept as models. Every run can be joined from another machine: Join run lends this server to someone else's.": [
+  "Inicia e acompanha treinos sobre uma mistura, com predefinições de um teste de um minuto até um modelo grande. Treinos concluídos e adaptadores são guardados como modelos. Outra máquina pode entrar em qualquer treino: Entrar em treino empresta este servidor ao treino de outra pessoa.",
+  "在混合上启动并监控训练，预设从一分钟测试到大型模型。训练成果和适配器保存为模型。任何训练都可由其他机器加入：“加入训练”把本服务器借给他人的训练。"
+ ],
+ "This produces the models. Every other page that mentions a model (Generate, Evaluation, Performance) works on what is trained here.": [
+  "Isto produz os modelos. Toda outra página que fala de um modelo (Gerar, Avaliação, Desempenho) trabalha com o que é treinado aqui.",
+  "这里产出模型。其他涉及模型的页面（生成、评测、性能）都基于此处训练的结果。"
+ ],
+ "People write ideal answers to questions (instructions), pick the better of two model answers (preferences) and record attempts to make a model misbehave (red-team). Two other people must approve an instruction before it counts.": [
+  "Pessoas escrevem respostas ideais (instruções), escolhem a melhor de duas respostas do modelo (preferências) e registram tentativas de fazer o modelo se comportar mal (red team). Duas outras pessoas precisam aprovar uma instrução para ela valer.",
+  "由人为问题撰写理想答案（指令）、在两个模型回答中择优（偏好），并记录诱导模型出错的尝试（红队测试）。指令需另外两人通过才算数。"
+ ],
+ "Approved instructions are exported as a dataset you can put in a mixture, so human-written examples reach training. Preferences and red-team findings show where a model needs work.": [
+  "Instruções aprovadas são exportadas como um conjunto que você pode pôr numa mistura, para que exemplos humanos cheguem ao treino. Preferências e achados de red team mostram onde o modelo precisa melhorar.",
+  "通过的指令可导出为数据集加入混合，让人写的示例进入训练。偏好和红队测试结果指出模型需要改进之处。"
+ ],
+ "Scores each model on test tasks, with a Tasks tab (add your own questions) and a head-to-head Compare tab. Also compares a model to its base to catch regressions, runs safety checks and collects human ratings.": [
+  "Avalia cada modelo em tarefas de teste, com uma aba Tarefas (adicione suas perguntas) e uma aba Comparar frente a frente. Também compara um modelo com sua base para pegar regressões, roda verificações de segurança e coleta notas humanas.",
+  "在测试任务上为每个模型打分，有“任务”标签页（添加自己的问题）和“比较”标签页。还可与基础模型对比以发现退步、运行安全检查并收集人工评分。"
+ ],
+ "It tells you whether a run is actually better. Use it to decide which model to keep, release or train further.": [
+  "Diz se um treino é mesmo melhor. Use para decidir qual modelo manter, publicar ou continuar treinando.",
+  "告诉你训练是否真的更好。据此决定保留、发布或继续训练哪个模型。"
+ ],
+ "Shows how fast each run trained and what it was bound by (compute, data or network), plus kernel and GPU benchmarks.": [
+  "Mostra a velocidade de cada treino e o que o limitou (cálculo, dados ou rede), além de testes de kernels e GPU.",
+  "显示每次训练的速度及瓶颈（计算、数据或网络），以及内核和 GPU 基准测试。"
+ ],
+ "It tells you what to change to train faster: more workers, a different strategy, or a different backend.": [
+  "Diz o que mudar para treinar mais rápido: mais workers, outra estratégia ou outro backend.",
+  "告诉你如何训练得更快：更多工作进程、不同策略或不同后端。"
+ ],
+ "A conversation with one of your models, kept in this browser. You can attach images and audio (for models trained on them), retry a reply, and press ↑ to reuse a message. The model names each chat. Three helpers sit under the message box: My data puts the best matching passages from your text datasets in front of the question; Think makes the model write its reasoning first; Tools lets it call MCP servers you added in Settings, or you can run a tool yourself and attach the result.": [
+  "Uma conversa com um dos seus modelos, guardada neste navegador. Anexe imagens e áudio (para modelos treinados com eles), repita uma resposta e aperte ↑ para reusar uma mensagem. O modelo dá nome a cada conversa. Três ajudantes ficam abaixo da caixa: Meus dados põe os melhores trechos dos seus conjuntos antes da pergunta; Pensar faz o modelo escrever o raciocínio primeiro; Ferramentas permite chamar servidores MCP adicionados em Configurações, ou você mesmo executa uma e anexa o resultado.",
+  "与你的某个模型对话，保存在本浏览器。可附加图片和音频（针对训练过这些的模型）、重试回复、按 ↑ 复用消息。模型为每个对话命名。消息框下有三项辅助：“我的数据”把数据集中最匹配的段落放在问题前；“思考”让模型先写推理；“工具”允许调用设置中添加的 MCP 服务器，也可自己运行工具并附上结果。"
+ ],
+ "It is the quickest way to feel what training changed. Models trained on approved annotation instructions answer best, because chat uses the same instruction format. Reasoning, tool calls and naming only work well on models trained on text in those formats.": [
+  "É o jeito mais rápido de sentir o que o treino mudou. Modelos treinados com instruções aprovadas respondem melhor, pois a conversa usa o mesmo formato. Raciocínio, ferramentas e nomes só funcionam bem em modelos treinados com texto nesses formatos.",
+  "这是感受训练效果最快的方式。用通过审核的指令训练的模型回答最好，因为对话使用相同的指令格式。推理、工具调用和命名仅在用相应格式训练过的模型上效果好。"
+ ],
+ "Lists every model you can use: finished training runs, base models and adapters, with their size and shape. You can chat with one, import an open GPT-2 style model or an adapter, shrink a model to int8, merge an adapter into a base model, delete, and share models with peers.": [
+  "Lista todo modelo utilizável: treinos concluídos, modelos base e adaptadores, com tamanho e formato. Converse com um, importe um modelo estilo GPT-2 ou um adaptador, reduza para int8, mescle um adaptador na base, exclua e compartilhe com pares.",
+  "列出所有可用模型：训练成果、基础模型和适配器及其大小与结构。可与之对话、导入 GPT-2 类模型或适配器、压缩为 int8、把适配器合并进基础模型、删除或分享给节点。"
+ ],
+ "Base models are what LoRA training starts from, and merged or shrunk models become new bases. Anything listed here shows up in Chat and Generate.": [
+  "Modelos base são o ponto de partida do treino LoRA, e modelos mesclados ou reduzidos viram novas bases. Tudo listado aqui aparece em Conversa e Gerar.",
+  "基础模型是 LoRA 训练的起点，合并或压缩后的模型成为新基础模型。此处列出的都会出现在对话和生成页。"
+ ],
+ "Write a prompt and read the model's continuation. Compare two models side by side, tune temperature, top-k and seed, or use the instruction format; your last runs are kept in this browser.": [
+  "Escreva um prompt e leia a continuação do modelo. Compare dois modelos lado a lado, ajuste temperatura, top-k e semente ou use o formato de instrução; suas últimas execuções ficam neste navegador.",
+  "写提示词，阅读模型续写。可并排比较两个模型，调整温度、top-k 和种子，或使用指令格式；最近的记录保存在本浏览器。"
+ ],
+ "It is the quickest sanity check of a model. Gibberish after a short run is normal. It should improve as you train longer on more data.": [
+  "É o teste de sanidade mais rápido de um modelo. Texto sem sentido após um treino curto é normal. Deve melhorar com mais treino e mais dados.",
+  "这是检查模型最快的方法。短时间训练后输出乱码很正常。数据更多、训练更久会改善。"
+ ],
+ "The model server connection, the data policy, the chat's base prompt (its personality and way of speaking), MCP servers, the OpenRouter and Hugging Face keys, the name you annotate as, and whether WebMCP (the studio's features as tools for a browser agent) is active.": [
+  "A conexão com o servidor, a política de dados, o prompt base da conversa (personalidade e jeito de falar), servidores MCP, as chaves do OpenRouter e Hugging Face, o nome com que você anota e se o WebMCP (funções do studio como ferramentas para um agente do navegador) está ativo.",
+  "模型服务器连接、数据政策、对话基础提示词（个性和说话方式）、MCP 服务器、OpenRouter 和 Hugging Face 密钥、标注名称，以及 WebMCP（把 studio 功能作为浏览器代理的工具）是否启用。"
+ ],
+ "The server URL decides which workspace the whole studio shows. The data policy limits what may be used for training.": [
+  "A URL do servidor decide qual workspace o studio inteiro mostra. A política de dados limita o que pode ser usado no treino.",
+  "服务器网址决定整个 studio 显示哪个工作区。数据政策限制哪些内容可用于训练。"
+ ],
+ "Menu": [
+  "Menu",
+  "菜单"
+ ],
+ "Resize the sidebar": [
+  "Redimensionar a barra lateral",
+  "调整侧边栏大小"
+ ],
+ "Help": [
+  "Ajuda",
+  "帮助"
+ ],
+ "How this page works": [
+  "Como esta página funciona",
+  "本页如何使用"
+ ],
+ "How jabuti works": [
+  "Como o jabuti funciona",
+  "jabuti 如何运作"
+ ],
+ "Each page is one step. Work from the top down: what you do early shapes everything after it.": [
+  "Cada página é um passo. Trabalhe de cima para baixo: o que você faz cedo molda tudo depois.",
+  "每个页面是一步。自上而下进行：前面的操作决定后面的一切。"
+ ],
+ "(Entries) →": [
+  "(Entradas) →",
+  "（条目）→"
+ ],
+ "(Mixtures, Tokenizers) →": [
+  "(Misturas, Tokenizadores) →",
+  "（混合、分词器）→"
+ ],
+ "(Evaluation, Performance) →": [
+  "(Avaliação, Desempenho) →",
+  "（评测、性能）→"
+ ],
+ "(Generate)": [
+  "(Gerar)",
+  "（生成）"
+ ],
+ "Data": [
+  "Dados",
+  "数据"
+ ],
+ "Mix": [
+  "Misturar",
+  "混合"
+ ],
+ "Train": [
+  "Treinar",
+  "训练"
+ ],
+ "Check": [
+  "Verificar",
+  "检查"
+ ],
+ "You are on": [
+  "Você está em",
+  "当前位置："
+ ],
+ ", highlighted below.": [
+  ", destacado abaixo.",
+  "，下方高亮显示。"
+ ],
+ "Effect on the process:": [
+  "Efeito no processo:",
+  "对流程的影响："
+ ],
+ "Train or import a model first": [
+  "Treine ou importe um modelo primeiro",
+  "请先训练或导入模型"
+ ],
+ "Your account": [
+  "Sua conta",
+  "你的账户"
+ ],
+ "Notifications, {0} unread": [
+  "Notificações, {0} não lidas",
+  "通知，{0} 条未读"
+ ],
+ "Import a dataset": [
+  "Importar um conjunto",
+  "导入数据集"
+ ],
+ "Compare efficiency": [
+  "Comparar eficiência",
+  "比较效率"
+ ],
+ "Tokens per character of every text tokenizer on three snippets. Lower is better.": [
+  "Tokens por caractere de cada tokenizador de texto em três trechos. Quanto menor, melhor.",
+  "各文本分词器在三段文本上的每字符 token 数。越低越好。"
+ ],
+ "Portuguese": [
+  "Português",
+  "葡萄牙语"
+ ],
+ "English": [
+  "Inglês",
+  "英语"
+ ],
+ "Code": [
+  "Código",
+  "代码"
+ ],
+ "(first {0} shown)": [
+  "(primeiros {0} exibidos)",
+  "（显示前 {0} 个）"
+ ],
+ "{0} tokens{1}. A dot is a space. Click a chip to copy its ids.": [
+  "{0} tokens{1}. Um ponto é um espaço. Clique numa ficha para copiar os ids.",
+  "{0} 个 token{1}。圆点表示空格。点击方块复制其 id。"
+ ],
+ "Copy ids": [
+  "Copiar ids",
+  "复制 id"
+ ],
+ "Copy as JSON": [
+  "Copiar como JSON",
+  "复制为 JSON"
+ ],
+ "token id{0} {1} (click to copy)": [
+  "id{0} do token {1} (clique para copiar)",
+  "token id{0} {1}（点击复制）"
+ ],
+ "How text, images, audio and video are cut into the pieces the model reads. Fewer tokens per word is cheaper to train on.": [
+  "Como texto, imagens, áudio e vídeo são cortados nas peças que o modelo lê. Menos tokens por palavra deixa o treino mais barato.",
+  "文本、图片、音频和视频如何切分为模型读取的片段。每个词的 token 越少，训练越省。"
+ ],
+ "New tokenizer": [
+  "Novo tokenizador",
+  "新建分词器"
+ ],
+ "Modality": [
+  "Modalidade",
+  "模态"
+ ],
+ "Vocab": [
+  "Vocab.",
+  "词表"
+ ],
+ "trained": [
+  "treinado",
+  "自训练"
+ ],
+ "built-in": [
+  "embutido",
+  "内置"
+ ],
+ "used by {0}": [
+  "usado por {0}",
+  "被 {0} 使用"
+ ],
+ "Try": [
+  "Testar",
+  "试用"
+ ],
+ "In use by a mixture": [
+  "Em uso por uma mistura",
+  "正被某个混合使用"
+ ],
+ "Remove {0}? Its files stay on disk.": [
+  "Remover {0}? Os arquivos continuam no disco.",
+  "移除 {0}？其文件仍保留在磁盘上。"
+ ],
+ "Learns BPE merges from text datasets (first 5M characters of each), so your language needs fewer tokens per word.": [
+  "Aprende merges BPE a partir de conjuntos de texto (primeiros 5M caracteres de cada), para que seu idioma precise de menos tokens por palavra.",
+  "从文本数据集学习 BPE 合并规则（各取前 500 万字符），让你的语言每个词需要更少 token。"
+ ],
+ "Vocabulary size": [
+  "Tamanho do vocabulário",
+  "词表大小"
+ ],
+ "Mixture (optional)": [
+  "Mistura (opcional)",
+  "混合（可选）"
+ ],
+ "Trains on the mixture's text datasets, with its shares. Overrides the dataset above.": [
+  "Treina nos conjuntos de texto da mistura, com as proporções dela. Substitui o conjunto acima.",
+  "按混合中的比例在其文本数据集上训练。覆盖上面的数据集。"
+ ],
+ "No, use the dataset": [
+  "Não, usar o conjunto",
+  "否，使用数据集"
+ ],
+ "Weighted mix (optional)": [
+  "Mistura ponderada (opcional)",
+  "加权组合（可选）"
+ ],
+ "Overrides the dataset and mixture above. Format dataset:weight, comma separated.": [
+  "Substitui o conjunto e a mistura acima. Formato conjunto:peso, separados por vírgula.",
+  "覆盖上面的数据集和混合。格式为 数据集:权重，用逗号分隔。"
+ ],
+ "Extend an existing tokenizer (optional)": [
+  "Estender um tokenizador existente (opcional)",
+  "扩展现有分词器（可选）"
+ ],
+ "Keeps its token ids and adds new merges.": [
+  "Mantém os ids de token e adiciona novos merges.",
+  "保留原有 token id 并新增合并规则。"
+ ],
+ "No, train from scratch": [
+  "Não, treinar do zero",
+  "否，从头训练"
+ ],
+ "Trained": [
+  "Treinado",
+  "训练完成"
+ ],
+ ": vocab {0} from {1} characters.": [
+  ": vocabulário {0} a partir de {1} caracteres.",
+  "：词表 {0}，来自 {1} 个字符。"
+ ],
+ "See how this tokenizer cuts a piece of text.": [
+  "Veja como este tokenizador corta um texto.",
+  "看看这个分词器如何切分文本。"
+ ],
+ "Tokenize": [
+  "Tokenizar",
+  "分词"
+ ],
+ "Compare with all": [
+  "Comparar com todos",
+  "与全部比较"
+ ],
+ "{0} tokens · {1}/word": [
+  "{0} tokens · {1}/palavra",
+  "{0} 个 token · 每词 {1}"
+ ],
+ "Quick check": [
+  "Teste rápido",
+  "快速检查"
+ ],
+ "A minute: checks that data and setup work": [
+  "Um minuto: confere se os dados e a instalação funcionam",
+  "一分钟：检查数据和环境是否可用"
+ ],
+ "Toy": [
+  "Brinquedo",
+  "玩具"
+ ],
+ "Basic talking: short answers and simple facts. About 7M parameters, a few hours on a laptop GPU": [
+  "Conversa básica: respostas curtas e fatos simples. Cerca de 7M de parâmetros, algumas horas numa GPU de notebook",
+  "基本对话：简短回答和简单事实。约 700 万参数，笔记本 GPU 几小时"
+ ],
+ "Balanced": [
+  "Equilibrado",
+  "均衡"
+ ],
+ "Basic tasks, not very advanced. About 40M parameters, days on a 6 GB GPU: run it a level at a time": [
+  "Tarefas básicas, não muito avançado. Cerca de 40M de parâmetros, dias numa GPU de 6 GB: rode um nível por vez",
+  "基本任务，能力有限。约 4000 万参数，6 GB GPU 需数天：建议一次跑一个级别"
+ ],
+ "Advanced": [
+  "Avançado",
+  "进阶"
+ ],
+ "Aims at simple coding tasks, given a lot of code data. About 300M parameters: wants a 12 GB+ GPU and weeks of training": [
+  "Mira tarefas simples de programação, com muito código nos dados. Cerca de 300M de parâmetros: pede GPU de 12 GB+ e semanas de treino",
+  "目标是简单编程任务（需大量代码数据）。约 3 亿参数：需 12 GB 以上 GPU 和数周训练"
+ ],
+ "Professional": [
+  "Profissional",
+  "专业"
+ ],
+ "The largest, about 1.6B parameters: needs several machines or a 48 GB+ GPU. Building whole projects also takes far more data than this schedule reads": [
+  "O maior, cerca de 1,6B de parâmetros: precisa de várias máquinas ou GPU de 48 GB+. Construir projetos inteiros também exige muito mais dados do que este cronograma lê",
+  "最大档，约 16 亿参数：需要多台机器或 48 GB 以上 GPU。构建完整项目所需数据也远超本方案"
+ ],
+ "Fine-tune (LoRA)": [
+  "Ajuste fino (LoRA)",
+  "微调（LoRA）"
+ ],
+ "Small adapter on a base model: pick one under Start from": [
+  "Adaptador pequeno sobre um modelo base: escolha um em Começar de",
+  "基础模型上的小型适配器：在“起点”中选择"
+ ],
+ "Join a run": [
+  "Entrar em um treino",
+  "加入训练"
+ ],
+ "Your model server computes part of a run hosted somewhere else. It downloads the run's model and data from the host. Only join hosts you trust.": [
+  "Seu servidor de modelos calcula parte de um treino hospedado em outro lugar. Ele baixa o modelo e os dados do anfitrião. Entre só em anfitriões de confiança.",
+  "你的模型服务器承担别处托管训练的一部分计算，会从主机下载模型和数据。只加入可信的主机。"
+ ],
+ "Host address": [
+  "Endereço do anfitrião",
+  "主机地址"
+ ],
+ "Or paste the link the host shared: it fills in the join key too.": [
+  "Ou cole o link que o anfitrião compartilhou: ele preenche a chave de entrada também.",
+  "或粘贴主机分享的链接：加入密钥也会自动填好。"
+ ],
+ "The host's owner finds it under Settings, Account.": [
+  "O dono do anfitrião a encontra em Configurações, Conta.",
+  "主机所有者可在 设置、账户 中找到。"
+ ],
+ "Join": [
+  "Entrar",
+  "加入"
+ ],
+ "Loss of {0}": [
+  "Perda de {0}",
+  "{0} 的损失"
+ ],
+ "Lower is better. A run whose last stretch still improves would gain from more steps.": [
+  "Quanto menor, melhor. Um treino cujo último trecho ainda melhora ganharia com mais passos.",
+  "越低越好。若最后阶段仍在下降，增加步数会有收益。"
+ ],
+ "Reading…": [
+  "Lendo…",
+  "读取中…"
+ ],
+ "No loss was recorded.": [
+  "Nenhuma perda foi registrada.",
+  "没有记录损失。"
+ ],
+ "Download CSV": [
+  "Baixar CSV",
+  "下载 CSV"
+ ],
+ "How often each loss showed up": [
+  "Com que frequência cada perda apareceu",
+  "各损失值出现的频次"
+ ],
+ "Second half only (leaves out the warm-up)": [
+  "Só a segunda metade (deixa de fora o aquecimento)",
+  "仅后半段（排除预热阶段）"
+ ],
+ "Histogram of the loss": [
+  "Histograma da perda",
+  "损失直方图"
+ ],
+ "{0} to {1}: {2} steps": [
+  "{0} a {1}: {2} passos",
+  "{0} 到 {1}：{2} 步"
+ ],
+ "Progress, a tenth of the run at a time": [
+  "Progresso, um décimo do treino por vez",
+  "进度：每次十分之一训练"
+ ],
+ "steps {0} to {1}": [
+  "passos {0} a {1}",
+  "第 {0} 至 {1} 步"
+ ],
+ "scratch": [
+  "do zero",
+  "从零开始"
+ ],
+ "New training run": [
+  "Novo treino",
+  "新建训练"
+ ],
+ "Pick what to train on and how. The run starts on the model server and stays visible here. Other machines that can reach the server can join it and download its data.": [
+  "Escolha em que treinar e como. O treino começa no servidor de modelos e continua visível aqui. Outras máquinas que alcancem o servidor podem entrar e baixar os dados.",
+  "选择训练内容和方式。训练在模型服务器上启动，并在此持续显示。能访问服务器的其他机器可以加入并下载数据。"
+ ],
+ "Simple": [
+  "Simples",
+  "简单"
+ ],
+ "Start from": [
+  "Começar de",
+  "起点"
+ ],
+ "A base model or a finished run to continue from, or a fresh one.": [
+  "Um modelo base ou um treino concluído para continuar, ou um novo.",
+  "从基础模型或已完成的训练继续，或全新开始。"
+ ],
+ "{0} steps over about {1}M tokens": [
+  "{0} passos sobre cerca de {1}M de tokens",
+  "{0} 步，约 {1}M token"
+ ],
+ "Set the steps": [
+  "Defina os passos",
+  "请设置步数"
+ ],
+ ", about {0}M parameters": [
+  ", cerca de {0}M de parâmetros",
+  "，约 {0}M 参数"
+ ],
+ "{0}{1} on the {2} backend.": [
+  "{0}{1} no backend {2}.",
+  "{0}{1}，后端 {2}。"
+ ],
+ "Estimated time: {0} ({1} ms per step), about {2}. A rough guide measured on this machine, off by up to 2x; large models usually run faster than the probe.": [
+  "Tempo estimado: {0} ({1} ms por passo), cerca de {2}. Uma aproximação medida nesta máquina, com erro de até 2x; modelos grandes costumam rodar mais rápido que a sondagem.",
+  "预计时间：{0}（每步 {1} 毫秒），约 {2}。基于本机实测的粗略估计，误差可达 2 倍；大模型通常比试测更快。"
+ ],
+ "Pause at any time (to work, game or sleep) and resume where you left off.": [
+  "Pause quando quiser (para trabalhar, jogar ou dormir) e continue de onde parou.",
+  "随时暂停（去工作、游戏或睡觉），之后从中断处继续。"
+ ],
+ "Measuring this machine...": [
+  "Medindo esta máquina...",
+  "正在测量本机性能..."
+ ],
+ "This size will be slow without CUDA or the native kernels (run": [
+  "Este tamanho será lento sem CUDA ou os kernels nativos (rode",
+  "没有 CUDA 或原生内核时该规模会很慢（请运行"
+ ],
+ "Running out of memory at this window? Turn on low memory mode.": [
+  "Faltou memória com esta janela? Ligue o modo de pouca memória.",
+  "这个窗口长度内存不足？请开启低内存模式。"
+ ],
+ "Preset": [
+  "Predefinição",
+  "预设"
+ ],
+ "(fills the schedule and model size, you can still edit them)": [
+  "(preenche o cronograma e o tamanho do modelo; você ainda pode editar)",
+  "（自动填写训练计划和模型规模，仍可修改）"
+ ],
+ "Data and starting point": [
+  "Dados e ponto de partida",
+  "数据与起点"
+ ],
+ "Schedule": [
+  "Cronograma",
+  "训练计划"
+ ],
+ "Model size": [
+  "Tamanho do modelo",
+  "模型规模"
+ ],
+ "(ignored when starting from a base model)": [
+  "(ignorado ao começar de um modelo base)",
+  "（从基础模型开始时忽略）"
+ ],
+ "Cost, privacy and robustness": [
+  "Custo, privacidade e robustez",
+  "成本、隐私与稳健性"
+ ],
+ "Update codec": [
+  "Codec de atualização",
+  "更新编码"
+ ],
+ "Teacher (distillation)": [
+  "Professor (destilação)",
+  "教师模型（蒸馏）"
+ ],
+ "Start training": [
+  "Iniciar treino",
+  "开始训练"
+ ],
+ "Train a model on a mixture, alone or together with other machines, and keep the finished runs.": [
+  "Treine um modelo sobre uma mistura, sozinho ou com outras máquinas, e guarde os treinos concluídos.",
+  "单独或与其他机器一起在混合上训练模型，并保存训练成果。"
+ ],
+ "Join run": [
+  "Entrar em treino",
+  "加入训练"
+ ],
+ "Leave the joined run first": [
+  "Saia do treino em que entrou primeiro",
+  "请先退出已加入的训练"
+ ],
+ "New run": [
+  "Novo treino",
+  "新建训练"
+ ],
+ "A run is already in progress": [
+  "Já há um treino em andamento",
+  "已有训练在进行"
+ ],
+ "Joined run at {0}": [
+  "Entrou no treino em {0}",
+  "已加入 {0} 的训练"
+ ],
+ "Leave": [
+  "Sair",
+  "退出"
+ ],
+ "· the host is not reporting a run": [
+  "· o anfitrião não informa nenhum treino",
+  "· 主机未报告任何训练"
+ ],
+ "{0} of {1} of your workers running{2}": [
+  "{0} de {1} dos seus workers rodando{2}",
+  "你的 {1} 个工作进程中 {0} 个在运行{2}"
+ ],
+ "Run in progress": [
+  "Treino em andamento",
+  "训练进行中"
+ ],
+ "Last run finished": [
+  "Último treino concluído",
+  "上次训练已完成"
+ ],
+ "Pause": [
+  "Pausar",
+  "暂停"
+ ],
+ "Saves the run and frees the GPU. Resume it whenever you like.": [
+  "Salva o treino e libera a GPU. Retome quando quiser.",
+  "保存训练并释放 GPU。随时可以继续。"
+ ],
+ "Stop": [
+  "Parar",
+  "停止"
+ ],
+ "Stop and throw away this run's progress? To continue later, use Pause instead.": [
+  "Parar e descartar o progresso deste treino? Para continuar depois, use Pausar.",
+  "停止并丢弃本次训练进度？若想以后继续，请用“暂停”。"
+ ],
+ "others can join with": [
+  "outros podem entrar com",
+  "其他机器可用以下地址加入"
+ ],
+ "(for other machines, start the server with HOST=0.0.0.0)": [
+  "(para outras máquinas, inicie o servidor com HOST=0.0.0.0)",
+  "（供其他机器加入时，请用 HOST=0.0.0.0 启动服务器）"
+ ],
+ "{0}. They need the join key: the Share button copies both": [
+  "{0}. Eles precisam da chave de entrada: o botão Compartilhar copia os dois",
+  "{0}。还需要加入密钥：“分享”按钮会同时复制两者"
+ ],
+ "Pause when level {0} ends": [
+  "Pausar quando o nível {0} terminar",
+  "第 {0} 级结束时暂停"
+ ],
+ "Paused runs": [
+  "Treinos pausados",
+  "已暂停的训练"
+ ],
+ "Saved to disk. A run also lands here if the server or the computer is turned off, at its last save (every level and every 10 minutes).": [
+  "Salvos em disco. Um treino também vem para cá se o servidor ou o computador for desligado, no último ponto salvo (a cada nível e a cada 10 minutos).",
+  "已保存到磁盘。若服务器或电脑关闭，训练也会出现在这里，停在最后的保存点（每个级别和每 10 分钟保存一次）。"
+ ],
+ "Progress": [
+  "Progresso",
+  "进度"
+ ],
+ "Level {0} of {1} ·": [
+  "Nível {0} de {1} ·",
+  "第 {0}/{1} 级 ·"
+ ],
+ "{0}step {1}/{2}": [
+  "{0}passo {1}/{2}",
+  "{0}第 {1}/{2} 步"
+ ],
+ "Resume": [
+  "Retomar",
+  "继续"
+ ],
+ "Pause the run in progress first": [
+  "Pause primeiro o treino em andamento",
+  "请先暂停进行中的训练"
+ ],
+ "Discard": [
+  "Descartar",
+  "丢弃"
+ ],
+ "Discard the paused run {0}? Its progress is deleted.": [
+  "Descartar o treino pausado {0}? O progresso é excluído.",
+  "丢弃已暂停的训练 {0}？进度将被删除。"
+ ],
+ "No finished runs yet.": [
+  "Nenhum treino concluído ainda.",
+  "还没有完成的训练。"
+ ],
+ "Finished runs": [
+  "Treinos concluídos",
+  "已完成的训练"
+ ],
+ "Finished": [
+  "Concluído em",
+  "完成时间"
+ ],
+ "LoRA adapter": [
+  "adaptador LoRA",
+  "LoRA 适配器"
+ ],
+ "checkpoint": [
+  "checkpoint",
+  "检查点"
+ ],
+ "Loss report": [
+  "Relatório de perda",
+  "损失报告"
+ ],
+ "Delete {0}? The file is removed from the server.": [
+  "Excluir {0}? O arquivo é removido do servidor.",
+  "删除 {0}？文件将从服务器移除。"
+ ],
+ "done": [
+  "concluído",
+  "完成"
+ ],
+ "Level {0} of {1} (about an hour each) ·": [
+  "Nível {0} de {1} (cerca de uma hora cada) ·",
+  "第 {0}/{1} 级（每级约一小时）·"
+ ],
+ "{0}Step {1}/{2} · {3} workers · {4} · loss {5}{6}": [
+  "{0}Passo {1}/{2} · {3} workers · {4} · perda {5}{6}",
+  "{0}第 {1}/{2} 步 · {3} 个工作进程 · {4} · 损失 {5}{6}"
+ ],
+ "last step": [
+  "último passo",
+  "上一步"
+ ],
+ "started": [
+  "iniciado",
+  "开始于"
+ ],
+ "· {0} {1} ago": [
+  "· há {0} {1}",
+  "· {0} {1}前"
+ ],
+ "no data yet": [
+  "sem dados ainda",
+  "暂无数据"
+ ],
+ "Copied": [
+  "Copiado",
+  "已复制"
+ ],
+ "Drag to resize, double-click to reset": [
+  "Arraste para redimensionar; clique duas vezes para restaurar",
+  "拖动调整大小，双击复位"
+ ],
+ "Download failed: {0}": [
+  "Falha no download: {0}",
+  "下载失败：{0}"
+ ],
+ "Max pages (1 to 500)": [
+  "Máx. de páginas (1 a 500)",
+  "最大页数（1 到 500）"
+ ],
+ "Interface language": [
+  "Idioma da interface",
+  "界面语言"
+ ],
+ "Kept in this browser. Text you and your models write is never translated.": [
+  "Fica neste navegador. O que você e seus modelos escrevem nunca é traduzido.",
+  "保存在此浏览器中。你和模型写的内容永远不会被翻译。"
+ ],
+ "Today": [
+  "Hoje",
+  "今天"
+ ],
+ "Yesterday": [
+  "Ontem",
+  "昨天"
+ ],
+ "Previous 7 days": [
+  "Últimos 7 dias",
+  "近 7 天"
+ ],
+ "Older": [
+  "Mais antigas",
+  "更早"
+ ],
+ "could not convert the image": [
+  "não foi possível converter a imagem",
+  "无法转换图片"
+ ],
+ "{0}: only images and audio can be attached": [
+  "{0}: só é possível anexar imagens e áudio",
+  "{0}：只能附加图片和音频"
+ ],
+ "Thinking": [
+  "Pensando",
+  "思考中"
+ ],
+ "Searching your data": [
+  "Buscando nos seus dados",
+  "正在搜索你的数据"
+ ],
+ "Writing": [
+  "Escrevendo",
+  "撰写中"
+ ],
+ "Using {0}.{1}": [
+  "Usando {0}.{1}",
+  "正在使用 {0}。{1}"
+ ],
+ "Ask something, attach an image or audio, or turn on a helper below.": [
+  "Pergunte algo, anexe uma imagem ou áudio, ou ligue um ajudante abaixo.",
+  "提个问题、附加图片或音频，或开启下方的辅助功能。"
+ ],
+ "None set.": [
+  "Nenhum definido.",
+  "未设置。"
+ ],
+ "Copy ALL of {0} ({1}/{2})? Its files total {3}, and the text is stored on the model server's disk. You can cancel while it runs.": [
+  "Copiar TODO o {0} ({1}/{2})? Os arquivos somam {3} e o texto é guardado no disco do servidor de modelos. Você pode cancelar durante a execução.",
+  "复制 {0}（{1}/{2}）的全部内容？文件共 {3}，文本会保存在模型服务器磁盘上。运行中可以取消。"
+ ],
+ "Queued": [
+  "Na fila",
+  "排队中"
+ ],
+ "{0} rows · source file {1} of {2}{3}{4}": [
+  "{0} linhas · arquivo de origem {1} de {2}{3}{4}",
+  "{0} 行 · 源文件 {1}/{2}{3}{4}"
+ ],
+ "· {0} file(s) · {1} written": [
+  "· {0} arquivo(s) · {1} gravados",
+  "· {0} 个文件 · 已写入 {1}"
+ ],
+ "· column {0}": [
+  "· coluna {0}",
+  "· 列 {0}"
+ ],
+ "{0} parameters": [
+  "{0} parâmetros",
+  "{0} 个参数"
+ ],
+ "step {0} of 3": [
+  "passo {0} de 3",
+  "第 {0}/3 步"
+ ],
+ "Working…": [
+  "Trabalhando…",
+  "处理中…"
+ ],
+ "{0} file(s) · {1}": [
+  "{0} arquivo(s) · {1}",
+  "{0} 个文件 · {1}"
+ ],
+ "Source": [
+  "Fonte",
+  "来源"
+ ],
+ "Content": [
+  "Conteúdo",
+  "内容"
+ ],
+ "(default {0})": [
+  "(padrão {0})",
+  "（默认 {0}）"
+ ],
+ "Model A": [
+  "Modelo A",
+  "模型 A"
+ ],
+ "Model B": [
+  "Modelo B",
+  "模型 B"
+ ],
+ "Pick two different models.": [
+  "Escolha dois modelos diferentes.",
+  "请选择两个不同的模型。"
+ ],
+ "{0} {1} (base {2})": [
+  "{0} {1} (base {2})",
+  "{0} {1}（基础 {2}）"
+ ],
+ "Models scored": [
+  "Modelos avaliados",
+  "已评测模型"
+ ],
+ "Waiting for a rating": [
+  "Aguardando nota",
+  "等待评分"
+ ],
+ "· {0} not folders": [
+  "· {0} não são pastas",
+  "· {0} 个非文件夹"
+ ],
+ "· {0} waiting for a rating": [
+  "· {0} aguardando nota",
+  "· {0} 个等待评分"
+ ],
+ "step {0}/{1} · {2} worker(s) · {3}{4}": [
+  "passo {0}/{1} · {2} worker(s) · {3}{4}",
+  "第 {0}/{1} 步 · {2} 个工作进程 · {3}{4}"
+ ],
+ "· loss {0}": [
+  "· perda {0}",
+  "· 损失 {0}"
+ ],
+ "Delete base model \"{0}\"? Adapters made on it ({1}) will stop working.": [
+  "Excluir o modelo base \"{0}\"? Os adaptadores feitos sobre ele ({1}) deixarão de funcionar.",
+  "删除基础模型“{0}”？基于它的适配器（{1}）将无法使用。"
+ ],
+ "Delete {0} \"{1}\"? Its file is removed.": [
+  "Excluir {0} \"{1}\"? O arquivo é removido.",
+  "删除 {0}“{1}”？其文件会被删除。"
+ ],
+ "Size on disk": [
+  "Tamanho em disco",
+  "磁盘大小"
+ ],
+ "Training steps": [
+  "Passos de treino",
+  "训练步数"
+ ],
+ "{0} adapter{1}": [
+  "{0} adaptador(es)",
+  "{0} 个适配器"
+ ],
+ "latency ms": [
+  "latência ms",
+  "延迟（毫秒）"
+ ],
+ "drop 0-1": [
+  "perda de pacotes 0-1",
+  "丢包率 0-1"
+ ],
+ "timeout ms": [
+  "tempo limite ms",
+  "超时（毫秒）"
+ ],
+ "local steps": [
+  "passos locais",
+  "本地步数"
+ ],
+ "bad relays": [
+  "relays ruins",
+  "故障中继"
+ ],
+ "step {0} of {1} · {2} worker(s)": [
+  "passo {0} de {1} · {2} worker(s)",
+  "第 {0}/{1} 步 · {2} 个工作进程"
+ ],
+ "Model import": [
+  "Importação de modelo",
+  "模型导入"
+ ],
+ "Dataset import": [
+  "Importação de conjunto",
+  "数据集导入"
+ ],
+ "Download": [
+  "Download",
+  "下载"
+ ],
+ "{0} of {1} chunks": [
+  "{0} de {1} blocos",
+  "{0}/{1} 分块"
+ ],
+ "WebGPU is not available in this browser": [
+  "WebGPU não está disponível neste navegador",
+  "此浏览器不支持 WebGPU"
+ ],
+ "no GPU adapter": [
+  "nenhum adaptador de GPU",
+  "没有 GPU 适配器"
+ ],
+ "Tokens per second": [
+  "Tokens por segundo",
+  "每秒 token 数"
+ ],
+ "Time per step": [
+  "Tempo por passo",
+  "每步耗时"
+ ],
+ "that is not a jabuti model server": [
+  "isso não é um servidor de modelos jabuti",
+  "这不是 jabuti 模型服务器"
+ ],
+ "steps ÷ {0}": [
+  "passos ÷ {0}",
+  "步数 ÷ {0}"
+ ],
+ "More steps train longer.": [
+  "Mais passos, treino mais longo.",
+  "步数越多，训练越久。"
+ ],
+ "Memory safe mode": [
+  "Modo de memória segura",
+  "内存安全模式"
+ ],
+ "Uses as much of the GPU as it can, and when a step does not fit, switches to leaner settings (smaller passes, then recomputing) instead of crashing or spilling into system RAM.": [
+  "Usa o máximo possível da GPU e, quando um passo não cabe, muda para ajustes mais leves (passes menores, depois recálculo) em vez de quebrar ou transbordar para a RAM.",
+  "尽可能多用 GPU；当某一步放不下时，改用更省的设置（更小批次，再到重计算），而不是崩溃或溢出到系统内存。"
+ ],
+ "Greedy mode": [
+  "Modo guloso",
+  "贪心模式"
+ ],
+ "When other programs free GPU memory, go straight back to the fastest settings instead of waiting for the next periodic retry. A try that does not fit costs part of a step.": [
+  "Quando outros programas liberam memória da GPU, volta direto aos ajustes mais rápidos em vez de esperar a próxima tentativa periódica. Uma tentativa que não cabe custa parte de um passo.",
+  "当其他程序释放 GPU 内存时，立即恢复最快设置，而不等下一次定期重试。放不下的尝试会浪费一步的一部分。"
+ ],
+ "Clean the data": [
+  "Limpar os dados",
+  "清理数据"
+ ],
+ "Redacts personal information and removes repeated paragraphs in the files other machines download, and applies your deletion requests to them. Your own files are not changed.": [
+  "Oculta dados pessoais e remove parágrafos repetidos nos arquivos que outras máquinas baixam, e aplica a eles seus pedidos de exclusão. Seus arquivos não mudam.",
+  "对其他机器下载的文件做个人信息脱敏、去除重复段落，并应用你的删除请求。你自己的文件不变。"
+ ],
+ "Low memory mode": [
+  "Modo de pouca memória",
+  "低内存模式"
+ ],
+ "Fits long windows on small GPUs and low-RAM machines by recomputing attention one head at a time, running one sequence per pass and building the output layer in slices. Works with every model type. Same result, but several times slower.": [
+  "Faz janelas longas caberem em GPUs pequenas e máquinas com pouca RAM recalculando a atenção uma cabeça por vez, uma sequência por passe e a camada de saída em fatias. Funciona com todo tipo de modelo. Mesmo resultado, várias vezes mais lento.",
+  "通过逐头重计算注意力、每次一个序列、分片构建输出层，让长窗口在小 GPU 和低内存机器上可行。适用于各类模型。结果相同，但慢数倍。"
+ ],
+ "Block and per-head checkpointing (blocks are skipped for mixture-of-experts), micro-batches of one sequence and a sliced output layer. Attention memory drops by about the number of heads, and neither the batch nor the vocabulary sets memory. Several times slower.": [
+  "Checkpoint por bloco e por cabeça (blocos são pulados em mixture-of-experts), microlotes de uma sequência e camada de saída fatiada. A memória de atenção cai cerca do número de cabeças, e nem o lote nem o vocabulário definem a memória. Várias vezes mais lento.",
+  "按块和按头做检查点（专家混合模型跳过块级）、单序列微批次、分片输出层。注意力内存约按头数缩减，批大小和词表都不决定内存占用。慢数倍。"
+ ],
+ "Batch size": [
+  "Tamanho do lote",
+  "批大小"
+ ],
+ "Window (tokens)": [
+  "Janela (tokens)",
+  "窗口（token）"
+ ],
+ "Learning rate": [
+  "Taxa de aprendizado",
+  "学习率"
+ ],
+ "Width": [
+  "Largura",
+  "宽度"
+ ],
+ "Heads": [
+  "Cabeças",
+  "注意力头数"
+ ],
+ "Layers": [
+  "Camadas",
+  "层数"
+ ],
+ "LoRA rank": [
+  "Posto LoRA",
+  "LoRA 秩"
+ ],
+ "0 trains all weights. Above 0 trains a small adapter on the base model.": [
+  "0 treina todos os pesos. Acima de 0 treina um pequeno adaptador sobre o modelo base.",
+  "0 表示训练全部权重；大于 0 则在基础模型上训练小型适配器。"
+ ],
+ "Alpha": [
+  "Alfa",
+  "Alpha"
+ ],
+ "LoRA scale, or distillation weight when a teacher is set.": [
+  "Escala LoRA, ou peso de destilação quando há um professor.",
+  "LoRA 缩放系数；设置教师模型时为蒸馏权重。"
+ ],
+ "Local steps (DiLoCo)": [
+  "Passos locais (DiLoCo)",
+  "本地步数（DiLoCo）"
+ ],
+ "Steps each worker takes before syncing.": [
+  "Passos que cada worker dá antes de sincronizar.",
+  "每个工作进程同步前执行的步数。"
+ ],
+ "Clip": [
+  "Corte",
+  "裁剪"
+ ],
+ "L2 bound per worker update. 0 is off.": [
+  "Limite L2 por atualização de worker. 0 desliga.",
+  "每个工作进程更新的 L2 上限。0 为关闭。"
+ ],
+ "Noise z": [
+  "Ruído z",
+  "噪声 z"
+ ],
+ "Max ε": [
+  "ε máx.",
+  "最大 ε"
+ ],
+ "Micro-batch (sequences)": [
+  "Microlote (sequências)",
+  "微批次（序列数）"
+ ],
+ "Sequences per pass, gradients are summed. 0 runs the whole batch at once (1 with low memory mode).": [
+  "Sequências por passe, com gradientes somados. 0 roda o lote todo de uma vez (1 no modo de pouca memória).",
+  "每次处理的序列数，梯度累加。0 表示整批一次完成（低内存模式下为 1）。"
+ ],
+ "Gradient checkpointing": [
+  "Checkpoint de gradiente",
+  "梯度检查点"
+ ],
+ "Recompute activations in the backward pass: less memory, about a third more compute.": [
+  "Recalcula ativações na passada reversa: menos memória, cerca de um terço a mais de cálculo.",
+  "反向传播时重计算激活：更省内存，计算量约多三分之一。"
+ ],
+ "Secure sum": [
+  "Soma segura",
+  "安全求和"
+ ],
+ "The coordinator only sees the sum of worker updates.": [
+  "O coordenador só vê a soma das atualizações dos workers.",
+  "协调器只能看到各工作进程更新之和。"
+ ],
+ "1 level (under an hour)": [
+  "1 nível (menos de uma hora)",
+  "1 个级别（不到一小时）"
+ ],
+ "{0} levels of one hour": [
+  "{0} níveis de uma hora",
+  "{0} 个一小时级别"
+ ],
+ "{0} min": [
+  "{0} min",
+  "{0} 分钟"
+ ],
+ "{0} days": [
+  "{0} dias",
+  "{0} 天"
+ ],
+ "… cut ({0} characters)": [
+  "… cortado ({0} caracteres)",
+  "…已截断（{0} 个字符）"
+ ],
+ "Community statistics": [
+  "Estatísticas da comunidade",
+  "社区统计"
+ ],
+ "Copy": [
+  "Copiar",
+  "复制"
+ ],
+ "unexpected response from /api/{0}: {1}": [
+  "resposta inesperada de /api/{0}: {1}",
+  "/api/{0} 返回意外响应：{1}"
+ ],
+ "Inference": [
+  "Inferência",
+  "推理"
+ ],
+ "Try a model": [
+  "Teste um modelo",
+  "试用模型"
+ ],
+ "{0} scored": [
+  "{0} avaliados",
+  "已评测 {0} 个"
+ ],
+ "{0} entries · {1} · {2} not folders": [
+  "{0} entradas · {1} · {2} não são pastas",
+  "{0} 个条目 · {1} · {2} 个非文件夹"
+ ],
+ "{0} steps over about {1}M tokens, about {2}M parameters": [
+  "{0} passos sobre cerca de {1}M de tokens, cerca de {2}M de parâmetros",
+  "{0} 步，约 {1}M token，约 {2}M 参数"
+ ],
+ "step {0}/{1} · {2} worker(s) · {3} · loss {4}": [
+  "passo {0}/{1} · {2} worker(s) · {3} · perda {4}",
+  "第 {0}/{1} 步 · {2} 个工作进程 · {3} · 损失 {4}"
+ ]
+}
