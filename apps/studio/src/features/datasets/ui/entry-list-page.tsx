@@ -14,6 +14,7 @@ import { ENTRIES_PAGE } from "@/features/datasets/io/query";
 import { useEntries, useEntryText, useCreateEntry, useDeleteEntry } from "@/features/datasets/io/hooks";
 import { entrySize } from "@/features/datasets/helpers/format";
 import { ConfigButton } from "@/features/datasets/ui/source-config";
+import { ExportButton } from "@/features/hub/ui/export-dialog";
 import { Entry } from "@/features/workspace/domain/schemas";
 
 /** The entries (files) of one folder source as a table: create another one, view one in a dialog, delete one. */
@@ -50,6 +51,7 @@ export function EntryListPage({ id }: { id: string }) {
           </Badge>
         )}
         <ConfigButton id={id} />
+        <ExportButton target={{ kind: "dataset", name: id }} />
         <Button onClick={() => setCreating(true)}>
           <Plus /> New entry
         </Button>

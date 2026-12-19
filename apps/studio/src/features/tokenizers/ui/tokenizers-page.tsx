@@ -1,5 +1,5 @@
 import { PageHeader } from "@/features/shell/ui/page-header";
-import { BarChart3, Play, Plus, Trash2 } from "lucide-react";
+import { BarChart3, Play, Plus, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -8,6 +8,8 @@ import { Err } from "@/shared/components/bits";
 import { Tok } from "@/features/tokenizers/domain/schemas";
 import { useTokenizers, useRemoveTokenizer } from "@/features/tokenizers/io/hooks";
 import { EfficiencyDialog } from "@/features/tokenizers/ui/efficiency-dialog";
+import { ExportDialog } from "@/features/hub/ui/export-dialog";
+import type { HubTarget } from "@/features/hub/io/query";
 import { TrainDialog } from "@/features/tokenizers/ui/train-dialog";
 import { TryDialog } from "@/features/tokenizers/ui/try-dialog";
 import { Tokenizer } from "@/features/workspace/domain/schemas";
@@ -19,6 +21,7 @@ export function Tokenizers() {
     [training, setTraining] = useState(false),
     [comparing, setComparing] = useState(false);
   const del = useRemoveTokenizer();
+  const [exporting, setExporting] = useState<HubTarget | null>(null);
   const textIds = list.data?.filter((t) => t.modality === "text").map((t) => t.id) ?? [];
   return (
     <div className="space-y-6">
@@ -71,6 +74,11 @@ export function Tokenizers() {
                         <Play /> Try
                       </Button>
                     )}
+                    {t.custom && t.id.startsWith("bpe/") && (
+                      <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setExporting({ kind: "tokenizer", name: t.id })}>
+                        <Upload /> Export
+                      </Button>
+                    )}
                     {t.custom && (
                       <Button
                         size="sm"
@@ -92,6 +100,7 @@ export function Tokenizers() {
       )}
       <Err m={del} />
       <TryDialog tok={trying} ids={textIds} onClose={() => setTrying(null)} />
+      <ExportDialog target={exporting} onClose={() => setExporting(null)} />
       <TrainDialog open={training} onClose={() => setTraining(false)} />
       <EfficiencyDialog open={comparing} ids={textIds} onClose={() => setComparing(false)} />
     </div>

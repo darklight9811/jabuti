@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useDatasets } from "@/features/datasets/io/hooks";
 import { datasetSize } from "@/features/datasets/helpers/format";
 import { ConfigButton } from "@/features/datasets/ui/source-config";
+import { ExportButton } from "@/features/hub/ui/export-dialog";
 import { HfMark } from "@/features/datasets/ui/hf-mark";
 
 /** All datasets with their headline numbers; folder datasets open their entries. */
@@ -72,6 +73,7 @@ export function EntriesPage() {
                 <TableCell className="w-px">
                   <div className="flex items-center justify-end gap-1">
                     <ConfigButton id={d.id} />
+                    {d.kind !== "huggingface" && <ExportButton small target={{ kind: "dataset", name: d.id }} />}
                     {d.entries !== null && (
                       <Button asChild size="sm" variant="ghost" className="h-7 px-2">
                         <Link to="/entries/$id" params={{ id: d.id }}>

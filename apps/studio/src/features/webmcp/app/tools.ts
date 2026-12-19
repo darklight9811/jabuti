@@ -233,6 +233,14 @@ export const TOOLS: Tool[] = [
     run: (x) => send("POST", "tokenizer/train", x),
   },
   {
+    name: "export_to_huggingface",
+    description: "Upload a dataset, model or BPE tokenizer to a Hugging Face repository, private unless private is false. Needs a token saved in the studio.",
+    props: { kind: s("dataset, run, base, adapter or tokenizer"), name: s("Its name or id"), repo: s("name or owner/name, optional"), private: { type: "boolean", description: "Default true" } },
+    required: ["kind", "name"],
+    risky: true,
+    run: (x) => send("POST", "huggingface/export", x),
+  },
+  {
     name: "delete_tokenizer",
     description: "Delete a trained or imported tokenizer.",
     props: { id: s("Tokenizer id") },

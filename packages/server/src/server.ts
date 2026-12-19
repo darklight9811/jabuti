@@ -13,6 +13,7 @@ import { routes as notificationsRoutes } from "./features/notifications/api/rout
 import { routes as evalsRoutes } from "./features/evals/api/routes.ts";
 import { routes as gossipRoutes } from "./features/gossip/api/routes.ts";
 import { routes as governanceRoutes } from "./features/governance/api/routes.ts";
+import { routes as hubRoutes } from "./features/hub/api/routes.ts";
 import { routes as inferenceRoutes } from "./features/inference/api/routes.ts";
 import { routes as mcpRoutes } from "./features/mcp/api/routes.ts";
 import { routes as modelRoutes } from "./features/model/api/routes.ts";
@@ -63,6 +64,7 @@ export const startServer = ({
     evalsRoutes(c),
     gossipRoutes(c),
     governanceRoutes(c),
+    hubRoutes(c),
     inferenceRoutes(c),
     mcpRoutes(c),
     modelRoutes(c),
