@@ -19,7 +19,9 @@ export interface GPTConfig { vocab: number; ctx: number; dim: number; heads: num
   /** training only: compute the loss over this many rows of logits at a time, recomputing each slice in backward, so [tokens, vocab] never exists whole */
   lossChunk?: number }
 /** What a decoder has already read: the keys and values of every head (`layer * heads + head`), and how many tokens they cover. */
-export interface KVCache { len: number; k: Float32Array[]; v: Float32Array[] }
+export interface KVCache { len: number; k: Float32Array[]; v: Float32Array[]; merged?: MergedHeads[] }
+/** One block's head matrices side by side, so a decoding step does one matmul where it would do one per head. */
+interface MergedHeads { q: Tensor; k: Tensor; v: Tensor; o: Tensor; qb: Tensor; kb: Tensor; vb: Tensor }
 export interface Param { name: string; t: Tensor; adapter?: boolean }
 
 /** GPT-style decoder. Heads are separate weight matrices (no permute op needed): outputs are summed, which equals concat + Wo. */
@@ -148,11 +150,49 @@ export class GPT {
   step(ids: Int32Array, cache: KVCache): Float32Array {
     if (cache.len && ids.length !== 1) throw new Error("after the prompt, feed one token at a time");
     return noGrad(() => {
-      const h = this.hidden(ids, 1, ids.length, cache);
+      // past the prompt, all heads go together; adapters add a second path per matrix, so they keep the per-head one
+      const h = cache.len && !this.cfg.lora ? this.decode(ids[0]!, cache) : this.hidden(ids, 1, ids.length, cache);
+      const last = reshape(embedding(h, Int32Array.of(h.shape[0]! - 1)), [this.cfg.dim, 1]);
       cache.len += ids.length;
-      const last = reshape(embedding(h, Int32Array.of(ids.length - 1)), [this.cfg.dim, 1]);
       return matmul(this.w("wte"), last).data; // wte·h: the same logits as h·wteᵀ without transposing the table
     });
+  }
+
+  private mergeHeads(l: number): MergedHeads {
+    const { heads, mla } = this.cfg, of = (name: string) => Array.from({ length: heads }, (_, i) => this.p.get(`${l}.${i}.${name}`));
+    /** [rows, c] matrices (or [c] vectors) of every head -> [rows, heads*c]; heads without the parameter (MLA has no key or value bias) count as zeros */
+    const columns = (name: string, c: number) => {
+      const ts = of(name), rows = ts[0]?.shape.length === 2 ? ts[0].shape[0]! : 1, out = new Float32Array(rows * heads * c);
+      ts.forEach((t, i) => { for (let r = 0; t && r < rows; r++) out.set(t.data.subarray(r * c, (r + 1) * c), (r * heads + i) * c); });
+      return new Tensor(out, ts[0]?.shape.length === 2 ? [rows, heads * c] : [heads * c]);
+    };
+    const hs = this.cfg.dim / heads, os = of("o") as Tensor[], o = new Float32Array(heads * os[0]!.size);
+    os.forEach((t, i) => o.set(t.data, i * t.size)); // one above the other: [heads*hs, dim]
+    return { q: columns("q", hs), k: columns(mla ? "uk" : "k", hs), v: columns(mla ? "uv" : "v", hs), o: new Tensor(o, [heads * hs, this.cfg.dim]), qb: columns("qb", hs), kb: columns("kb", hs), vb: columns("vb", hs) };
+  }
+
+  /** `hidden` for the one token that follows the cache, with each block's heads merged. */
+  private decode(id: number, cache: KVCache): Tensor {
+    const { ctx, dim, heads, layers, mla } = this.cfg, hs = dim / heads, w = this.w, lin = this.lin, past = cache.len, sc = 1 / Math.sqrt(hs);
+    if (past >= ctx) throw new Error(`T=${past + 1} > ctx=${ctx}`);
+    cache.merged ??= Array.from({ length: layers }, (_, l) => this.mergeHeads(l));
+    this.aux = null;
+    let x = add(embedding(w("wte"), Int32Array.of(id)), embedding(w("wpe"), Int32Array.of(past)));
+    for (let l = 0; l < layers; l++) {
+      const h = layerNorm(x, w(`${l}.ln1.g`), w(`${l}.ln1.b`)), m = cache.merged[l]!, c = mla ? lin(h, `${l}.dkv`) : h;
+      const q = add(matmul(mla?.qRank ? lin(h, `${l}.dq`) : h, m.q), m.qb), k = add(matmul(c, m.k), m.kb), v = add(matmul(c, m.v), m.vb), a = new Float32Array(heads * hs);
+      for (let i = 0; i < heads; i++) {
+        const K = cache.k[l * heads + i]!, V = cache.v[l * heads + i]!, seen = (b: Float32Array) => new Tensor(b.subarray(0, (past + 1) * hs), [past + 1, hs]);
+        K.set(k.data.subarray(i * hs, (i + 1) * hs), past * hs);
+        V.set(v.data.subarray(i * hs, (i + 1) * hs), past * hs);
+        const scores = reshape(matmul(seen(K), new Tensor(q.data.subarray(i * hs, (i + 1) * hs), [hs, 1])), [1, past + 1]); // K·q, so the keys are not copied to transpose them
+        a.set(matmul(softmax(scale(scores, sc)), seen(V)).data, i * hs);
+      }
+      x = add(x, add(matmul(new Tensor(a, [1, heads * hs]), m.o), w(`${l}.bo`)));
+      const h2 = layerNorm(x, w(`${l}.ln2.g`), w(`${l}.ln2.b`));
+      x = add(x, this.cfg.moe ? this.moeFfn(h2, l) : add(lin(gelu(add(lin(h2, `${l}.w1`), w(`${l}.b1`))), `${l}.w2`), w(`${l}.b2`)));
+    }
+    return layerNorm(x, w("lnf.g"), w("lnf.b"));
   }
 
   /** ids: B*T tokens row-major -> logits [B*T, vocab]. Output head is tied to wte. */
