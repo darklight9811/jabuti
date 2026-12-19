@@ -65,7 +65,7 @@ export class Storage {
 
   /** Does an object exist under `key`? */
   async has(key: string): Promise<boolean> {
-    return (await Bun.file(this.path(key)).exists());
+    return await Bun.file(this.path(key)).exists();
   }
 
   /** Delete the object under `key`, if present. */

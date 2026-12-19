@@ -17,7 +17,23 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (data) return <SignIn register={!data.registered} />;
   return (
     <div className="p-6 text-sm text-muted-foreground">
-      {error ? <>Cannot reach the model server: {error.message} <Button variant="outline" size="sm" onClick={() => { clearServerUrl(); location.assign("/"); }}>change server</Button></> : "loading…"}
+      {error ? (
+        <>
+          Cannot reach the model server: {error.message}{" "}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              clearServerUrl();
+              location.assign("/");
+            }}
+          >
+            change server
+          </Button>
+        </>
+      ) : (
+        "loading…"
+      )}
     </div>
   );
 }

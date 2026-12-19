@@ -3,9 +3,18 @@ import { joinHeaders } from "../../auth/index.ts";
 import { allChunks, isComplete, type Manifest, readManifest, materialize, size } from "../domain/manifest.ts";
 import type { ChunkStore } from "../io/store.ts";
 
-export interface Progress { done: number; total: number; bytes: number; fromPeer: Record<string, number> }
+export interface Progress {
+  done: number;
+  total: number;
+  bytes: number;
+  fromPeer: Record<string, number>;
+}
 
-const shuffle = <T>(a: T[]) => a.map((x) => [Math.random(), x] as const).sort((p, q) => p[0] - q[0]).map(([, x]) => x);
+const shuffle = <T>(a: T[]) =>
+  a
+    .map((x) => [Math.random(), x] as const)
+    .sort((p, q) => p[0] - q[0])
+    .map(([, x]) => x);
 const getBytes = async (url: string) => {
   const r = await fetch(url, { headers: joinHeaders(), signal: AbortSignal.timeout(15_000) });
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
@@ -13,23 +22,40 @@ const getBytes = async (url: string) => {
 };
 
 /** Fetch every missing chunk of `ref` from whichever peers hold it. Rarest chunks first, several in flight, every chunk verified by hash; a bad or failing peer is skipped. */
-export const fetchRef = async (store: ChunkStore, ref: string, peers: string[], o: { concurrency?: number; onProgress?: (p: Progress) => void } = {}): Promise<{ manifest: Manifest; progress: Progress }> => {
+export const fetchRef = async (
+  store: ChunkStore,
+  ref: string,
+  peers: string[],
+  o: { concurrency?: number; onProgress?: (p: Progress) => void } = {},
+): Promise<{ manifest: Manifest; progress: Progress }> => {
   let manifest = await readManifest(store, ref);
   for (const p of peers) {
     if (manifest) break;
-    try { const b = await getBytes(`${p}/refs/${ref}`); if (sha256(b) === ref) { await store.put(b); manifest = await readManifest(store, ref); } } catch { /* try next peer */ }
+    try {
+      const b = await getBytes(`${p}/refs/${ref}`);
+      if (sha256(b) === ref) {
+        await store.put(b);
+        manifest = await readManifest(store, ref);
+      }
+    } catch {
+      /* try next peer */
+    }
   }
   if (!manifest) throw new Error(`no peer has manifest ${ref.slice(0, 12)}`);
 
   const need: string[] = [];
   for (const h of allChunks(manifest)) if (!(await store.has(h))) need.push(h);
   const holders = new Map<string, string[]>(need.map((h) => [h, []]));
-  await Promise.all(peers.map(async (p) => {
-    try {
-      const r = await fetch(`${p}/chunks/have`, { method: "POST", headers: joinHeaders(), body: JSON.stringify({ hashes: need }), signal: AbortSignal.timeout(10_000) });
-      for (const h of ((await r.json()) as { have: string[] }).have) holders.get(h)?.push(p);
-    } catch { /* unreachable peer holds nothing for us */ }
-  }));
+  await Promise.all(
+    peers.map(async (p) => {
+      try {
+        const r = await fetch(`${p}/chunks/have`, { method: "POST", headers: joinHeaders(), body: JSON.stringify({ hashes: need }), signal: AbortSignal.timeout(10_000) });
+        for (const h of ((await r.json()) as { have: string[] }).have) holders.get(h)?.push(p);
+      } catch {
+        /* unreachable peer holds nothing for us */
+      }
+    }),
+  );
   const missing = need.filter((h) => !holders.get(h)!.length);
   if (missing.length) throw new Error(`${missing.length} chunk(s) not available from any peer`);
 
@@ -42,10 +68,13 @@ export const fetchRef = async (store: ChunkStore, ref: string, peers: string[], 
         try {
           const b = await getBytes(`${p}/chunks/${h}`);
           await store.putVerified(h, b);
-          progress.bytes += b.length; progress.fromPeer[p] = (progress.fromPeer[p] ?? 0) + b.length;
+          progress.bytes += b.length;
+          progress.fromPeer[p] = (progress.fromPeer[p] ?? 0) + b.length;
           ok = true;
           break;
-        } catch { /* corrupt or failing peer: try another holder */ }
+        } catch {
+          /* corrupt or failing peer: try another holder */
+        }
       }
       if (!ok) throw new Error(`could not fetch chunk ${h.slice(0, 12)} from any holder`);
       progress.done++;

@@ -7,15 +7,35 @@ import { get } from "../../tokenizers/index.ts";
 import { json, type Ctx } from "../../../context.ts";
 
 /** The chart needs a few hundred points, not one per step: this is polled every second and a long run has 100k+ steps. Keeps every n-th loss and always the latest. */
-export const thin = (v: number[], max = 400) => { if (v.length <= max) return v; const k = Math.ceil(v.length / max), out = v.filter((_, i) => i % k === 0); if ((v.length - 1) % k) out.push(v.at(-1)!); return out; };
+export const thin = (v: number[], max = 400) => {
+  if (v.length <= max) return v;
+  const k = Math.ceil(v.length / max),
+    out = v.filter((_, i) => i % k === 0);
+  if ((v.length - 1) % k) out.push(v.at(-1)!);
+  return out;
+};
 
 /** Numbers about the run so far, from the full history (the chart only gets a thinned copy). */
 export const runStats = (h: { step: number; loss: number; at: number }[], startedAt: number, steps: number, done: boolean, now = Date.now()) => {
   if (!h.length) return { elapsedMs: now - startedAt, first: null, last: null, min: null, minStep: null, avg: null, recent: null, stepsPerSec: null, etaMs: null };
-  const losses = h.map((x) => x.loss), mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
-  let m = 0; for (let i = 1; i < losses.length; i++) if (losses[i]! < losses[m]!) m = i;
-  const end = done ? h.at(-1)!.at : now, elapsedMs = end - startedAt, stepsPerSec = h.length / Math.max(1e-3, elapsedMs / 1000);
-  return { elapsedMs, first: losses[0]!, last: losses.at(-1)!, min: losses[m]!, minStep: h[m]!.step, avg: mean(losses), recent: mean(losses.slice(-50)), stepsPerSec, etaMs: done ? 0 : Math.max(0, steps - h.at(-1)!.step) / stepsPerSec * 1000 };
+  const losses = h.map((x) => x.loss),
+    mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+  let m = 0;
+  for (let i = 1; i < losses.length; i++) if (losses[i]! < losses[m]!) m = i;
+  const end = done ? h.at(-1)!.at : now,
+    elapsedMs = end - startedAt,
+    stepsPerSec = h.length / Math.max(1e-3, elapsedMs / 1000);
+  return {
+    elapsedMs,
+    first: losses[0]!,
+    last: losses.at(-1)!,
+    min: losses[m]!,
+    minStep: h[m]!.step,
+    avg: mean(losses),
+    recent: mean(losses.slice(-50)),
+    stepsPerSec,
+    etaMs: done ? 0 : (Math.max(0, steps - h.at(-1)!.step) / stepsPerSec) * 1000,
+  };
 };
 
 /** What safe mode settled on, from the workers' reports (the leanest one wins). */
@@ -23,7 +43,10 @@ const safeSettings = (w: Record<string, number>[]) => {
   const s = w.filter((x) => "mem.micro" in x);
   if (!s.length) return undefined;
   const micro = s.map((x) => x["mem.micro"]!).filter((x) => x > 0);
-  return memoryMode({ microBatch: micro.length ? Math.min(...micro) : 0, checkpoint: s.some((x) => x["mem.blocks"]), headCheckpoint: s.some((x) => x["mem.heads"]) } as Parameters<typeof memoryMode>[0]) || "everything fits";
+  return (
+    memoryMode({ microBatch: micro.length ? Math.min(...micro) : 0, checkpoint: s.some((x) => x["mem.blocks"]), headCheckpoint: s.some((x) => x["mem.heads"]) } as Parameters<typeof memoryMode>[0]) ||
+    "everything fits"
+  );
 };
 
 /** What the run is doing right now, for the page: before the first step there is no loss to show, and a silent card looks dead. */
@@ -36,42 +59,106 @@ export const runPhase = (j: { done: boolean; step: number; joined: number; spawn
 };
 
 /** HTTP routes of the training feature; `undefined` means "not mine". */
-export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: any): Promise<Response | undefined> => {
-  const { st, baseDir, runsDir, adaptersDir, ckptFile, killWorkers, startJob, joinJob, leaveJob } = c;
-  switch (key) {
-    case "GET /api/runs": { // finished training outputs: full checkpoints and LoRA adapters, newest first
-        const rows = (dir: string, ext: string, kind: "run" | "adapter") => { try { return readdirSync(dir).filter((f) => f.endsWith(ext)).map((f) => { const s = statSync(join(dir, f)); return { name: f.slice(0, -ext.length), kind, bytes: s.size, at: s.mtimeMs }; }); } catch { return []; } };
+export const routes =
+  (c: Ctx) =>
+  async (key: string, q: URLSearchParams, body: any): Promise<Response | undefined> => {
+    const { st, baseDir, runsDir, adaptersDir, ckptFile, killWorkers, startJob, joinJob, leaveJob } = c;
+    switch (key) {
+      case "GET /api/runs": {
+        // finished training outputs: full checkpoints and LoRA adapters, newest first
+        const rows = (dir: string, ext: string, kind: "run" | "adapter") => {
+          try {
+            return readdirSync(dir)
+              .filter((f) => f.endsWith(ext))
+              .map((f) => {
+                const s = statSync(join(dir, f));
+                return { name: f.slice(0, -ext.length), kind, bytes: s.size, at: s.mtimeMs };
+              });
+          } catch {
+            return [];
+          }
+        };
         return json([...rows(runsDir, ".ckpt", "run"), ...rows(adaptersDir, ".adapter", "adapter")].sort((x, y) => y.at - x.at));
       }
-    case "GET /api/run/loss": { // step,loss of a finished run as a CSV file
-        const name = String(q.get("name") ?? ""), file = join(runsDir, `${name}.csv`);
+      case "GET /api/run/loss": {
+        // step,loss of a finished run as a CSV file
+        const name = String(q.get("name") ?? ""),
+          file = join(runsDir, `${name}.csv`);
         if (!/^[\w.-]+$/.test(name) || !existsSync(file)) throw new Error("no loss file for this run");
         return new Response(Bun.file(file), { headers: { "content-type": "text/csv", "content-disposition": `attachment; filename="${name}-loss.csv"` } });
       }
-    case "DELETE /api/run": { // forget a finished run (its checkpoint or adapter file is deleted)
-        const name = String(q.get("name") ?? ""), kind = q.get("kind");
+      case "DELETE /api/run": {
+        // forget a finished run (its checkpoint or adapter file is deleted)
+        const name = String(q.get("name") ?? ""),
+          kind = q.get("kind");
         if (!/^[\w.-]+$/.test(name) || (kind !== "run" && kind !== "adapter")) throw new Error("bad run name or kind");
         const file = kind === "run" ? join(runsDir, `${name}.ckpt`) : join(adaptersDir, `${name}.adapter`);
         if (!existsSync(file)) throw new Error("no such run");
-        unlinkSync(file); try { unlinkSync(join(runsDir, `${name}.csv`)); } catch {}
+        unlinkSync(file);
+        try {
+          unlinkSync(join(runsDir, `${name}.csv`));
+        } catch {}
         return json({ ok: true });
       }
-    case "POST /api/quantize": {
+      case "POST /api/quantize": {
         if (!/^[\w.-]+$/.test(body.name)) throw new Error("name: letters, digits, . _ -");
         mkdirSync(baseDir, { recursive: true });
-        const src = ckptFile(String(body.model)), dst = join(baseDir, `${body.name}.ckpt`);
+        const src = ckptFile(String(body.model)),
+          dst = join(baseDir, `${body.name}.ckpt`);
         await quantizeCheckpoint(src, dst);
         return json({ from: Bun.file(src).size, to: Bun.file(dst).size });
       }
-    case "POST /api/train": await startJob(body); return json({ ok: true });
-    case "POST /api/join": await joinJob(body); return json({ ok: true });
-    case "POST /api/leave": leaveJob(); return json({ ok: true });
-    case "GET /api/join": { // the run this machine is helping with, as its host reports it
+      case "POST /api/train":
+        await startJob(body);
+        return json({ ok: true });
+      case "POST /api/join":
+        await joinJob(body);
+        return json({ ok: true });
+      case "POST /api/leave":
+        leaveJob();
+        return json({ ok: true });
+      case "GET /api/join": {
+        // the run this machine is helping with, as its host reports it
         const j = st.joined;
-        return json(j && { url: j.url, workers: j.procs.length, alive: j.procs.filter((p) => p.exitCode === null && p.signalCode === null).length, job: await fetch(`${j.url}/api/job`, { headers: joinHeaders(j.key), signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null) });
+        return json(
+          j && {
+            url: j.url,
+            workers: j.procs.length,
+            alive: j.procs.filter((p) => p.exitCode === null && p.signalCode === null).length,
+            job: await fetch(`${j.url}/api/job`, { headers: joinHeaders(j.key), signal: AbortSignal.timeout(5000) })
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null),
+          },
+        );
       }
-    case "POST /api/stop": if (st.job && !st.job.c.done) c.notify("info", "Training stopped", "/training", `Stopped at step ${st.job.c.step} of ${st.job.c.job.steps}`); killWorkers(); st.job = null; return json({ ok: true });
-    case "GET /api/job":
-        return json(st.job && { step: st.job.c.step, steps: st.job.c.job.steps, done: st.job.c.done, workers: st.job.c.workers.size, strategy: st.job.strategy, history: thin(st.job.c.history.map((h) => h.loss)), stats: runStats(st.job.c.history, st.job.c.startedAt, st.job.c.job.steps, st.job.c.done), ...runPhase({ done: st.job.c.done, step: st.job.c.step, joined: st.job.c.workers.size, spawned: st.job.procs.length, alive: st.job.procs.filter((p) => p.exitCode === null && p.signalCode === null).length, memory: safeSettings([...st.job.c.workerStats.values()]) }), sinceStepMs: Date.now() - (st.job.c.history.at(-1)?.at ?? st.job.c.startedAt), tokenizer: st.job.tokenizer, privacy: st.job.c.job.privacy ? { ...st.job.c.job.privacy, epsilon: st.job.c.accountant.epsilon, rounds: st.job.c.accountant.rounds, delta: st.job.c.accountant.delta } : null, port: st.server!.port });
-  }
-};
+      case "POST /api/stop":
+        if (st.job && !st.job.c.done) c.notify("info", "Training stopped", "/training", `Stopped at step ${st.job.c.step} of ${st.job.c.job.steps}`);
+        killWorkers();
+        st.job = null;
+        return json({ ok: true });
+      case "GET /api/job":
+        return json(
+          st.job && {
+            step: st.job.c.step,
+            steps: st.job.c.job.steps,
+            done: st.job.c.done,
+            workers: st.job.c.workers.size,
+            strategy: st.job.strategy,
+            history: thin(st.job.c.history.map((h) => h.loss)),
+            stats: runStats(st.job.c.history, st.job.c.startedAt, st.job.c.job.steps, st.job.c.done),
+            ...runPhase({
+              done: st.job.c.done,
+              step: st.job.c.step,
+              joined: st.job.c.workers.size,
+              spawned: st.job.procs.length,
+              alive: st.job.procs.filter((p) => p.exitCode === null && p.signalCode === null).length,
+              memory: safeSettings([...st.job.c.workerStats.values()]),
+            }),
+            sinceStepMs: Date.now() - (st.job.c.history.at(-1)?.at ?? st.job.c.startedAt),
+            tokenizer: st.job.tokenizer,
+            privacy: st.job.c.job.privacy ? { ...st.job.c.job.privacy, epsilon: st.job.c.accountant.epsilon, rounds: st.job.c.accountant.rounds, delta: st.job.c.accountant.delta } : null,
+            port: st.server!.port,
+          },
+        );
+    }
+  };

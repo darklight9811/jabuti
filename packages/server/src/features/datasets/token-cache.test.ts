@@ -7,9 +7,13 @@ import { tokenizeSource, type SourceConfig } from "./index.ts";
 import { cachedTokens } from "./io/token-cache.ts";
 
 test("cached tokens equal the in-memory ones, are reused, and change when the data does", async () => {
-  const data = mkdtempSync(join(tmpdir(), "tc-data-")), cache = mkdtempSync(join(tmpdir(), "tc-cache-")), tok = get("text/bytes");
-  writeFileSync(join(data, "a.txt"), "olá mundo"); writeFileSync(join(data, "b.txt"), "ação");
-  const c: SourceConfig = { id: "s", kind: "folder", modality: "text", path: data }, want = await tokenizeSource(c, tok);
+  const data = mkdtempSync(join(tmpdir(), "tc-data-")),
+    cache = mkdtempSync(join(tmpdir(), "tc-cache-")),
+    tok = get("text/bytes");
+  writeFileSync(join(data, "a.txt"), "olá mundo");
+  writeFileSync(join(data, "b.txt"), "ação");
+  const c: SourceConfig = { id: "s", kind: "folder", modality: "text", path: data },
+    want = await tokenizeSource(c, tok);
   const t = await cachedTokens(c, tok, cache);
   expect(t.length).toBe(want.length);
   expect([...t.read(2, 5)]).toEqual([...want.subarray(2, 7)]);

@@ -1,11 +1,28 @@
 import { type } from "arktype";
 
 export const Perf = type({
-  runs: type({ label: "string", at: "number", strategy: "string", workers: "number", steps: "number", tokensPerSec: "number", stepMs: "number", verdict: "string", "share?": "Record<string, number>", "dropRate?": "number", "bytes?": { in: "number", out: "number" } }).array(),
+  runs: type({
+    label: "string",
+    at: "number",
+    strategy: "string",
+    workers: "number",
+    steps: "number",
+    tokensPerSec: "number",
+    stepMs: "number",
+    verdict: "string",
+    "share?": "Record<string, number>",
+    "dropRate?": "number",
+    "bytes?": { in: "number", out: "number" },
+  }).array(),
   "live?": type({
-    step: "number", tokensPerSec: "number", stepMs: "number", report: { verdict: "string" },
-    "workers?": type({ "[string]": "string | number" }).array(), "coordinator?": { "[string]": { sum: "number", n: "number" } },
-    "bytes?": { in: "number", out: "number" }, "memory?": { rss: "number" },
+    step: "number",
+    tokensPerSec: "number",
+    stepMs: "number",
+    report: { verdict: "string" },
+    "workers?": type({ "[string]": "string | number" }).array(),
+    "coordinator?": { "[string]": { sum: "number", n: "number" } },
+    "bytes?": { in: "number", out: "number" },
+    "memory?": { rss: "number" },
   }).or("null"),
 });
 export type PerfRun = (typeof Perf.infer)["runs"][number];

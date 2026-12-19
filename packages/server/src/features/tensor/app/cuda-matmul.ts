@@ -4,7 +4,10 @@
  * pass and both backward matmuls; `acc` adds into the output. `ctaid.z` indexes a batch whose strides (in elements) are `sa`, `sb`, `so`.
  */
 const kernel = (name: string, T: 1 | 4) => {
-  const BM = 16 * T, lg = T === 1 ? 4 : 6, SZ = BM * 16, v = T === 4;
+  const BM = 16 * T,
+    lg = T === 1 ? 4 : 6,
+    SZ = BM * 16,
+    v = T === 4;
   const loadTile = (shared: string, mapT: string, base: string, rowBase: string, rowLim: string, tr: string) => {
     // One tile element per thread per q. `tr` (stored transposed) decides which of m/kk is contiguous in memory, so the global loads coalesce.
     let s = "";
@@ -22,7 +25,9 @@ const kernel = (name: string, T: 1 | 4) => {
     return s;
   };
   const fma = Array.from({ length: 16 }, (_, kk) => {
-    const a = v ? `ld.shared.v4.f32 {%f16, %f17, %f18, %f19}, [%r20+${kk * BM * 4}]; ld.shared.v4.f32 {%f20, %f21, %f22, %f23}, [%r21+${kk * BM * 4}];` : `ld.shared.f32 %f16, [%r20+${kk * BM * 4}]; ld.shared.f32 %f20, [%r21+${kk * BM * 4}];`;
+    const a = v
+      ? `ld.shared.v4.f32 {%f16, %f17, %f18, %f19}, [%r20+${kk * BM * 4}]; ld.shared.v4.f32 {%f20, %f21, %f22, %f23}, [%r21+${kk * BM * 4}];`
+      : `ld.shared.f32 %f16, [%r20+${kk * BM * 4}]; ld.shared.f32 %f20, [%r21+${kk * BM * 4}];`;
     let m = "";
     for (let i = 0; i < T; i++) for (let j = 0; j < T; j++) m += ` fma.rn.f32 %f${i * T + j}, %f${16 + i}, %f${20 + j}, %f${i * T + j};`;
     return `  ${a}${m}`;

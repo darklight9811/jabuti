@@ -12,11 +12,17 @@ test("language id: PT-BR, English, code, mixed", () => {
 });
 
 const src = (id: string, text: string): SourceConfig => ({ id, kind: "inline", modality: "text", text: text.repeat(60) });
-const sources = [src("pt1", "A educação é um direito de todos e não pode esperar. "), src("pt2", "O povo brasileiro quer saúde e trabalho para os seus filhos. "), src("en", "The government said that it will not change the rules for the people. "), src("code", "function add(a, b) { return a + b; }\nconst x = items.map((i) => add(i.a, i.b));\n")];
+const sources = [
+  src("pt1", "A educação é um direito de todos e não pode esperar. "),
+  src("pt2", "O povo brasileiro quer saúde e trabalho para os seus filhos. "),
+  src("en", "The government said that it will not change the rules for the people. "),
+  src("code", "function add(a, b) { return a + b; }\nconst x = items.map((i) => add(i.a, i.b));\n"),
+];
 const entries = ["pt1", "pt2", "en", "code"].map((s) => ({ source: s, weight: s === "pt1" ? 3 : 1, tokenizer: "text/bytes" })); // no lang tags: detected
 
 test("realized language shares match the targets within tolerance (language auto-detected), weights only split within a language", async () => {
-  const targets = PRESETS["adapt-to-PT-BR"]!, mix: Mixture = { id: "m", entries, targets: { pt: 0.6, en: 0.25, code: 0.15 } };
+  const targets = PRESETS["adapt-to-PT-BR"]!,
+    mix: Mixture = { id: "m", entries, targets: { pt: 0.6, en: 0.25, code: 0.15 } };
   const d = await makeBatcher(sources, mix, { ctx: 8, B: 8, seed: 3 });
   for (let i = 0; i < 300; i++) d.next();
   const r = d.realized();
@@ -25,7 +31,14 @@ test("realized language shares match the targets within tolerance (language auto
 });
 
 test("explicit lang tags win over detection; a language with no sources is skipped, not starved", async () => {
-  const mix: Mixture = { id: "m", entries: [{ ...entries[0]!, lang: "pt" }, { ...entries[2]!, lang: "en" }], targets: { pt: 0.5, en: 0.3, code: 0.2 } };
+  const mix: Mixture = {
+    id: "m",
+    entries: [
+      { ...entries[0]!, lang: "pt" },
+      { ...entries[2]!, lang: "en" },
+    ],
+    targets: { pt: 0.5, en: 0.3, code: 0.2 },
+  };
   const d = await makeBatcher(sources, mix, { ctx: 8, B: 8, seed: 3 });
   for (let i = 0; i < 200; i++) d.next();
   const r = d.realized();

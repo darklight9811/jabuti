@@ -29,63 +29,167 @@ import { usePublish } from "@/features/sharing/io/hooks";
 export function ModelsPage() {
   const models = useModels();
   const nav = useNavigate();
-  const [dlg, setDlg] = useState<"base" | "adapter" | null>(null), [viewing, setViewing] = useState<Model | null>(null), [namer, setNamer] = useState<{ kind: "quantize" | "merge"; m: Model } | null>(null), [notice, setNotice] = useState<ReactNode>(null);
-  const del = useDeleteModel(), ren = useRenameModel();
-  const rename = (m: Model) => { const to = prompt(`Rename ${m.name} (letters, digits, . _ -)`, m.name)?.trim(); if (to && to !== m.name) ren.mutate({ kind: m.kind, name: m.name, to }); };
+  const [dlg, setDlg] = useState<"base" | "adapter" | null>(null),
+    [viewing, setViewing] = useState<Model | null>(null),
+    [namer, setNamer] = useState<{ kind: "quantize" | "merge"; m: Model } | null>(null),
+    [notice, setNotice] = useState<ReactNode>(null);
+  const del = useDeleteModel(),
+    ren = useRenameModel();
+  const rename = (m: Model) => {
+    const to = prompt(`Rename ${m.name} (letters, digits, . _ -)`, m.name)?.trim();
+    if (to && to !== m.name) ren.mutate({ kind: m.kind, name: m.name, to });
+  };
   const share = usePublish();
-  const list = models.data ?? [], total = list.reduce((n, m) => n + m.bytes, 0), of = (k: Model["kind"]) => list.filter((m) => m.kind === k).length;
-  const chat = (m: Model) => { chatWith(m); void nav({ to: "/chat" }); };
+  const list = models.data ?? [],
+    total = list.reduce((n, m) => n + m.bytes, 0),
+    of = (k: Model["kind"]) => list.filter((m) => m.kind === k).length;
+  const chat = (m: Model) => {
+    chatWith(m);
+    void nav({ to: "/chat" });
+  };
   const remove = (m: Model) => confirm(deleteWarning(m)) && del.mutate({ m });
-  const publish = (m: Model) => share.mutate({ kind: m.kind, name: m.name }, { onSuccess: (r) => setNotice(<>Shared <b>{m.name}</b>. Peers fetch it with this reference: <span className="font-mono text-xs">{r.ref.slice(0, 16)}…</span> <CopyButton text={r.ref} label="Copy reference" /></>) });
+  const publish = (m: Model) =>
+    share.mutate(
+      { kind: m.kind, name: m.name },
+      {
+        onSuccess: (r) =>
+          setNotice(
+            <>
+              Shared <b>{m.name}</b>. Peers fetch it with this reference: <span className="font-mono text-xs">{r.ref.slice(0, 16)}…</span> <CopyButton text={r.ref} label="Copy reference" />
+            </>,
+          ),
+      },
+    );
   return (
     <div className="space-y-6">
-      <PageHeader crumbs={[{ label: "Models" }]} title="Models" description="Everything you can chat with or generate from: finished training runs, base models and adapters. Import, shrink, merge and share them here.">
-        <Button variant="outline" onClick={() => setDlg("adapter")}><FolderInput /> Import adapter</Button>
-        <Button onClick={() => setDlg("base")}><FolderInput /> Import base model</Button>
+      <PageHeader
+        crumbs={[{ label: "Models" }]}
+        title="Models"
+        description="Everything you can chat with or generate from: finished training runs, base models and adapters. Import, shrink, merge and share them here."
+      >
+        <Button variant="outline" onClick={() => setDlg("adapter")}>
+          <FolderInput /> Import adapter
+        </Button>
+        <Button onClick={() => setDlg("base")}>
+          <FolderInput /> Import base model
+        </Button>
       </PageHeader>
       <Tabs defaultValue="models">
-        <TabsList><TabsTrigger value="models">Models ({list.length})</TabsTrigger><TabsTrigger value="sharing">Sharing</TabsTrigger></TabsList>
+        <TabsList>
+          <TabsTrigger value="models">Models ({list.length})</TabsTrigger>
+          <TabsTrigger value="sharing">Sharing</TabsTrigger>
+        </TabsList>
         <TabsContent value="models" className="grid gap-4">
           <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {([["Trained runs", String(of("run"))], ["Base models", String(of("base"))], ["Adapters", String(of("adapter"))], ["On disk", mb(total)]] as [string, string][]).map(([t, v]) => (
-              <Card key={t}><CardHeader className="pb-1"><CardDescription className="text-xs tracking-wide uppercase">{t}</CardDescription><CardTitle className="text-3xl font-bold tabular-nums">{v}</CardTitle></CardHeader></Card>
+            {(
+              [
+                ["Trained runs", String(of("run"))],
+                ["Base models", String(of("base"))],
+                ["Adapters", String(of("adapter"))],
+                ["On disk", mb(total)],
+              ] as [string, string][]
+            ).map(([t, v]) => (
+              <Card key={t}>
+                <CardHeader className="pb-1">
+                  <CardDescription className="text-xs tracking-wide uppercase">{t}</CardDescription>
+                  <CardTitle className="text-3xl font-bold tabular-nums">{v}</CardTitle>
+                </CardHeader>
+              </Card>
             ))}
           </section>
           {notice && <p className="text-sm text-primary">{notice}</p>}
           {models.error && <p className="text-sm text-destructive">{models.error.message}</p>}
-          <Err m={del} /><Err m={share} /><Err m={ren} />
-          {models.isSuccess && !list.length && <div className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">No models yet. Train one on the Training page, or import a GPT-2 style base model.</div>}
+          <Err m={del} />
+          <Err m={share} />
+          <Err m={ren} />
+          {models.isSuccess && !list.length && (
+            <div className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">No models yet. Train one on the Training page, or import a GPT-2 style base model.</div>
+          )}
           {!!list.length && (
             <Table>
-              <TableHeader><TableRow><TableHead className="w-full">Model</TableHead><TableHead>Kind</TableHead><TableHead className="hidden text-right sm:table-cell">Parameters</TableHead><TableHead className="hidden text-right sm:table-cell">Size</TableHead><TableHead className="hidden lg:table-cell">Created</TableHead><TableHead /></TableRow></TableHeader>
-              <TableBody>{list.map((m) => (
-                <TableRow key={`${m.kind}:${m.name}`}>
-                  <TableCell><div className="font-medium">{m.name}</div><div className="text-xs text-muted-foreground">{[m.quantized && "int8", m.base && `on ${m.base.replace("base:", "")}`, m.usedBy.length && `${m.usedBy.length} adapter${m.usedBy.length > 1 ? "s" : ""}`].filter(Boolean).join(" · ")}</div></TableCell>
-                  <TableCell><Badge variant={m.kind === "base" ? "secondary" : "outline"} className={m.kind === "adapter" ? "text-primary" : ""}>{m.kind}</Badge></TableCell>
-                  <TableCell className="hidden text-right tabular-nums sm:table-cell">{count(m.params)}</TableCell>
-                  <TableCell className="hidden text-right whitespace-nowrap tabular-nums sm:table-cell">{mb(m.bytes)}</TableCell>
-                  <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">{new Date(m.at).toLocaleDateString()}</TableCell>
-                  <TableCell className="w-px"><div className="flex items-center justify-end gap-1">
-                    <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => chat(m)}><MessageSquare /> Chat</Button>
-                    <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setViewing(m)}><Eye /> Details</Button>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild><Button size="sm" variant="ghost" className="h-7 px-2" aria-label={`More actions for ${m.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
-                      <DropdownMenuContent>
-                        <DropdownMenuItem onSelect={() => rename(m)}><Pencil /> Rename…</DropdownMenuItem>
-                        {m.kind !== "adapter" && <DropdownMenuItem onSelect={() => setNamer({ kind: "quantize", m })}><Shrink /> Shrink to int8…</DropdownMenuItem>}
-                        {m.kind === "adapter" && <DropdownMenuItem onSelect={() => setNamer({ kind: "merge", m })}><Merge /> Merge into a base model…</DropdownMenuItem>}
-                        {m.kind !== "run" && <DropdownMenuItem onSelect={() => publish(m)}><Share2 /> Share with peers</DropdownMenuItem>}
-                        <DropdownMenuItem onSelect={() => void download(`model/download?kind=${m.kind}&name=${encodeURIComponent(m.name)}`, `${m.name}${m.kind === "adapter" ? ".adapter" : ".ckpt"}`)}><Download /> Export file</DropdownMenuItem>
-                        <DropdownMenuItem className="text-destructive" onSelect={() => remove(m)}><Trash2 /> Delete</DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div></TableCell>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-full">Model</TableHead>
+                  <TableHead>Kind</TableHead>
+                  <TableHead className="hidden text-right sm:table-cell">Parameters</TableHead>
+                  <TableHead className="hidden text-right sm:table-cell">Size</TableHead>
+                  <TableHead className="hidden lg:table-cell">Created</TableHead>
+                  <TableHead />
                 </TableRow>
-              ))}</TableBody>
+              </TableHeader>
+              <TableBody>
+                {list.map((m) => (
+                  <TableRow key={`${m.kind}:${m.name}`}>
+                    <TableCell>
+                      <div className="font-medium">{m.name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {[m.quantized && "int8", m.base && `on ${m.base.replace("base:", "")}`, m.usedBy.length && `${m.usedBy.length} adapter${m.usedBy.length > 1 ? "s" : ""}`]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={m.kind === "base" ? "secondary" : "outline"} className={m.kind === "adapter" ? "text-primary" : ""}>
+                        {m.kind}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="hidden text-right tabular-nums sm:table-cell">{count(m.params)}</TableCell>
+                    <TableCell className="hidden text-right whitespace-nowrap tabular-nums sm:table-cell">{mb(m.bytes)}</TableCell>
+                    <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">{new Date(m.at).toLocaleDateString()}</TableCell>
+                    <TableCell className="w-px">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => chat(m)}>
+                          <MessageSquare /> Chat
+                        </Button>
+                        <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setViewing(m)}>
+                          <Eye /> Details
+                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button size="sm" variant="ghost" className="h-7 px-2" aria-label={`More actions for ${m.name}`}>
+                              <MoreHorizontal />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent>
+                            <DropdownMenuItem onSelect={() => rename(m)}>
+                              <Pencil /> Rename…
+                            </DropdownMenuItem>
+                            {m.kind !== "adapter" && (
+                              <DropdownMenuItem onSelect={() => setNamer({ kind: "quantize", m })}>
+                                <Shrink /> Shrink to int8…
+                              </DropdownMenuItem>
+                            )}
+                            {m.kind === "adapter" && (
+                              <DropdownMenuItem onSelect={() => setNamer({ kind: "merge", m })}>
+                                <Merge /> Merge into a base model…
+                              </DropdownMenuItem>
+                            )}
+                            {m.kind !== "run" && (
+                              <DropdownMenuItem onSelect={() => publish(m)}>
+                                <Share2 /> Share with peers
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem
+                              onSelect={() => void download(`model/download?kind=${m.kind}&name=${encodeURIComponent(m.name)}`, `${m.name}${m.kind === "adapter" ? ".adapter" : ".ckpt"}`)}
+                            >
+                              <Download /> Export file
+                            </DropdownMenuItem>
+                            <DropdownMenuItem className="text-destructive" onSelect={() => remove(m)}>
+                              <Trash2 /> Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
             </Table>
           )}
         </TabsContent>
-        <TabsContent value="sharing"><Sharing /></TabsContent>
+        <TabsContent value="sharing">
+          <Sharing />
+        </TabsContent>
       </Tabs>
       <ImportBase open={dlg === "base"} onClose={() => setDlg(null)} />
       <ImportAdapter open={dlg === "adapter"} onClose={() => setDlg(null)} />

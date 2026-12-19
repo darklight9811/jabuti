@@ -9,5 +9,7 @@ self.onmessage = async (e: MessageEvent) => {
   try {
     await ensureTokenizers(tokenizers);
     self.postMessage({ vocab: (await makeBatcher(sources, mixture, { ctx, B: 1, seed: 1 })).vocab });
-  } catch (err) { self.postMessage({ error: String((err as Error).message ?? err) }); }
+  } catch (err) {
+    self.postMessage({ error: String((err as Error).message ?? err) });
+  }
 };

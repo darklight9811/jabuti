@@ -1,7 +1,11 @@
 import type { Modality, TokenizerSpec } from "../../tokenizers/index.ts";
 
 /** One piece of training data, before tokenization. */
-export interface Sample { id: string; modality: Modality; raw: unknown }
+export interface Sample {
+  id: string;
+  modality: Modality;
+  raw: unknown;
+}
 
 /** Anything that yields samples: a folder, a URL list, a generator. */
 export interface DataSource {
@@ -21,9 +25,12 @@ export type SourceConfig = (
   /** A folder addressed by content hash; fetched from `peers` on whichever machine reads it. */
   | { kind: "ref"; modality: Modality; ref: string; peers: string[] }
 ) & {
-  id: string; license?: string; origin?: string;
+  id: string;
+  license?: string;
+  origin?: string;
   /** Applied while reading (so remote workers apply it too): PII handling for text, and hashes of samples that must not be used. */
-  pii?: "off" | "redact" | "drop"; exclude?: string[];
+  pii?: "off" | "redact" | "drop";
+  exclude?: string[];
   /** Drop paragraphs (blank-line separated) already seen earlier in this source, ignoring case and spacing: less compute spent re-learning the same text. */
   dedup?: boolean;
   /** Also drop paragraphs that are at least this similar (0..1, Jaccard over 3-word shingles) to one already kept, e.g. 0.8: boilerplate and lightly edited copies. Runs after `dedup`. */
@@ -33,9 +40,19 @@ export type SourceConfig = (
 /** A recipe: which sources, relative weight of each, which tokenizer reads it. */
 export interface Mixture {
   id: string;
-  entries: { source: string; weight: number; /** curriculum: weight moves linearly from `weight` to this over training */ weightEnd?: number; tokenizer: string; /** "pt" | "en" | "code" | "parallel" | ...; omitted = detected from the source's text */ lang?: string }[];
+  entries: {
+    source: string;
+    weight: number;
+    /** curriculum: weight moves linearly from `weight` to this over training */ weightEnd?: number;
+    tokenizer: string;
+    /** "pt" | "en" | "code" | "parallel" | ...; omitted = detected from the source's text */ lang?: string;
+  }[];
   /** Target share per language (fractions). When set, the batcher draws a language first, then an entry of that language by weight; weights only matter within a language. */
   targets?: Record<string, number>;
 }
 
-export interface Workspace { sources: SourceConfig[]; mixtures: Mixture[]; tokenizers?: TokenizerSpec[] }
+export interface Workspace {
+  sources: SourceConfig[];
+  mixtures: Mixture[];
+  tokenizers?: TokenizerSpec[];
+}

@@ -10,11 +10,18 @@ const tamper = (pl: Payload, how: NonNullable<PeerProfile["attack"]>, r: () => n
   return encodePayload(pl.codec, x);
 };
 
-export interface PeerStats { id: string; steps: number; bytesOut: number; bytesIn: number; drops: number; left: boolean }
+export interface PeerStats {
+  id: string;
+  steps: number;
+  bytesOut: number;
+  bytesIn: number;
+  drops: number;
+  left: boolean;
+}
 
 /** A Link straight into a Coordinator with latency, jitter, bandwidth, packet loss, slowness and churn injected. */
 export const simLink = (c: Node, p: PeerProfile, r: () => number, timeoutMs: number, stats: PeerStats): Link => {
-  const wire = (bytes: number) => sleep(p.latencyMs + r() * p.jitterMs + (Number.isFinite(p.mbps) ? (bytes * 8) / (p.mbps * 1e6) * 1000 : 0));
+  const wire = (bytes: number) => sleep(p.latencyMs + r() * p.jitterMs + (Number.isFinite(p.mbps) ? ((bytes * 8) / (p.mbps * 1e6)) * 1000 : 0));
   return {
     async join(key): Promise<Joined> {
       await wire(0);
@@ -26,10 +33,17 @@ export const simLink = (c: Node, p: PeerProfile, r: () => number, timeoutMs: num
     },
     async push(worker, step, loss, payload, st): Promise<Update> {
       await sleep(p.slowMs);
-      if (p.leaveAtStep !== undefined && stats.steps >= p.leaveAtStep) { stats.left = true; throw new Error("peer left"); }
+      if (p.leaveAtStep !== undefined && stats.steps >= p.leaveAtStep) {
+        stats.left = true;
+        throw new Error("peer left");
+      }
       stats.steps++;
       let u: Update;
-      if (r() < p.dropRate) { stats.drops++; await sleep(timeoutMs); u = c.update(); } // request lost: time out, resync
+      if (r() < p.dropRate) {
+        stats.drops++;
+        await sleep(timeoutMs);
+        u = c.update();
+      } // request lost: time out, resync
       else {
         const sent = p.attack ? tamper(payload, p.attack, r) : payload;
         await wire(sent.bytes.length);

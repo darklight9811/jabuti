@@ -1,11 +1,22 @@
 import { sha256 } from "../helpers/hash.ts";
 
-export interface Entry { id: string; sha256: string; bytes: number }
-export interface Manifest { source: string; license: string; origin: string; at: number; entries: Entry[]; root: string;
+export interface Entry {
+  id: string;
+  sha256: string;
+  bytes: number;
+}
+export interface Manifest {
+  source: string;
+  license: string;
+  origin: string;
+  at: number;
+  entries: Entry[];
+  root: string;
   /** `id` of the previous manifest of this source ("" for the first): the records form a hash chain, so history cannot be rewritten without breaking every later `id` */
   prev: string;
   /** hash of this record: source, licence, origin, time, entries root and `prev` */
-  id: string }
+  id: string;
+}
 
 const rootOf = (entries: Entry[]) => sha256(entries.map((e) => `${e.id}:${e.sha256}`).join("\n"));
 
@@ -29,7 +40,8 @@ export const verifyChain = (ms: Pick<Manifest, "source" | "license" | "origin" |
 
 /** What changed on disk since the manifest was built. */
 export const drift = (m: Manifest, current: Entry[]) => {
-  const was = new Map(m.entries.map((e) => [e.id, e.sha256])), now = new Map(current.map((e) => [e.id, e.sha256]));
+  const was = new Map(m.entries.map((e) => [e.id, e.sha256])),
+    now = new Map(current.map((e) => [e.id, e.sha256]));
   return {
     added: current.filter((e) => !was.has(e.id)).map((e) => e.id),
     removed: m.entries.filter((e) => !now.has(e.id)).map((e) => e.id),

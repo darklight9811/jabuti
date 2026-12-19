@@ -9,10 +9,15 @@ export const expectedLang = (i: Pick<Instruction, "prompt" | "lang" | "responseL
 
 /** Language-ID based checks on one instruction item. Returns the problems found (empty = consistent). */
 export const checkLanguage = (i: Instruction, all: Instruction[] = []) => {
-  const out: string[] = [], want = expectedLang(i), got = langOf(prose(i.response)), promptLang = i.lang ?? langOf(i.prompt);
+  const out: string[] = [],
+    want = expectedLang(i),
+    got = langOf(prose(i.response)),
+    promptLang = i.lang ?? langOf(i.prompt);
   if (want === "pt" || want === "en") {
-    if (i.behavior === "code-comments") { const c = (i.response.match(/(?:\/\/|#)\s*(.+)/g) ?? []).join(" "); if (c && langOf(c) !== want && langOf(c) !== "unknown") out.push(`comments are ${langOf(c)}, expected ${want}`); }
-    else if (got !== want && got !== "unknown") out.push(`response is ${got}, expected ${want}`);
+    if (i.behavior === "code-comments") {
+      const c = (i.response.match(/(?:\/\/|#)\s*(.+)/g) ?? []).join(" ");
+      if (c && langOf(c) !== want && langOf(c) !== "unknown") out.push(`comments are ${langOf(c)}, expected ${want}`);
+    } else if (got !== want && got !== "unknown") out.push(`response is ${got}, expected ${want}`);
   }
   if ((!i.behavior || i.behavior === "match") && i.responseLang && i.responseLang !== promptLang) out.push("behavior 'match' but response language differs from prompt");
   if (i.behavior === "switch" && want === promptLang) out.push("behavior 'switch' but response language equals prompt language");
@@ -26,4 +31,6 @@ export const checkLanguage = (i: Instruction, all: Instruction[] = []) => {
 
 /** Eval items for language matching from approved instructions: the model must answer in the expected language. Switch/read-en items expect the other language than the prompt. */
 export const languageEvalItems = (items: Instruction[]) =>
-  items.filter((i) => i.status === "approved" && !checkLanguage(i, items).length).map((i) => ({ prompt: i.prompt, expect: expectedLang(i), meta: { lang: i.lang ?? langOf(i.prompt), category: i.behavior ?? "match" } }));
+  items
+    .filter((i) => i.status === "approved" && !checkLanguage(i, items).length)
+    .map((i) => ({ prompt: i.prompt, expect: expectedLang(i), meta: { lang: i.lang ?? langOf(i.prompt), category: i.behavior ?? "match" } }));

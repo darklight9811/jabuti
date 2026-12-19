@@ -1,12 +1,26 @@
 import type { Tensor } from "./tensor.ts";
 
 /** A device allocation (a CUDA pointer). */
-export interface Dev { p: bigint; bytes: number }
+export interface Dev {
+  p: bigint;
+  bytes: number;
+}
 
 /** One AdamW step's scalars; `k` is the clip factor, `c1`/`c2` the bias corrections. */
-export interface AdamStep { lr: number; b1: number; b2: number; eps: number; wd: number; k: number; c1: number; c2: number }
+export interface AdamStep {
+  lr: number;
+  b1: number;
+  b2: number;
+  eps: number;
+  wd: number;
+  k: number;
+  c1: number;
+  c2: number;
+}
 /** Moments kept on the device for a fixed list of parameter sizes. */
-export interface AdamState { step(params: Tensor[], o: AdamStep): void }
+export interface AdamState {
+  step(params: Tensor[], o: AdamStep): void;
+}
 
 /** Ops that run on tensors living on the device: only the weights go up and the grads come back, activations never leave. */
 export interface DeviceOps {

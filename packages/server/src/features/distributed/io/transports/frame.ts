@@ -10,7 +10,8 @@ export const encode = (head: object, payload?: Float32Array | Uint8Array) => {
 };
 
 export const decode = (data: ArrayBuffer | Uint8Array) => {
-  const u = data instanceof Uint8Array ? data : new Uint8Array(data), n = new DataView(u.buffer, u.byteOffset).getUint32(0);
+  const u = data instanceof Uint8Array ? data : new Uint8Array(data),
+    n = new DataView(u.buffer, u.byteOffset).getUint32(0);
   return {
     head: JSON.parse(new TextDecoder().decode(u.subarray(4, 4 + n))) as Record<string, any>,
     bytes: new Uint8Array(u.subarray(4 + n)), // copy: aligned and detached from the socket buffer

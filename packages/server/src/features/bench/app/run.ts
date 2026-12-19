@@ -23,7 +23,8 @@ m["train.stepMs"] = { value: r.stepMs, better: "lower" };
 for (const [k, v] of Object.entries(m)) console.log(k.padEnd(24), v.value.toFixed(2));
 
 /** Every backend this machine has (native and CUDA register on demand), matmul at two sizes, speedup over the reference cpu. */
-registerNative(); registerCuda();
+registerNative();
+registerCuda();
 console.log("\nbackends (matmul GFLOPS, speedup vs cpu)");
 const ref = Object.fromEntries(matmulBench(cpu, [256, 512]).map((r) => [r.n, r.gflops]));
 for (const be of backends()) {
@@ -34,25 +35,41 @@ for (const be of backends()) {
 
 /** Where the time went, per phase, and what the run was bound by. */
 const phases = (title: string, s: ReturnType<typeof bench.snapshot>) => {
-  const b = bottleneck(s.phases), total = Object.entries(s.phases).filter(([k]) => !["step", "job"].includes(k)).reduce((n, [, v]) => n + v.sum, 0) || 1;
+  const b = bottleneck(s.phases),
+    total =
+      Object.entries(s.phases)
+        .filter(([k]) => !["step", "job"].includes(k))
+        .reduce((n, [, v]) => n + v.sum, 0) || 1;
   console.log(`\n${title}: ${b.verdict}`);
-  for (const [k, v] of Object.entries(s.phases).filter(([k]) => !["step", "job"].includes(k)).sort((x, y) => y[1].sum - x[1].sum)) console.log(`  ${k.padEnd(14)} ${v.sum.toFixed(1).padStart(8)} ms  ${((100 * v.sum) / total).toFixed(0).padStart(3)}%  (${v.n} calls)`);
+  for (const [k, v] of Object.entries(s.phases)
+    .filter(([k]) => !["step", "job"].includes(k))
+    .sort((x, y) => y[1].sum - x[1].sum))
+    console.log(`  ${k.padEnd(14)} ${v.sum.toFixed(1).padStart(8)} ms  ${((100 * v.sum) / total).toFixed(0).padStart(3)}%  (${v.n} calls)`);
 };
 phases("local run (1 process, 15 steps)", bench.snapshot());
 
 // the same kind of job with two workers behind one coordinator: tokens/s of the whole group and what the network cost
 bench.reset();
-const two = await simulate({ job: demoJob({ steps: 15 }), peers: [peer(), peer()] }), s2 = bench.snapshot(), tokens = s2.counters.tokens ?? 0;
-console.log(`\ntwo workers (sync): ${((tokens / two.wallMs) * 1000).toFixed(0)} tokens/s over ${two.steps} steps, ${(two.bytesPerStep / 1024).toFixed(1)} KiB/step on the wire, final loss ${two.finalLoss.toFixed(3)}`);
+const two = await simulate({ job: demoJob({ steps: 15 }), peers: [peer(), peer()] }),
+  s2 = bench.snapshot(),
+  tokens = s2.counters.tokens ?? 0;
+console.log(
+  `\ntwo workers (sync): ${((tokens / two.wallMs) * 1000).toFixed(0)} tokens/s over ${two.steps} steps, ${(two.bytesPerStep / 1024).toFixed(1)} KiB/step on the wire, final loss ${two.finalLoss.toFixed(3)}`,
+);
 phases("two-worker run", s2);
 console.log("");
-if (a.save) { await saveBaseline(a.file!, m); console.log(`baseline saved to ${a.file}`); }
-else {
+if (a.save) {
+  await saveBaseline(a.file!, m);
+  console.log(`baseline saved to ${a.file}`);
+} else {
   const base = await loadBaseline(a.file!);
   if (!base) console.log(`no baseline at ${a.file} (run with --save)`);
   else {
     const bad = regressions(base, m, +a.tolerance!);
-    if (bad.length) { console.error("REGRESSIONS:", bad); process.exit(1); }
+    if (bad.length) {
+      console.error("REGRESSIONS:", bad);
+      process.exit(1);
+    }
     console.log("no regressions vs baseline");
   }
 }

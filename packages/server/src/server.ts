@@ -49,8 +49,32 @@ export const startServer = ({
   /** false lets anyone call /api without an account (for tests and embedding) */
   auth?: boolean;
 } = {}) => {
-  const bindHost = host ?? "127.0.0.1", c = makeContext({ workspacePath, ckptPath }), { st, seed, killWorkers, leaveJob } = c;
-  const handlers = [annotationsRoutes(c), benchRoutes(c), bilingualRoutes(c), cardsRoutes(c), charterRoutes(c), chunksRoutes(c), datasetsRoutes(c), evalsRoutes(c), gossipRoutes(c), governanceRoutes(c), inferenceRoutes(c), mcpRoutes(c), modelRoutes(c), networkRoutes(c), notificationsRoutes(c), onboardingRoutes(c), qualityRoutes(c), ragRoutes(c), simulatorRoutes(c), tokenizersRoutes(c), trainingRoutes(c)];
+  const bindHost = host ?? "127.0.0.1",
+    c = makeContext({ workspacePath, ckptPath }),
+    { st, seed, killWorkers, leaveJob } = c;
+  const handlers = [
+    annotationsRoutes(c),
+    benchRoutes(c),
+    bilingualRoutes(c),
+    cardsRoutes(c),
+    charterRoutes(c),
+    chunksRoutes(c),
+    datasetsRoutes(c),
+    evalsRoutes(c),
+    gossipRoutes(c),
+    governanceRoutes(c),
+    inferenceRoutes(c),
+    mcpRoutes(c),
+    modelRoutes(c),
+    networkRoutes(c),
+    notificationsRoutes(c),
+    onboardingRoutes(c),
+    qualityRoutes(c),
+    ragRoutes(c),
+    simulatorRoutes(c),
+    tokenizersRoutes(c),
+    trainingRoutes(c),
+  ];
 
   const { accounts } = c;
   /** May this request use /api? The worker protocol takes the join key instead. */
@@ -62,10 +86,26 @@ export const startServer = ({
     if (authReply) return authReply;
     // a machine lending itself to a run reads GET /api/job with the join key
     if (!allowed(req) && !(req.method === "GET" && path === "/api/job" && keyed(req))) return json({ error: "sign in first" }, 401);
-    const q = new URL(req.url).searchParams, body = req.method === "GET" ? null : await req.json().catch(() => ({})), key = `${req.method} ${path}`;
-    const task = TASKS[key], run = async () => { for (const h of handlers) { const r = await h(key, q, body); if (r) return r; } return json({ error: "not found" }, 404); };
+    const q = new URL(req.url).searchParams,
+      body = req.method === "GET" ? null : await req.json().catch(() => ({})),
+      key = `${req.method} ${path}`;
+    const task = TASKS[key],
+      run = async () => {
+        for (const h of handlers) {
+          const r = await h(key, q, body);
+          if (r) return r;
+        }
+        return json({ error: "not found" }, 404);
+      };
     if (!task) return run();
-    try { const r = await run(); c.notify(r.ok ? "success" : "error", `${task[0]} ${r.ok ? "finished" : "failed"}`, task[1]); return r; } catch (e) { c.notify("error", `${task[0]} failed`, task[1], String((e as Error).message ?? e)); throw e; }
+    try {
+      const r = await run();
+      c.notify(r.ok ? "success" : "error", `${task[0]} ${r.ok ? "finished" : "failed"}`, task[1]);
+      return r;
+    } catch (e) {
+      c.notify("error", `${task[0]} failed`, task[1], String((e as Error).message ?? e));
+      throw e;
+    }
   };
 
   const websocket = { message: (ws: Bun.ServerWebSocket<undefined>, d: string | Buffer) => st.job?.ws.websocket.message(ws, d) };
@@ -85,5 +125,15 @@ export const startServer = ({
   };
   const server: Bun.Server<undefined> = Bun.serve({ port, hostname: bindHost, websocket, fetch: handle, ...COORDINATOR_LIMITS }); // loopback unless you pass host
   st.server = server;
-  return { server, handle, websocket, allowed, stop: () => { killWorkers(); leaveJob(); server.stop(true); } };
+  return {
+    server,
+    handle,
+    websocket,
+    allowed,
+    stop: () => {
+      killWorkers();
+      leaveJob();
+      server.stop(true);
+    },
+  };
 };

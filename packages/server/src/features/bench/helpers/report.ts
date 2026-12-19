@@ -3,7 +3,13 @@ import type { Snapshot } from "../app/spans.ts";
 export type Kind = "compute" | "data" | "network" | "other";
 /** Which phases count as what. net.push on a worker = send + wait for peers/aggregation, i.e. communication-bound time. */
 export const kindOf = (name: string): Kind =>
-  ["forward", "backward", "optimizer"].includes(name) ? "compute" : name.startsWith("data.") || name === "tokenize" ? "data" : name.startsWith("net.") || name === "aggregate" || name === "serialize" ? "network" : "other";
+  ["forward", "backward", "optimizer"].includes(name)
+    ? "compute"
+    : name.startsWith("data.") || name === "tokenize"
+      ? "data"
+      : name.startsWith("net.") || name === "aggregate" || name === "serialize"
+        ? "network"
+        : "other";
 
 /** Fraction of busy time per kind, and the verdict. `compute-bound` is the healthy answer. */
 export const bottleneck = (phases: Record<string, { sum: number }>) => {
@@ -16,6 +22,8 @@ export const bottleneck = (phases: Record<string, { sum: number }>) => {
 };
 
 export const rates = (s: Snapshot) => {
-  const sec = s.uptimeMs / 1000, tokens = s.counters.tokens ?? 0, steps = s.phases.step?.n ?? s.phases.forward?.n ?? 0;
+  const sec = s.uptimeMs / 1000,
+    tokens = s.counters.tokens ?? 0,
+    steps = s.phases.step?.n ?? s.phases.forward?.n ?? 0;
   return { tokensPerSec: tokens / sec, stepMs: steps ? (s.phases.step?.sum ?? (s.phases.forward?.sum ?? 0) + (s.phases.backward?.sum ?? 0) + (s.phases.optimizer?.sum ?? 0)) / steps : 0 };
 };

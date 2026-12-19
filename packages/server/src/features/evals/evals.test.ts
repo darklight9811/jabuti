@@ -8,7 +8,9 @@ import { train } from "../training/index.ts";
 import { loadTasks, rate, record, runTask, type Db } from "./index.ts";
 
 test("choice accuracy, perplexity and human queue on a model that learned a pattern", async () => {
-  const tok = get("text/bytes"), text = "abcabcabcabcabcabcabcabc", ids = tok.encode(text);
+  const tok = get("text/bytes"),
+    text = "abcabcabcabcabcabcabcabc",
+    ids = tok.encode(text);
   const m = new GPT({ vocab: 256, ctx: 16, dim: 16, heads: 2, layers: 1 });
   train({ model: m, next: () => ({ x: ids.slice(0, 16), y: ids.slice(1, 17), B: 1, T: 16 }), steps: 200, lr: 3e-3 });
   const dir = mkdtempSync(join(tmpdir(), "jabuti-evals-"));
@@ -34,11 +36,14 @@ import { matchesAny, rollup } from "./index.ts";
 test("culture family: loader rejects items without provenance, results break down by topic and region, held-out split is separate", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-culture-"));
   cpSync(join(import.meta.dir, "fixtures"), dir, { recursive: true });
-  const tasks = await loadTasks(dir), geo = tasks.find((t) => t.id === "culture/geografia")!, svc = tasks.find((t) => t.id === "culture/servicos")!;
+  const tasks = await loadTasks(dir),
+    geo = tasks.find((t) => t.id === "culture/geografia")!,
+    svc = tasks.find((t) => t.id === "culture/servicos")!;
   expect(geo.family).toBe("culture");
   expect(geo.items.length).toBe(3);
   expect(geo.rejected).toEqual([{ file: "culture/geografia.jsonl", line: 4, reason: "missing meta.source, missing meta.license, missing meta.reviewer" }]);
-  const tok = get("text/bytes"), m = new GPT({ vocab: 256, ctx: 32, dim: 16, heads: 2, layers: 1 });
+  const tok = get("text/bytes"),
+    m = new GPT({ vocab: 256, ctx: 32, dim: 16, heads: 2, layers: 1 });
   const s = runTask(m, tok, geo);
   expect(s.n).toBe(3);
   expect(Object.keys(s.breakdown!.region!).sort()).toEqual(["Centro-Oeste", "Nordeste", "Norte"]);
@@ -54,7 +59,12 @@ test("short answers match after accent/case/punctuation normalisation; rollup av
   expect(matchesAny("É o  Sao Paulo.", ["São Paulo"])).toBe(true);
   expect(matchesAny("Rio", ["São Paulo"])).toBe(false);
   expect(matchesAny("acpf", ["CPF"])).toBe(false); // whole words only
-  expect(rollup([{ ok: 1, meta: { region: "Sul" } }, { ok: 0, meta: { region: "Sul" } }]).region!.Sul).toEqual({ n: 2, score: 0.5 });
+  expect(
+    rollup([
+      { ok: 1, meta: { region: "Sul" } },
+      { ok: 0, meta: { region: "Sul" } },
+    ]).region!.Sul,
+  ).toEqual({ n: 2, score: 0.5 });
 });
 
 import { compareToBase, extractCode, runSandboxed } from "./index.ts";
@@ -62,7 +72,8 @@ import { compareToBase, extractCode, runSandboxed } from "./index.ts";
 test("sandbox: passes good code, fails bad tests, kills infinite loops, sees no env", async () => {
   expect((await runSandboxed("function add(a,b){return a+b}", "if(add(1,2)!==3) throw new Error('x')")).ok).toBe(true);
   expect((await runSandboxed("function add(a,b){return a-b}", "if(add(1,2)!==3) throw new Error('wrong')")).ok).toBe(false);
-  const t0 = Date.now(), r = await runSandboxed("while(true){}", "", 400);
+  const t0 = Date.now(),
+    r = await runSandboxed("while(true){}", "", 400);
   expect(r).toEqual({ ok: false, reason: "timeout" });
   expect(Date.now() - t0).toBeLessThan(3000);
   process.env.SECRET_FOR_TEST = "x";
@@ -71,10 +82,18 @@ test("sandbox: passes good code, fails bad tests, kills infinite loops, sees no 
 });
 
 test("report: PT/EN/code suites, PT-EN gap and regression vs base respect the threshold", () => {
-  const db: Db = { results: [], outputs: [] }, put = (ckpt: string, task: string, metric: string, score: number) => record(db, ckpt, { task, metric, score, n: 1 });
-  put("base", "en/qa", "acc", 0.8); put("base", "pt/qa", "acc", 0.3); put("base", "code/add", "acc", 0.5); put("base", "en/ppl", "ppl", 10);
-  put("new", "en/qa", "acc", 0.7); put("new", "pt/qa", "acc", 0.6); put("new", "code/add", "acc", 0.5); put("new", "en/ppl", "ppl", 10.2);
-  const strict = compareToBase(db, "new", "base", 0.05), lax = compareToBase(db, "new", "base", 0.2);
+  const db: Db = { results: [], outputs: [] },
+    put = (ckpt: string, task: string, metric: string, score: number) => record(db, ckpt, { task, metric, score, n: 1 });
+  put("base", "en/qa", "acc", 0.8);
+  put("base", "pt/qa", "acc", 0.3);
+  put("base", "code/add", "acc", 0.5);
+  put("base", "en/ppl", "ppl", 10);
+  put("new", "en/qa", "acc", 0.7);
+  put("new", "pt/qa", "acc", 0.6);
+  put("new", "code/add", "acc", 0.5);
+  put("new", "en/ppl", "ppl", 10.2);
+  const strict = compareToBase(db, "new", "base", 0.05),
+    lax = compareToBase(db, "new", "base", 0.2);
   expect(strict.regressions).toEqual(["en/qa"]); // 12.5% worse on English (ppl +2% is inside 5%)
   expect(strict.pass).toBe(false);
   expect(lax.pass).toBe(true);
@@ -85,7 +104,8 @@ test("report: PT/EN/code suites, PT-EN gap and regression vs base respect the th
 test("code tasks load and run end to end through runCodeTask", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-code-"));
   cpSync(join(import.meta.dir, "fixtures"), dir, { recursive: true });
-  const tasks = await loadTasks(dir), code = tasks.find((t) => t.id === "code/add")!;
+  const tasks = await loadTasks(dir),
+    code = tasks.find((t) => t.id === "code/add")!;
   expect(code.kind).toBe("code");
   const { runCodeTask } = await import("./index.ts");
   const s = await runCodeTask(new GPT({ vocab: 256, ctx: 32, dim: 16, heads: 2, layers: 1 }), get("text/bytes"), code as any);
@@ -95,7 +115,15 @@ test("code tasks load and run end to end through runCodeTask", async () => {
 
 test("language-matching eval runs on a fixture and scores by expected language", async () => {
   const dir = mkdtempSync(join(tmpdir(), "jabuti-lang-"));
-  writeFileSync(join(dir, "lm.jsonl"), [{ prompt: "abc", expect: "pt", meta: { lang: "pt", category: "match" } }, { prompt: "abc", expect: "en", meta: { lang: "en", category: "match" } }].map((x) => JSON.stringify(x)).join("\n") + "\n");
+  writeFileSync(
+    join(dir, "lm.jsonl"),
+    [
+      { prompt: "abc", expect: "pt", meta: { lang: "pt", category: "match" } },
+      { prompt: "abc", expect: "en", meta: { lang: "en", category: "match" } },
+    ]
+      .map((x) => JSON.stringify(x))
+      .join("\n") + "\n",
+  );
   const t = (await loadTasks(dir))[0]!;
   expect(t.kind).toBe("lang");
   const s = runTask(new GPT({ vocab: 256, ctx: 32, dim: 16, heads: 2, layers: 1 }), get("text/bytes"), t);

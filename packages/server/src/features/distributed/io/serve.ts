@@ -5,7 +5,8 @@ import { hasKey } from "../../auth/index.ts";
 
 /** One port, both transports: HTTP routes + WebSocket at /ws. */
 export const serve = (c: Node, port = 0, key = process.env.JABUTI_JOIN_KEY) => {
-  const http = httpHandler(c), { upgrade, websocket } = wsRoutes(c);
+  const http = httpHandler(c),
+    { upgrade, websocket } = wsRoutes(c);
   return Bun.serve({
     port,
     websocket,

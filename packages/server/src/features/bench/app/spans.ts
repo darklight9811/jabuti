@@ -1,5 +1,16 @@
-export interface Span { name: string; start: number; dur: number; track: string }
-export interface Stat { n: number; sum: number; min: number; max: number; last: number }
+export interface Span {
+  name: string;
+  start: number;
+  dur: number;
+  track: string;
+}
+export interface Stat {
+  n: number;
+  sum: number;
+  min: number;
+  max: number;
+  last: number;
+}
 
 /** Process-wide tracer. Cheap enough to leave on (two performance.now() calls per span). */
 class Tracer {
@@ -21,13 +32,21 @@ class Tracer {
   span<T>(name: string, fn: () => T): T {
     if (!this.enabled) return fn();
     const s = performance.now();
-    try { return fn(); } finally { this.rec(name, s); }
+    try {
+      return fn();
+    } finally {
+      this.rec(name, s);
+    }
   }
 
   async spanAsync<T>(name: string, fn: () => Promise<T>): Promise<T> {
     if (!this.enabled) return fn();
     const s = performance.now();
-    try { return await fn(); } finally { this.rec(name, s); }
+    try {
+      return await fn();
+    } finally {
+      this.rec(name, s);
+    }
   }
 
   /** Record time measured elsewhere (e.g. split a wait out of a round trip). */
@@ -37,19 +56,32 @@ class Tracer {
     this.spans.push({ name, start: performance.now() - this.t0 - ms, dur: ms, track: this.track });
   }
 
-  count(name: string, n = 1) { this.counters.set(name, (this.counters.get(name) ?? 0) + n); }
+  count(name: string, n = 1) {
+    this.counters.set(name, (this.counters.get(name) ?? 0) + n);
+  }
 
   /** Record a sample (staleness, rtt, ...): keeps n/sum/min/max/last. */
   observe(name: string, v: number) {
     const t = this.totals.get(name);
     if (!t) this.totals.set(name, { n: 1, sum: v, min: v, max: v, last: v });
-    else { t.n++; t.sum += v; t.min = Math.min(t.min, v); t.max = Math.max(t.max, v); t.last = v; }
+    else {
+      t.n++;
+      t.sum += v;
+      t.min = Math.min(t.min, v);
+      t.max = Math.max(t.max, v);
+      t.last = v;
+    }
   }
 
-  reset() { this.spans = []; this.totals.clear(); this.counters.clear(); }
+  reset() {
+    this.spans = [];
+    this.totals.clear();
+    this.counters.clear();
+  }
 
   snapshot() {
-    const phases: Record<string, Stat> = {}, stats: Record<string, Stat> = {};
+    const phases: Record<string, Stat> = {},
+      stats: Record<string, Stat> = {};
     for (const [k, v] of this.totals) (k.startsWith("span:") ? phases : stats)[k.startsWith("span:") ? k.slice(5) : k] = { ...v };
     const m = process.memoryUsage();
     return { phases, stats, counters: Object.fromEntries(this.counters), uptimeMs: performance.now() - this.t0, memory: { rss: m.rss, heapUsed: m.heapUsed } };

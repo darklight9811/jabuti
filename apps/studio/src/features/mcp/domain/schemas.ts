@@ -1,8 +1,15 @@
 import { type } from "arktype";
 
 export const McpServer = type({
-  id: "string", name: "string", enabled: "boolean", transport: "'stdio' | 'http'",
-  "command?": "string", "args?": "string[]", "env?": "Record<string, string>", "url?": "string", "headers?": "Record<string, string>",
+  id: "string",
+  name: "string",
+  enabled: "boolean",
+  transport: "'stdio' | 'http'",
+  "command?": "string",
+  "args?": "string[]",
+  "env?": "Record<string, string>",
+  "url?": "string",
+  "headers?": "Record<string, string>",
 });
 export type McpServerT = typeof McpServer.infer;
 export const McpServers = type({ servers: McpServer.array() });

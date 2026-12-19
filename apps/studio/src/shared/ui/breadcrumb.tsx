@@ -9,7 +9,15 @@ export function Breadcrumb({ items }: { items: { label: string; to?: string; par
       {items.map((it, i) => (
         <Fragment key={i}>
           {i > 0 && <ChevronRight className="size-3.5" />}
-          {it.to ? <Link to={it.to} params={it.params} className="hover:text-foreground hover:underline">{it.label}</Link> : <span aria-current="page" className="text-foreground">{it.label}</span>}
+          {it.to ? (
+            <Link to={it.to} params={it.params} className="hover:text-foreground hover:underline">
+              {it.label}
+            </Link>
+          ) : (
+            <span aria-current="page" className="text-foreground">
+              {it.label}
+            </span>
+          )}
         </Fragment>
       ))}
     </nav>

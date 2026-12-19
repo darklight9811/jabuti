@@ -15,7 +15,11 @@ export class Aggregator implements Node, Hub {
   private n = 0;
   current: Update;
 
-  private constructor(private up: Link, private joined: Joined, private o: { staleMs?: number }) {
+  private constructor(
+    private up: Link,
+    private joined: Joined,
+    private o: { staleMs?: number },
+  ) {
     this.current = joined.update;
     this.comp = new Compressor(joined.job.codec ?? "f32");
     this.strategy = sync({ staleMs: o.staleMs });
@@ -26,11 +30,14 @@ export class Aggregator implements Node, Hub {
     return new Aggregator(up, j, o);
   }
 
-  get step() { return this.current.step; }
+  get step() {
+    return this.current.step;
+  }
   update = () => this.current;
 
   join(_key?: string): Joined {
-    const k = ++this.n, worker = `${this.joined.worker}.${k}`;
+    const k = ++this.n,
+      worker = `${this.joined.worker}.${k}`;
     this.workers.set(worker, Date.now());
     const shard = this.joined.shard * 1000 + k;
     return { worker, shard, job: this.joined.job, update: this.current };

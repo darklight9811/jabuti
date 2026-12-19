@@ -29,7 +29,11 @@ export class Grpo {
   readonly ref: GPT;
   readonly opt: AdamW;
   private round = 0;
-  constructor(readonly model: GPT, readonly reward: Reward, readonly cfg: GrpoConfig = {}) {
+  constructor(
+    readonly model: GPT,
+    readonly reward: Reward,
+    readonly cfg: GrpoConfig = {},
+  ) {
     this.ref = new Model(model.cfg, 1, false);
     setWeights(this.ref, getWeights(model));
     this.opt = new AdamW({ lr: cfg.lr ?? 1e-3 });
@@ -37,20 +41,40 @@ export class Grpo {
 
   /** One round on `prompts`: sample, score, update. Returns the mean reward of the samples (before the update) and the loss statistics of the last epoch. */
   step(prompts: Int32Array[]) {
-    const { group: G = 8, maxNew = 4, temperature = 1, clip = 0.2, beta = 0.04, epochs = 1, seed = 1, lr = 1e-3 } = this.cfg, { model } = this, { ctx } = model.cfg;
-    const sample = model.cfg.mla ? generateCached : generate, round = this.round++;
-    const seqs: Int32Array[] = [], rewards: number[] = [], advs: number[] = [], starts: number[] = [];
+    const { group: G = 8, maxNew = 4, temperature = 1, clip = 0.2, beta = 0.04, epochs = 1, seed = 1, lr = 1e-3 } = this.cfg,
+      { model } = this,
+      { ctx } = model.cfg;
+    const sample = model.cfg.mla ? generateCached : generate,
+      round = this.round++;
+    const seqs: Int32Array[] = [],
+      rewards: number[] = [],
+      advs: number[] = [],
+      starts: number[] = [];
     prompts.forEach((prompt, i) => {
       if (prompt.length + maxNew > ctx) throw new Error(`prompt ${i}: ${prompt.length} + ${maxNew} tokens exceed ctx ${ctx}`);
-      const comps = Array.from({ length: G }, (_, g) => sample(model, prompt, { n: maxNew, temperature, seed: seed + round * 7919 + i * 131 + g })), r = comps.map((c) => this.reward(prompt, c));
-      const mean = r.reduce((a, b) => a + b, 0) / G, std = Math.sqrt(r.reduce((a, b) => a + (b - mean) ** 2, 0) / G);
-      comps.forEach((c, g) => { seqs.push(Int32Array.from([...prompt, ...c])); rewards.push(r[g]!); advs.push(std > 0 ? (r[g]! - mean) / (std + 1e-4) : 0); starts.push(prompt.length - 1); });
+      const comps = Array.from({ length: G }, (_, g) => sample(model, prompt, { n: maxNew, temperature, seed: seed + round * 7919 + i * 131 + g })),
+        r = comps.map((c) => this.reward(prompt, c));
+      const mean = r.reduce((a, b) => a + b, 0) / G,
+        std = Math.sqrt(r.reduce((a, b) => a + (b - mean) ** 2, 0) / G);
+      comps.forEach((c, g) => {
+        seqs.push(Int32Array.from([...prompt, ...c]));
+        rewards.push(r[g]!);
+        advs.push(std > 0 ? (r[g]! - mean) / (std + 1e-4) : 0);
+        starts.push(prompt.length - 1);
+      });
     });
-    const B = seqs.length, T = Math.max(...seqs.map((s) => s.length)) - 1, x = new Int32Array(B * T), y = new Int32Array(B * T);
+    const B = seqs.length,
+      T = Math.max(...seqs.map((s) => s.length)) - 1,
+      x = new Int32Array(B * T),
+      y = new Int32Array(B * T);
     const tok = { old: new Float32Array(B * T), ref: new Float32Array(B * T), adv: new Float32Array(B * T), w: new Float32Array(B * T) };
     seqs.forEach((s, b) => {
-      x.set(s.subarray(0, s.length - 1), b * T); y.set(s.subarray(1), b * T); // right-padded: padding comes after every real token, so it cannot reach them
-      for (let t = starts[b]!; t < s.length - 1; t++) { tok.adv[b * T + t] = advs[b]!; tok.w[b * T + t] = 1 / (maxNew * B); }
+      x.set(s.subarray(0, s.length - 1), b * T);
+      y.set(s.subarray(1), b * T); // right-padded: padding comes after every real token, so it cannot reach them
+      for (let t = starts[b]!; t < s.length - 1; t++) {
+        tok.adv[b * T + t] = advs[b]!;
+        tok.w[b * T + t] = 1 / (maxNew * B);
+      }
     });
     tok.old.set(tokenLogprobs(model.forward(x, B, T), y)); // the policy that sampled the batch
     tok.ref.set(tokenLogprobs(this.ref.forward(x, B, T), y));

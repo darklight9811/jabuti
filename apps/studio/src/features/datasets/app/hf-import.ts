@@ -6,6 +6,9 @@ export const hfImportRequest = (pick: HfHit, sp: HfSplit, f: { name: string; col
   const rows = !f.stream && f.rows > 0 ? Math.floor(f.rows) : 0;
   return {
     body: { name: f.name.trim(), dataset: pick.id, config: sp.config, split: sp.split, column: f.column.trim(), maxRows: rows || undefined, license: pick.license, stream: f.stream || undefined },
-    confirm: !f.stream && !rows && sp.bytes > 5e8 ? `Copy ALL of ${pick.id} (${sp.config}/${sp.split})? Its files total ${gb(sp.bytes)}, and the text is stored on the model server's disk. You can cancel while it runs.` : null,
+    confirm:
+      !f.stream && !rows && sp.bytes > 5e8
+        ? `Copy ALL of ${pick.id} (${sp.config}/${sp.split})? Its files total ${gb(sp.bytes)}, and the text is stored on the model server's disk. You can cancel while it runs.`
+        : null,
   };
 };

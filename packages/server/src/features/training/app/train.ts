@@ -4,7 +4,13 @@ import type { Batch } from "../domain/batch.ts";
 import { AdamW, lrAt } from "../helpers/optimizer.ts";
 import { applyGrads, computeGrads } from "./step.ts";
 
-export interface TrainOpts { model: GPT; next: () => Batch; steps: number; lr: number; onStep?: (step: number, loss: number) => void }
+export interface TrainOpts {
+  model: GPT;
+  next: () => Batch;
+  steps: number;
+  lr: number;
+  onStep?: (step: number, loss: number) => void;
+}
 
 /** Single-process training. Distributed training reuses computeGrads/applyGrads. */
 export const train = ({ model, next, steps, lr, onStep }: TrainOpts) => {

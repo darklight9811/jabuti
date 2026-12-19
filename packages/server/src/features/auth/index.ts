@@ -11,7 +11,8 @@ export * from "./join-key.ts";
  */
 type User = { name: string; hash: string; role: "owner" | "member" };
 type Session = { name: string; expires: number };
-const TTL = 30 * 24 * 3600_000, WINDOW = 15 * 60_000;
+const TTL = 30 * 24 * 3600_000,
+  WINDOW = 15 * 60_000;
 const sha = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
 const tokenOf = (req: Request) => req.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1] ?? "";
 const reply = (x: unknown, status = 200) => Response.json(x, { status });
@@ -46,12 +47,14 @@ export const makeAuth = (kv: () => Db) => {
   /** Did the owner agree to send finished runs, anonymously, to the leaderboard? Off unless they said so. */
   const sharesStats = () => kv().get("auth.shareStats") === "1";
   const users = (): User[] => JSON.parse(kv().get("auth.users") ?? "[]");
-  const sessions = (): Record<string, Session> => Object.fromEntries(Object.entries(JSON.parse(kv().get("auth.sessions") ?? "{}") as Record<string, Session>).filter(([, s]) => s.expires > Date.now()));
+  const sessions = (): Record<string, Session> =>
+    Object.fromEntries(Object.entries(JSON.parse(kv().get("auth.sessions") ?? "{}") as Record<string, Session>).filter(([, s]) => s.expires > Date.now()));
   const saveSessions = (s: Record<string, Session>) => kv().set("auth.sessions", JSON.stringify(s));
   const publicUser = ({ name, role }: User) => ({ name, role });
   /** Who sent this request, if it carries a live session. */
   const userOf = (req: Request) => {
-    const t = tokenOf(req), s = t ? sessions()[sha(t)] : undefined;
+    const t = tokenOf(req),
+      s = t ? sessions()[sha(t)] : undefined;
     return s ? users().find((u) => u.name === s.name) : undefined;
   };
   const open = (u: User) => {
@@ -68,17 +71,23 @@ export const makeAuth = (kv: () => Db) => {
     // JSON only: a browser must preflight it, so a page on another origin cannot register or log in behind the user's back
     if (key.startsWith("POST") && !req.headers.get("content-type")?.startsWith("application/json")) return fail("send application/json", 415);
     const body = key.startsWith("POST") ? (((await req.json().catch(() => null)) ?? {}) as { name?: unknown; password?: unknown; current?: unknown; shareStats?: unknown }) : {};
-    const name = String(body.name ?? "").trim().toLowerCase(), password = String(body.password ?? "");
-    const me = userOf(req), owner = me?.role === "owner";
+    const name = String(body.name ?? "")
+        .trim()
+        .toLowerCase(),
+      password = String(body.password ?? "");
+    const me = userOf(req),
+      owner = me?.role === "owner";
     switch (key) {
-      case "GET /api/auth/status": return reply({ registered: users().length > 0, user: me ? publicUser(me) : null });
+      case "GET /api/auth/status":
+        return reply({ registered: users().length > 0, user: me ? publicUser(me) : null });
       case "POST /api/auth/register": {
         if (users().length && !owner) return fail("only the owner can add accounts", 403);
         if (!name || name.length > 64) return fail("name: 1 to 64 characters", 400);
         if (password.length < 8) return fail("password: at least 8 characters", 400);
         const hash = await Bun.password.hash(password);
         // checked again with no await before the write: two first registrations at once must not both succeed
-        const all = users(), first = all.length === 0;
+        const all = users(),
+          first = all.length === 0;
         if (!first && !owner) return fail("only the owner can add accounts", 403);
         if (all.some((u) => u.name === name)) return fail("that name is taken", 400);
         const u: User = { name, hash, role: first ? "owner" : "member" };
@@ -87,7 +96,8 @@ export const makeAuth = (kv: () => Db) => {
         return first ? open(u) : reply({ user: publicUser(u) }); // an added account signs in by itself
       }
       case "POST /api/auth/login": {
-        const u = users().find((x) => x.name === name), ok = await check(u, name, password, ip);
+        const u = users().find((x) => x.name === name),
+          ok = await check(u, name, password, ip);
         return ok === "ok" ? open(u!) : ok === "wrong" ? fail("wrong name or password", 401) : ok;
       }
       case "POST /api/auth/password": {
@@ -101,21 +111,29 @@ export const makeAuth = (kv: () => Db) => {
         saveSessions(Object.fromEntries(Object.entries(sessions()).filter(([t, s]) => s.name !== me.name || t === mine)));
         return reply({ ok: true });
       }
-      case "GET /api/auth/share-stats": return owner ? reply({ share: sharesStats() }) : fail("owner only", 403);
+      case "GET /api/auth/share-stats":
+        return owner ? reply({ share: sharesStats() }) : fail("owner only", 403);
       case "POST /api/auth/share-stats": {
         if (!owner) return fail("owner only", 403);
         kv().set("auth.shareStats", body.shareStats === true ? "1" : ""); // "" deletes the row
         return reply({ share: sharesStats() });
       }
-      case "GET /api/auth/join-key": return owner ? reply({ key: joinKey(), fixed: !!process.env.JABUTI_JOIN_KEY }) : fail("owner only", 403);
+      case "GET /api/auth/join-key":
+        return owner ? reply({ key: joinKey(), fixed: !!process.env.JABUTI_JOIN_KEY }) : fail("owner only", 403);
       case "POST /api/auth/join-key": {
         if (!owner) return fail("owner only", 403);
         if (process.env.JABUTI_JOIN_KEY) return fail("the key is set by JABUTI_JOIN_KEY", 400);
         kv().set("auth.joinKey", newKey());
         return reply({ key: joinKey(), fixed: false });
       }
-      case "POST /api/auth/logout": { const s = sessions(); delete s[sha(tokenOf(req))]; saveSessions(s); return reply({ ok: true }); }
-      case "GET /api/auth/users": return owner ? reply(users().map(publicUser)) : fail("owner only", 403);
+      case "POST /api/auth/logout": {
+        const s = sessions();
+        delete s[sha(tokenOf(req))];
+        saveSessions(s);
+        return reply({ ok: true });
+      }
+      case "GET /api/auth/users":
+        return owner ? reply(users().map(publicUser)) : fail("owner only", 403);
       case "POST /api/auth/remove": {
         if (!owner) return fail("owner only", 403);
         if (name === me.name) return fail("the owner cannot be removed", 400);

@@ -26,8 +26,16 @@ const Shells = () => (
 /** The logo with machines circling it: a run shared between computers. */
 const Orbit = () => (
   <div aria-hidden className="relative grid size-64 place-items-center">
-    {[["inset-0", "18s", "bg-[var(--glow)]"], ["inset-7", "12s", "bg-[var(--glow-2)]"], ["inset-14", "8s", "bg-[var(--glow-3)]"]].map(([inset, duration, dot], i) => (
-      <div key={inset} className={`absolute ${inset} rounded-full border border-dashed border-primary/30 motion-safe:animate-spin`} style={{ animationDuration: duration, animationDirection: i === 1 ? "reverse" : "normal" }}>
+    {[
+      ["inset-0", "18s", "bg-[var(--glow)]"],
+      ["inset-7", "12s", "bg-[var(--glow-2)]"],
+      ["inset-14", "8s", "bg-[var(--glow-3)]"],
+    ].map(([inset, duration, dot], i) => (
+      <div
+        key={inset}
+        className={`absolute ${inset} rounded-full border border-dashed border-primary/30 motion-safe:animate-spin`}
+        style={{ animationDuration: duration, animationDirection: i === 1 ? "reverse" : "normal" }}
+      >
         <span className={`absolute -top-1.5 left-1/2 size-3 rounded-full shadow-[0_0_14px_currentColor] ${dot}`} />
         <span className={`absolute -bottom-1 left-1/2 size-2 rounded-full opacity-60 ${dot}`} />
       </div>
@@ -38,8 +46,15 @@ const Orbit = () => (
 );
 
 export function SignIn({ register }: { register: boolean }) {
-  const [name, setName] = useState(""), [password, setPassword] = useState(""), [show, setShow] = useState(false), [shareStats, setShareStats] = useState(false), signIn = useSignIn(register);
-  const submit = (e: FormEvent) => { e.preventDefault(); signIn.mutate({ name, password, ...(register ? { shareStats } : {}) }); };
+  const [name, setName] = useState(""),
+    [password, setPassword] = useState(""),
+    [show, setShow] = useState(false),
+    [shareStats, setShareStats] = useState(false),
+    signIn = useSignIn(register);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    signIn.mutate({ name, password, ...(register ? { shareStats } : {}) });
+  };
   const icon = "pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground";
   return (
     // covers whatever frames it (the onboarding wizard), so sign-in is always a page of its own
@@ -51,8 +66,13 @@ export function SignIn({ register }: { register: boolean }) {
           <ul className="grid gap-5">
             {POINTS.map(([Icon, title, text]) => (
               <li key={title} className="flex items-start gap-3">
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-primary/10 text-primary"><Icon className="size-4" /></span>
-                <span><span className="block font-medium">{title}</span><span className="text-muted-foreground">{text}</span></span>
+                <span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-primary/10 text-primary">
+                  <Icon className="size-4" />
+                </span>
+                <span>
+                  <span className="block font-medium">{title}</span>
+                  <span className="text-muted-foreground">{text}</span>
+                </span>
               </li>
             ))}
           </ul>
@@ -67,21 +87,42 @@ export function SignIn({ register }: { register: boolean }) {
           <div className="rounded-2xl bg-gradient-to-br from-[var(--glow-3)]/60 via-[var(--glow)]/15 to-[var(--glow-2)]/60 p-px shadow-[0_20px_60px_-20px_#3de8ff40]">
             <div className="rounded-[calc(1rem-1px)] bg-card/95 p-7 backdrop-blur">
               <h2 className="text-xl font-semibold">{register ? "Claim your server" : "Welcome back"}</h2>
-              <p className="mt-1 text-muted-foreground">{register ? "This is the first account here, so it becomes the owner." : "Sign in to your model server. Ask its owner if you need an account."}</p>
+              <p className="mt-1 text-muted-foreground">
+                {register ? "This is the first account here, so it becomes the owner." : "Sign in to your model server. Ask its owner if you need an account."}
+              </p>
               <form className="mt-6 grid gap-4" onSubmit={submit}>
                 <div className="grid gap-1.5">
-                  <label htmlFor="auth-name" className="font-medium">Name</label>
+                  <label htmlFor="auth-name" className="font-medium">
+                    Name
+                  </label>
                   <div className="relative">
                     <User className={icon} />
                     <Input id="auth-name" className="h-10 pl-9" value={name} autoComplete="username" autoFocus required maxLength={64} onChange={(e) => setName(e.target.value)} />
                   </div>
                 </div>
                 <div className="grid gap-1.5">
-                  <label htmlFor="auth-password" className="font-medium">Password</label>
+                  <label htmlFor="auth-password" className="font-medium">
+                    Password
+                  </label>
                   <div className="relative">
                     <Lock className={icon} />
-                    <Input id="auth-password" type={show ? "text" : "password"} className="h-10 px-9" value={password} autoComplete={register ? "new-password" : "current-password"} required minLength={register ? 8 : undefined} onChange={(e) => setPassword(e.target.value)} />
-                    <button type="button" className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground hover:text-foreground" aria-label={show ? "Hide password" : "Show password"} aria-pressed={show} onClick={() => setShow((s) => !s)}>
+                    <Input
+                      id="auth-password"
+                      type={show ? "text" : "password"}
+                      className="h-10 px-9"
+                      value={password}
+                      autoComplete={register ? "new-password" : "current-password"}
+                      required
+                      minLength={register ? 8 : undefined}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground hover:text-foreground"
+                      aria-label={show ? "Hide password" : "Show password"}
+                      aria-pressed={show}
+                      onClick={() => setShow((s) => !s)}
+                    >
                       {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                     </button>
                   </div>
@@ -90,13 +131,28 @@ export function SignIn({ register }: { register: boolean }) {
                 {register && (
                   <label className="flex items-start gap-2 text-sm">
                     <input type="checkbox" className="mt-1 accent-primary" checked={shareStats} onChange={(e) => setShareStats(e.target.checked)} />
-                    <span>Help others: share my training runs with the community<span className="block text-xs text-muted-foreground">Anonymous: model shape, settings, losses, duration and which public Hugging Face datasets were used. Never your own data, names or files. You can change this in Settings.</span></span>
+                    <span>
+                      Help others: share my training runs with the community
+                      <span className="block text-xs text-muted-foreground">
+                        Anonymous: model shape, settings, losses, duration and which public Hugging Face datasets were used. Never your own data, names or files. You can change this in Settings.
+                      </span>
+                    </span>
                   </label>
                 )}
-                <Button type="submit" size="lg" className="mt-1 bg-gradient-to-r from-[var(--glow-3)] via-[var(--glow)] to-[var(--glow-2)] font-semibold hover:brightness-110" disabled={signIn.isPending}>
-                  {signIn.isPending && <Loader2 className="animate-spin" />}{register ? "Create owner account" : "Sign in"}
+                <Button
+                  type="submit"
+                  size="lg"
+                  className="mt-1 bg-gradient-to-r from-[var(--glow-3)] via-[var(--glow)] to-[var(--glow-2)] font-semibold hover:brightness-110"
+                  disabled={signIn.isPending}
+                >
+                  {signIn.isPending && <Loader2 className="animate-spin" />}
+                  {register ? "Create owner account" : "Sign in"}
                 </Button>
-                {signIn.error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-destructive">{signIn.error.message}</p>}
+                {signIn.error && (
+                  <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-destructive">
+                    {signIn.error.message}
+                  </p>
+                )}
               </form>
             </div>
           </div>

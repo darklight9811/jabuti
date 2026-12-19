@@ -16,146 +16,300 @@ let hfQueue: Promise<void> = Promise.resolve(); // tail of the import queue (eve
 
 /** Register an import as a job and run it after the ones before it. Progress and failure land on the job, which GET /api/jobs lists (and the Operations page shows). */
 const enqueue = (c: Ctx, kind: HfJob["kind"], name: string, from: string, run: (j: HfJob) => Promise<void>) => {
-  const j: HfJob = { id: crypto.randomUUID().slice(0, 8), kind, name, dataset: from, state: "queued", rows: 0, shards: 0, bytes: 0, filesDone: 0, filesTotal: 1, column: "", startedAt: Date.now(), cancel: false };
-  c.hfJobs.set(j.id, j); c.trackJob(j);
-  const exec = () => { hfQueue = hfQueue.then(async () => {
-    if (j.cancel) return c.untrackJob(j.id); // cancelled while waiting
-    j.state = "running";
-    try { await run(j); } catch (e) { j.state = "failed"; j.error = String((e as Error).message ?? e); }
-    if (j.state === "running") { // runImport sets its own final state; a model import or pasted text is too quick or too atomic to stop, so a late cancel does not apply
-      const stopped = j.cancel && j.kind !== "model" && j.kind !== "text";
-      j.state = stopped ? "cancelled" : "done"; if (!stopped) j.filesDone = j.filesTotal;
-    }
-    c.untrackJob(j.id);
-    const to = j.kind === "model" ? "/models" : "/datasets";
-    if (j.state === "failed") c.notify("error", `Import of "${j.name}" failed`, to, j.error, j.id);
-    else if (j.state === "done") j.error ? c.notify("error", `"${j.name}" imported with problems`, to, j.error, j.id) : c.notify("success", `"${j.name}" imported`, to);
-  }); };
+  const j: HfJob = {
+    id: crypto.randomUUID().slice(0, 8),
+    kind,
+    name,
+    dataset: from,
+    state: "queued",
+    rows: 0,
+    shards: 0,
+    bytes: 0,
+    filesDone: 0,
+    filesTotal: 1,
+    column: "",
+    startedAt: Date.now(),
+    cancel: false,
+  };
+  c.hfJobs.set(j.id, j);
+  c.trackJob(j);
+  const exec = () => {
+    hfQueue = hfQueue.then(async () => {
+      if (j.cancel) return c.untrackJob(j.id); // cancelled while waiting
+      j.state = "running";
+      try {
+        await run(j);
+      } catch (e) {
+        j.state = "failed";
+        j.error = String((e as Error).message ?? e);
+      }
+      if (j.state === "running") {
+        // runImport sets its own final state; a model import or pasted text is too quick or too atomic to stop, so a late cancel does not apply
+        const stopped = j.cancel && j.kind !== "model" && j.kind !== "text";
+        j.state = stopped ? "cancelled" : "done";
+        if (!stopped) j.filesDone = j.filesTotal;
+      }
+      c.untrackJob(j.id);
+      const to = j.kind === "model" ? "/models" : "/datasets";
+      if (j.state === "failed") c.notify("error", `Import of "${j.name}" failed`, to, j.error, j.id);
+      else if (j.state === "done") j.error ? c.notify("error", `"${j.name}" imported with problems`, to, j.error, j.id) : c.notify("success", `"${j.name}" imported`, to);
+    });
+  };
   // run it again from the start: a failed or cancelled job goes back in the queue (its run function clears what the last attempt left)
-  reruns.set(j.id, () => { c.trackJob(j); Object.assign(j, { state: "queued", error: undefined, note: undefined, rows: 0, shards: 0, bytes: 0, filesDone: 0, cancel: false, startedAt: Date.now() }); exec(); });
+  reruns.set(j.id, () => {
+    c.trackJob(j);
+    Object.assign(j, { state: "queued", error: undefined, note: undefined, rows: 0, shards: 0, bytes: 0, filesDone: 0, cancel: false, startedAt: Date.now() });
+    exec();
+  });
   exec();
   return j;
 };
 
 /** HTTP routes of the datasets feature; `undefined` means "not mine". */
-export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: any): Promise<Response | undefined> => {
-  const { workspacePath, baseDir, runsDir, hfJobs, kv, openrouter, names, adapterNames } = c;
-  const [method, path] = key.split(" ");
-  /** Save generated files as a folder dataset, add it to the workspace and record the outcome on the job. */
-  const register = async (j: HfJob, name: string, files: Awaited<ReturnType<typeof scrape>>["files"], failed: { url: string; why: string }[], meta: { license?: string; origin?: string }) => {
-    if (!files.length && j.cancel) return; // cancelled before anything was collected: nothing to save
-    const out = await saveDataset(name, files, meta);
-    const w = await loadWorkspace(workspacePath);
-    await saveWorkspace(workspacePath, { ...w, sources: [...w.sources.filter((x) => x.id !== name), out.source] });
-    j.shards = out.files; j.bytes = out.chars; j.rows = out.files;
-    if (failed.length) j.error = `${failed.length} failed: ` + failed.map((x) => `${x.url} (${x.why})`).join("; ");
-  };
-  switch (key) {
-    case "GET /api/state": {
+export const routes =
+  (c: Ctx) =>
+  async (key: string, q: URLSearchParams, body: any): Promise<Response | undefined> => {
+    const { workspacePath, baseDir, runsDir, hfJobs, kv, openrouter, names, adapterNames } = c;
+    const [method, path] = key.split(" ");
+    /** Save generated files as a folder dataset, add it to the workspace and record the outcome on the job. */
+    const register = async (j: HfJob, name: string, files: Awaited<ReturnType<typeof scrape>>["files"], failed: { url: string; why: string }[], meta: { license?: string; origin?: string }) => {
+      if (!files.length && j.cancel) return; // cancelled before anything was collected: nothing to save
+      const out = await saveDataset(name, files, meta);
+      const w = await loadWorkspace(workspacePath);
+      await saveWorkspace(workspacePath, { ...w, sources: [...w.sources.filter((x) => x.id !== name), out.source] });
+      j.shards = out.files;
+      j.bytes = out.chars;
+      j.rows = out.files;
+      if (failed.length) j.error = `${failed.length} failed: ` + failed.map((x) => `${x.url} (${x.why})`).join("; ");
+    };
+    switch (key) {
+      case "GET /api/state": {
         const workspace = await loadWorkspace(workspacePath);
         await ensureTokenizers(workspace.tokenizers);
-        return json({ presets: PRESETS, workspace, bases: names(baseDir), runs: names(runsDir), adapters: adapterNames(), tokenizers: list().map(({ id, modality, vocabSize }) => ({ id, modality, vocabSize })) });
+        return json({
+          presets: PRESETS,
+          workspace,
+          bases: names(baseDir),
+          runs: names(runsDir),
+          adapters: adapterNames(),
+          tokenizers: list().map(({ id, modality, vocabSize }) => ({ id, modality, vocabSize })),
+        });
       }
-    case "POST /api/import": {
+      case "POST /api/import": {
         if (!body.licenseOk) throw new Error("confirm that the base model's licence allows your use (commercial use, derivatives)");
         if (!/^[\w.-]+$/.test(body.name)) throw new Error("name: letters, digits, . _ -");
-        const { name, dir } = body, maxCtx = +body.maxCtx || 1024;
+        const { name, dir } = body,
+          maxCtx = +body.maxCtx || 1024;
         const j = enqueue(c, "model", name, dir, async (j) => {
           j.filesTotal = 3; // load, tokenizer, save
-          const { model } = await loadGPT2(dir, maxCtx); j.filesDone = 1;
+          const { model } = await loadGPT2(dir, maxCtx);
+          j.filesDone = 1;
           mkdirSync(baseDir, { recursive: true });
-          const w = await loadWorkspace(workspacePath), tid = `bpe/${name}`;
+          const w = await loadWorkspace(workspacePath),
+            tid = `bpe/${name}`;
           const hasTok = await Bun.file(join(dir, "vocab.json")).exists();
-          if (hasTok) { w.tokenizers = [...(w.tokenizers ?? []).filter((t) => t.id !== tid), { id: tid, kind: "bpe", dir }]; await saveWorkspace(workspacePath, w); }
+          if (hasTok) {
+            w.tokenizers = [...(w.tokenizers ?? []).filter((t) => t.id !== tid), { id: tid, kind: "bpe", dir }];
+            await saveWorkspace(workspacePath, w);
+          }
           j.filesDone = 2;
           await saveCheckpoint(join(baseDir, `${name}.ckpt`), model, 0, { tokenizer: hasTok ? tid : null, imported: dir });
           j.rows = getWeights(model).length; // parameters
         });
         return json({ id: j.id });
       }
-    case "GET /api/datasets": { // per-source summary: entries and size for folders
+      case "GET /api/datasets": {
+        // per-source summary: entries and size for folders
         const w = await loadWorkspace(workspacePath);
-        return json(await Promise.all(w.sources.map(async (x) => {
-          const es = x.kind === "folder" ? await entryTotals(x.path).catch(() => null) : null; // sizes only: no file is opened for the overview
-          return { id: x.id, kind: x.kind, modality: x.modality, license: x.license ?? null, origin: x.origin ?? null, dedup: !!x.dedup, entries: es?.count ?? null, bytes: es?.bytes ?? null };
-        })));
+        return json(
+          await Promise.all(
+            w.sources.map(async (x) => {
+              const es = x.kind === "folder" ? await entryTotals(x.path).catch(() => null) : null; // sizes only: no file is opened for the overview
+              return { id: x.id, kind: x.kind, modality: x.modality, license: x.license ?? null, origin: x.origin ?? null, dedup: !!x.dedup, entries: es?.count ?? null, bytes: es?.bytes ?? null };
+            }),
+          ),
+        );
       }
-    case "GET /api/settings/openrouter": { // never returns the key itself, only whether one is stored and its last 4 characters
+      case "GET /api/settings/openrouter": {
+        // never returns the key itself, only whether one is stored and its last 4 characters
         const { apiKey, model } = openrouter();
         return json({ keySet: !!apiKey, keyHint: apiKey ? apiKey.slice(-4) : "", model });
       }
-    case "PUT /api/settings/openrouter": {
+      case "PUT /api/settings/openrouter": {
         if (typeof body.apiKey === "string") kv().set("openrouter.key", body.apiKey.trim()); // "" removes it; omit to keep the stored key
         if (typeof body.model === "string") kv().set("openrouter.model", body.model.trim());
         return json({ ok: true });
       }
-    case "POST /api/datasets/openrouter": { // have a model write the documents of a new dataset
-        const name = String(body.name ?? "").trim(), saved = openrouter(), model = String(body.model ?? "").trim() || saved.model;
+      case "POST /api/datasets/openrouter": {
+        // have a model write the documents of a new dataset
+        const name = String(body.name ?? "").trim(),
+          saved = openrouter(),
+          model = String(body.model ?? "").trim() || saved.model;
         if (!String(body.instruction ?? "").trim()) throw new Error("describe what the documents should be about");
         const j = enqueue(c, "openrouter", name, model, async (j) => {
-          const { files, failed } = await generateText({ apiKey: saved.apiKey, model, instruction: String(body.instruction), count: +body.count || 10, temperature: body.temperature === undefined ? undefined : +body.temperature, onProgress: (d, t) => { j.filesDone = d; j.filesTotal = t; }, cancelled: () => j.cancel });
+          const { files, failed } = await generateText({
+            apiKey: saved.apiKey,
+            model,
+            instruction: String(body.instruction),
+            count: +body.count || 10,
+            temperature: body.temperature === undefined ? undefined : +body.temperature,
+            onProgress: (d, t) => {
+              j.filesDone = d;
+              j.filesTotal = t;
+            },
+            cancelled: () => j.cancel,
+          });
           await register(j, name, files, failed, { license: String(body.license ?? "").trim() || "synthetic", origin: `openrouter:${model}` });
         });
         return json({ id: j.id });
       }
-    case "GET /api/huggingface/search": return json(await searchHf(String(q.get("q") ?? "")));
-    case "GET /api/huggingface/info": return json(await hfInfo(String(q.get("dataset") ?? "")));
-    case "POST /api/datasets/huggingface": { // start copying a split's text into shard files in the background; poll GET /api/jobs
-        const name = String(body.name ?? "").trim(), id = String(body.dataset ?? "").trim(), w = await loadWorkspace(workspacePath);
+      case "GET /api/huggingface/search":
+        return json(await searchHf(String(q.get("q") ?? "")));
+      case "GET /api/huggingface/info":
+        return json(await hfInfo(String(q.get("dataset") ?? "")));
+      case "POST /api/datasets/huggingface": {
+        // start copying a split's text into shard files in the background; poll GET /api/jobs
+        const name = String(body.name ?? "").trim(),
+          id = String(body.dataset ?? "").trim(),
+          w = await loadWorkspace(workspacePath);
         const { dir, source } = folderSource(name, { license: String(body.license ?? "").trim() || undefined, origin: `huggingface:${id}` });
         if (w.sources.some((x) => x.id === name)) throw new Error(`a dataset named "${name}" already exists: pick another name`);
-        if (existsSync(dir)) { // a folder no dataset points at: the leftover of an import that stopped before writing anything is empty and safe to reuse; anything else is not ours to delete
+        if (existsSync(dir)) {
+          // a folder no dataset points at: the leftover of an import that stopped before writing anything is empty and safe to reuse; anything else is not ours to delete
           if (readdirSync(dir).length) throw new Error(`the folder ${dir} already exists but is not a dataset in the workspace: delete it or pick another name`);
           rmSync(dir, { recursive: true });
         }
-        const info = await hfInfo(id), sp = info.splits.find((x) => x.config === (body.config ?? x.config) && x.split === (body.split ?? "train")) ?? info.splits.find((x) => x.config === (body.config ?? x.config));
+        const info = await hfInfo(id),
+          sp = info.splits.find((x) => x.config === (body.config ?? x.config) && x.split === (body.split ?? "train")) ?? info.splits.find((x) => x.config === (body.config ?? x.config));
         if (!sp) throw new Error("no such config or split");
-        if (body.stream) { // nothing to copy: check the column exists now, so a mistake shows here and not when a run starts
+        if (body.stream) {
+          // nothing to copy: check the column exists now, so a mistake shows here and not when a run starts
           const column = textColumn(await openParquet(sp.files[0]!), String(body.column ?? "").trim(), sp.files[0]!.filename);
           const cur = await loadWorkspace(workspacePath);
-          await saveWorkspace(workspacePath, { ...cur, sources: [...cur.sources, { id: name, kind: "huggingface", modality: "text", dataset: id, config: sp.config, split: sp.split, column, license: source.license, origin: `huggingface:${id} (${sp.config}/${sp.split}, column ${column})` }] });
+          await saveWorkspace(workspacePath, {
+            ...cur,
+            sources: [
+              ...cur.sources,
+              {
+                id: name,
+                kind: "huggingface",
+                modality: "text",
+                dataset: id,
+                config: sp.config,
+                split: sp.split,
+                column,
+                license: source.license,
+                origin: `huggingface:${id} (${sp.config}/${sp.split}, column ${column})`,
+              },
+            ],
+          });
           return json({ id: name, bytes: 0, files: sp.files.length });
         }
         const hjob = enqueue(c, "huggingface", name, id, async (j) => {
           rmSync(dir, { recursive: true, force: true }); // a retry starts clean: the shards of the failed attempt would otherwise be duplicated
           await runImport(j, { files: sp.files, dir, column: j.column || undefined, maxRows: +body.maxRows || undefined });
-          if (!j.shards) { rmSync(dir, { recursive: true, force: true }); return; } // nothing written (failed early or cancelled at once): no dataset to register, and no empty folder left to block the name
+          if (!j.shards) {
+            rmSync(dir, { recursive: true, force: true });
+            return;
+          } // nothing written (failed early or cancelled at once): no dataset to register, and no empty folder left to block the name
           const cur = await loadWorkspace(workspacePath);
-          await saveWorkspace(workspacePath, { ...cur, sources: [...cur.sources.filter((x) => x.id !== name), { ...source, origin: `huggingface:${id} (${sp.config}/${sp.split}, column ${j.column})` }] });
+          await saveWorkspace(workspacePath, {
+            ...cur,
+            sources: [...cur.sources.filter((x) => x.id !== name), { ...source, origin: `huggingface:${id} (${sp.config}/${sp.split}, column ${j.column})` }],
+          });
         });
-        hjob.filesTotal = sp.files.length; hjob.column = String(body.column ?? "");
+        hjob.filesTotal = sp.files.length;
+        hjob.column = String(body.column ?? "");
         return json({ id: hjob.id, bytes: sp.bytes, files: sp.files.length });
       }
-    case "GET /api/jobs": return json([...hfJobs.values()].map(({ cancel: _c, ...j }) => j).sort((a, b) => b.startedAt - a.startedAt).slice(0, 20));
-    case "POST /api/jobs/retry": { const j = hfJobs.get(String(q.get("id"))); if (!j) throw new Error("no such job"); if (j.state !== "failed" && j.state !== "cancelled") throw new Error("only a failed or cancelled import can be retried"); reruns.get(j.id)!(); return json({ ok: true }); }
-    case "DELETE /api/jobs": { const j = hfJobs.get(String(q.get("id"))); if (!j) throw new Error("no such job"); if (j.state === "queued") { j.cancel = true; j.state = "cancelled"; } else if (j.state === "running") j.cancel = true; else { hfJobs.delete(j.id); reruns.delete(j.id); } return json({ ok: true }); }
-    case "POST /api/datasets/scrape":
-    case "POST /api/datasets/text":
-    case "POST /api/datasets/git": { // generate a dataset: files under storage/datasets/<name>, registered as a folder source
-        const kind = path.split("/").pop()!, name = String(body.name ?? "").trim();
-        const j = enqueue(c, kind as HfJob["kind"], name, kind === "text" ? "pasted text" : String(body.url ?? body.urls ?? "").trim().split(/\s+/)[0], async (j) => {
-          let files: Awaited<ReturnType<typeof scrape>>["files"], failed: { url: string; why: string }[] = [], origin: string | undefined;
-          if (kind === "scrape") { const urls = String(body.urls ?? "").split(/\s+/).filter(Boolean); ({ files, failed } = await scrape(urls, { limit: +body.limit || undefined, onProgress: (d, t) => { j.filesDone = d; j.filesTotal = t; }, cancelled: () => j.cancel })); origin = urls[0]; }
-          else if (kind === "git") files = await fromGit(String(body.url ?? "").trim(), { cancelled: () => j.cancel }), origin = String(body.url).trim();
-          else files = fromText(String(body.text ?? ""));
-          await register(j, name, files, failed, { license: String(body.license ?? "").trim() || undefined, origin });
-        });
+      case "GET /api/jobs":
+        return json(
+          [...hfJobs.values()]
+            .map(({ cancel: _c, ...j }) => j)
+            .sort((a, b) => b.startedAt - a.startedAt)
+            .slice(0, 20),
+        );
+      case "POST /api/jobs/retry": {
+        const j = hfJobs.get(String(q.get("id")));
+        if (!j) throw new Error("no such job");
+        if (j.state !== "failed" && j.state !== "cancelled") throw new Error("only a failed or cancelled import can be retried");
+        reruns.get(j.id)!();
+        return json({ ok: true });
+      }
+      case "DELETE /api/jobs": {
+        const j = hfJobs.get(String(q.get("id")));
+        if (!j) throw new Error("no such job");
+        if (j.state === "queued") {
+          j.cancel = true;
+          j.state = "cancelled";
+        } else if (j.state === "running") j.cancel = true;
+        else {
+          hfJobs.delete(j.id);
+          reruns.delete(j.id);
+        }
+        return json({ ok: true });
+      }
+      case "POST /api/datasets/scrape":
+      case "POST /api/datasets/text":
+      case "POST /api/datasets/git": {
+        // generate a dataset: files under storage/datasets/<name>, registered as a folder source
+        const kind = path.split("/").pop()!,
+          name = String(body.name ?? "").trim();
+        const j = enqueue(
+          c,
+          kind as HfJob["kind"],
+          name,
+          kind === "text"
+            ? "pasted text"
+            : String(body.url ?? body.urls ?? "")
+                .trim()
+                .split(/\s+/)[0],
+          async (j) => {
+            let files: Awaited<ReturnType<typeof scrape>>["files"],
+              failed: { url: string; why: string }[] = [],
+              origin: string | undefined;
+            if (kind === "scrape") {
+              const urls = String(body.urls ?? "")
+                .split(/\s+/)
+                .filter(Boolean);
+              ({ files, failed } = await scrape(urls, {
+                limit: +body.limit || undefined,
+                onProgress: (d, t) => {
+                  j.filesDone = d;
+                  j.filesTotal = t;
+                },
+                cancelled: () => j.cancel,
+              }));
+              origin = urls[0];
+            } else if (kind === "git") ((files = await fromGit(String(body.url ?? "").trim(), { cancelled: () => j.cancel })), (origin = String(body.url).trim()));
+            else files = fromText(String(body.text ?? ""));
+            await register(j, name, files, failed, { license: String(body.license ?? "").trim() || undefined, origin });
+          },
+        );
         return json({ id: j.id });
       }
-    case "GET /api/entries":
-    case "GET /api/entries/view":
-    case "POST /api/entries":
-    case "DELETE /api/entries": { // entries = the files of a folder source
-        const id = String(q.get("source") ?? body?.source ?? ""), src = (await loadWorkspace(workspacePath)).sources.find((x) => x.id === id);
+      case "GET /api/entries":
+      case "GET /api/entries/view":
+      case "POST /api/entries":
+      case "DELETE /api/entries": {
+        // entries = the files of a folder source
+        const id = String(q.get("source") ?? body?.source ?? ""),
+          src = (await loadWorkspace(workspacePath)).sources.find((x) => x.id === id);
         if (!src || src.kind !== "folder") throw new Error("entries are only available for folder sources");
-        if (method === "GET") return path.endsWith("/view") ? json({ text: await readEntry(src.path, String(q.get("name"))) }) : json(await pageEntries(src.path, { offset: +(q.get("offset") ?? 0), limit: +(q.get("limit") ?? 50), q: q.get("q") ?? "" }));
+        if (method === "GET")
+          return path.endsWith("/view")
+            ? json({ text: await readEntry(src.path, String(q.get("name"))) })
+            : json(await pageEntries(src.path, { offset: +(q.get("offset") ?? 0), limit: +(q.get("limit") ?? 50), q: q.get("q") ?? "" }));
         if (method === "POST") return json({ name: await addEntry(src.path, String(body.text ?? ""), body.name) });
-        await deleteEntry(src.path, String(q.get("name"))); return json({ ok: true });
+        await deleteEntry(src.path, String(q.get("name")));
+        return json({ ok: true });
       }
-    case "PUT /api/workspace": await saveWorkspace(workspacePath, body); return json({ ok: true });
-    case "GET /api/describe": {
+      case "PUT /api/workspace":
+        await saveWorkspace(workspacePath, body);
+        return json({ ok: true });
+      case "GET /api/describe": {
         const cfg = (await loadWorkspace(workspacePath)).sources.find((s) => s.id === q.get("source"));
         return cfg ? json(await describeSource(cfg, q.get("tokenizer")!)) : json({ error: "unknown source" }, 404);
       }
-  }
-};
+    }
+  };

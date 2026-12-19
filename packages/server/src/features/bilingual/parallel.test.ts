@@ -24,8 +24,11 @@ test("alignment filters drop misaligned, untranslated, swapped, duplicated and u
   const { kept, dropped } = filterPairs([...good, ...bad], lic);
   expect(kept.map((p) => p.id)).toEqual(["1", "2", "3"]);
   const why = Object.fromEntries(dropped.map((d) => [d.id, d.reason]));
-  expect(why.x1).toContain("misaligned"); expect(why.x2).toContain("identical"); expect(why.x3).toContain("wrong language");
-  expect(why.x4).toContain("duplicate"); expect(why.x5).toContain("short");
+  expect(why.x1).toContain("misaligned");
+  expect(why.x2).toContain("identical");
+  expect(why.x3).toContain("wrong language");
+  expect(why.x4).toContain("duplicate");
+  expect(why.x5).toContain("short");
   expect(filterPairs([good[0]!]).dropped[0]!.reason).toContain("licence"); // no source licence either
 });
 
@@ -34,8 +37,12 @@ test("a parallel source feeds mixtures: tagged both-direction samples carrying t
   await Bun.write(join(dir, "a.jsonl"), good.map((p) => JSON.stringify(p)).join("\n") + "\n" + JSON.stringify({ id: "bad", pt: "ok", en: "ok" }) + "\n");
   expect((await loadPairs(dir)).length).toBe(4);
   const cfg: SourceConfig = { id: "par", kind: "parallel", modality: "text", path: dir, ...lic };
-  const ids: string[] = [], texts: string[] = [];
-  for await (const s of openSource(cfg).samples()) { ids.push(s.id); texts.push(s.raw as string); }
+  const ids: string[] = [],
+    texts: string[] = [];
+  for await (const s of openSource(cfg).samples()) {
+    ids.push(s.id);
+    texts.push(s.raw as string);
+  }
   expect(ids.length).toBe(6); // 3 pairs x 2 directions; the identical-sides pair is gone
   expect(ids[0]).toBe("par:pair:1:0");
   expect(texts[0]).toBe("[pt] A educação é um direito de todos os cidadãos.\n[en] Education is a right of all citizens.");
@@ -50,6 +57,13 @@ test("a parallel source feeds mixtures: tagged both-direction samples carrying t
 test("eval tasks from pairs: translation and retrieval items with the right answer and pair ids", () => {
   const t = pairTasks(good, 3, 2) as { translation: any[]; retrieval: any[] };
   expect(t.translation.length).toBe(3);
-  for (const it of t.translation) { const p = good.find((g) => g.id === it.meta.pair)!; expect(it.choices[it.answer]).toBe(p.en); expect(it.prompt).toContain(p.pt); }
-  for (const it of t.retrieval) { const p = good.find((g) => g.id === it.meta.pair)!; expect(it.choices[it.answer]).toBe(p.pt); }
+  for (const it of t.translation) {
+    const p = good.find((g) => g.id === it.meta.pair)!;
+    expect(it.choices[it.answer]).toBe(p.en);
+    expect(it.prompt).toContain(p.pt);
+  }
+  for (const it of t.retrieval) {
+    const p = good.find((g) => g.id === it.meta.pair)!;
+    expect(it.choices[it.answer]).toBe(p.pt);
+  }
 });

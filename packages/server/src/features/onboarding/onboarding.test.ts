@@ -3,10 +3,15 @@ import { allowedNow, defaultLimits, recommend, STEPS, T, t, type Hardware, type 
 
 const gpu: Hardware = { cpuCores: 8, ramGB: 32, diskGB: 500, gpu: { vramGB: 12, webgpu: true }, backend: "webgpu", benchMs: 300 };
 const weak: Hardware = { cpuCores: 2, ramGB: 1, diskGB: 20, backend: "cpu", benchMs: 4000 };
-const home: Net = { nat: "port-restricted", downMbps: 100, upMbps: 20 }, strict: Net = { nat: "symmetric", downMbps: 50, upMbps: 10 };
+const home: Net = { nat: "port-restricted", downMbps: 100, upMbps: 20 },
+  strict: Net = { nat: "symmetric", downMbps: 50, upMbps: 10 };
 
 test("every step has text in both languages; no untranslated strings", () => {
-  for (const s of STEPS) { expect(T[s]?.en?.length).toBeGreaterThan(10); expect(T[s]?.pt?.length).toBeGreaterThan(10); expect(T[s]!.pt).not.toBe(T[s]!.en); }
+  for (const s of STEPS) {
+    expect(T[s]?.en?.length).toBeGreaterThan(10);
+    expect(T[s]?.pt?.length).toBeGreaterThan(10);
+    expect(T[s]!.pt).not.toBe(T[s]!.en);
+  }
   for (const [k, v] of Object.entries(T)) expect(v.en && v.pt).toBeTruthy();
   expect(t("nope", "pt")).toBe("?nope");
 });
@@ -16,7 +21,9 @@ test("recommendation never over-promises; symmetric NAT needs a relay; relay-cap
   expect(recommend(weak, home)).toMatchObject({ mode: "receiver", role: "receiver" });
   expect(recommend({ ...gpu, ramGB: 1 }, home).mode).toBe("receiver");
   expect(recommend(gpu, { ...home, upMbps: 0.5 }).mode).toBe("receiver");
-  const s = recommend(gpu, strict); expect(s.relayNeeded).toBe(true); expect(s.notes).toContain("rec.relay");
+  const s = recommend(gpu, strict);
+  expect(s.relayNeeded).toBe(true);
+  expect(s.notes).toContain("rec.relay");
   expect(recommend(gpu, { nat: "open", downMbps: 500, upMbps: 100 }).relayCapable).toBe(true);
   expect(recommend(gpu, home).relayCapable).toBe(false);
   expect(recommend({ cpuCores: 4, ramGB: 8, diskGB: 50, backend: "cpu", benchMs: 800 }, home).mode).toBe("adapter");

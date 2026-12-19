@@ -30,7 +30,12 @@ export class Coordinator implements Hub {
   private snap: { step: number; w: Float32Array } | null = null;
   private count = 0;
 
-  constructor(readonly job: JobConfig, readonly strategy: Strategy, init?: Float32Array, base?: GPT) {
+  constructor(
+    readonly job: JobConfig,
+    readonly strategy: Strategy,
+    init?: Float32Array,
+    base?: GPT,
+  ) {
     this.accountant = new Accountant(job.privacy?.delta);
     if (job.privacy?.secure && !job.privacy.clip) throw new Error("secure aggregation needs privacy.clip (updates are fixed-point encoded within that bound)");
     if (job.privacy?.noise && !job.privacy.clip) throw new Error("DP noise needs privacy.clip (the sensitivity)");
@@ -41,11 +46,18 @@ export class Coordinator implements Hub {
     this.outer = job.diloco ? new NesterovSGD(job.diloco.outerLr, job.diloco.outerMomentum) : null;
   }
 
-
-  get clip() { return this.job.privacy?.clip; }
-  get secure() { return !!this.job.privacy?.secure; }
-  get minWorkers() { return this.job.privacy?.minWorkers ?? 2; }
-  get done() { return this.step >= this.job.steps || this.budgetHit; }
+  get clip() {
+    return this.job.privacy?.clip;
+  }
+  get secure() {
+    return !!this.job.privacy?.secure;
+  }
+  get minWorkers() {
+    return this.job.privacy?.minWorkers ?? 2;
+  }
+  get done() {
+    return this.step >= this.job.steps || this.budgetHit;
+  }
 
   /** Secure aggregation: the roster is open while workers are still joining and freezes at the step's first push. */
   roster() {
@@ -64,7 +76,8 @@ export class Coordinator implements Hub {
   }
 
   join(key?: string): Joined {
-    const shard = ++this.count, worker = `w${shard}`;
+    const shard = ++this.count,
+      worker = `w${shard}`;
     this.workers.set(worker, Date.now());
     if (key) this.keys.set(worker, key);
     return { worker, shard, job: this.job, update: this.update() };
@@ -101,7 +114,8 @@ export class Coordinator implements Hub {
     this.history.push({ step: this.step, loss, at: Date.now() });
     this.step++;
     const p = this.job.privacy;
-    if (p?.noise && p.clip) { // the summed update carries N(0, (z*clip)^2 * n / expected) noise: effective multiplier z*sqrt(n/expected)
+    if (p?.noise && p.clip) {
+      // the summed update carries N(0, (z*clip)^2 * n / expected) noise: effective multiplier z*sqrt(n/expected)
       const n = Math.max(1, contributors);
       this.accountant.add(p.noise * Math.sqrt(n / (p.expected ?? 1)));
       if (p.maxEpsilon && this.accountant.epsilon > p.maxEpsilon) this.budgetHit = true;

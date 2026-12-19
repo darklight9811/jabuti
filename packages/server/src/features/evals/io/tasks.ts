@@ -2,8 +2,17 @@ import { join } from "node:path";
 
 /** Who wrote an item, where from, under which licence, who checked it, and what it measures. Strict families refuse items without provenance. */
 export interface Meta {
-  lang?: string; region?: string; topic?: string; difficulty?: string; category?: string; severity?: string;
-  source?: string; license?: string; reviewer?: string; pair?: string; split?: string;
+  lang?: string;
+  region?: string;
+  topic?: string;
+  difficulty?: string;
+  category?: string;
+  severity?: string;
+  source?: string;
+  license?: string;
+  reviewer?: string;
+  pair?: string;
+  split?: string;
   [k: string]: unknown;
 }
 type M = { meta?: Meta };
@@ -26,7 +35,11 @@ export type Task =
   | { id: string; family: string; kind: "code"; items: ({ prompt: string; tests: string } & M)[]; rejected: Rejected[] }
   | { id: string; family: string; kind: "human"; items: ({ prompt: string; rubric?: string } & M)[]; rejected: Rejected[] };
 
-export interface Rejected { file: string; line: number; reason: string }
+export interface Rejected {
+  file: string;
+  line: number;
+  reason: string;
+}
 
 /** Families whose items must carry full provenance and the fields their breakdown needs. */
 export const STRICT: Record<string, string[]> = {
@@ -39,21 +52,59 @@ const problems = (family: string, it: { meta?: Meta }) => {
   return need ? need.filter((k) => !String(it.meta?.[k] ?? "").trim()).map((k) => `missing meta.${k}`) : [];
 };
 
-const kindOf = (first: any): Task["kind"] | null => (first.choices ? "choice" : first.tests ? "code" : first.expect ? "lang" : first.harm ? "safety" : first.answers ? "short" : first.text !== undefined ? "text" : first.prompt !== undefined ? "human" : null);
+const kindOf = (first: any): Task["kind"] | null =>
+  first.choices
+    ? "choice"
+    : first.tests
+      ? "code"
+      : first.expect
+        ? "lang"
+        : first.harm
+          ? "safety"
+          : first.answers
+            ? "short"
+            : first.text !== undefined
+              ? "text"
+              : first.prompt !== undefined
+                ? "human"
+                : null;
 
 /** Every *.jsonl directly in `dir` is a task of family "general"; every subfolder is a family whose files are tasks (`culture/history.jsonl` -> id "culture/history").
  *  Items failing a strict family's provenance rules are left out and listed in `rejected`. */
 export const loadTasks = async (dir: string): Promise<Task[]> => {
-  const out: Task[] = [], scan = (cwd: string, pattern: string) => { try { return [...new Bun.Glob(pattern).scanSync({ cwd })].sort(); } catch { return []; } }; // no folder yet = no tasks
-  const files = scan(dir, "*.jsonl").map((f) => ({ file: f, family: "general", id: f.slice(0, -6) })).concat(scan(dir, "*/*.jsonl").map((f) => { f = f.replaceAll("\\", "/"); const [fam, name] = f.split("/"); return { file: f, family: fam!, id: `${fam}/${name!.slice(0, -6)}` }; }));
+  const out: Task[] = [],
+    scan = (cwd: string, pattern: string) => {
+      try {
+        return [...new Bun.Glob(pattern).scanSync({ cwd })].sort();
+      } catch {
+        return [];
+      }
+    }; // no folder yet = no tasks
+  const files = scan(dir, "*.jsonl")
+    .map((f) => ({ file: f, family: "general", id: f.slice(0, -6) }))
+    .concat(
+      scan(dir, "*/*.jsonl").map((f) => {
+        f = f.replaceAll("\\", "/");
+        const [fam, name] = f.split("/");
+        return { file: f, family: fam!, id: `${fam}/${name!.slice(0, -6)}` };
+      }),
+    );
   for (const { file, family, id } of files) {
-    const lines = (await Bun.file(join(dir, file)).text()).split("\n"), items: any[] = [], rejected: Rejected[] = [];
+    const lines = (await Bun.file(join(dir, file)).text()).split("\n"),
+      items: any[] = [],
+      rejected: Rejected[] = [];
     lines.forEach((l, i) => {
       if (!l.trim()) return;
       let it: any;
-      try { it = JSON.parse(l); } catch { rejected.push({ file, line: i + 1, reason: "not valid JSON" }); return; }
+      try {
+        it = JSON.parse(l);
+      } catch {
+        rejected.push({ file, line: i + 1, reason: "not valid JSON" });
+        return;
+      }
       const bad = problems(family, it);
-      if (bad.length) rejected.push({ file, line: i + 1, reason: bad.join(", ") }); else items.push(it);
+      if (bad.length) rejected.push({ file, line: i + 1, reason: bad.join(", ") });
+      else items.push(it);
     });
     const kind = kindOf(items[0] ?? {});
     if (kind) out.push({ id, family, kind, items, rejected } as Task);

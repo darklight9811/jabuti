@@ -10,13 +10,21 @@ const sources: SourceConfig[] = [
   { id: "files", kind: "folder", modality: "text", path: dir },
   { id: "b", kind: "inline", modality: "text", text: "bbbb".repeat(20) },
 ];
-const mix = (wa: number, wb: number) => ({ id: "m", entries: [{ source: "files", weight: wa, tokenizer: "text/bytes" }, { source: "b", weight: wb, tokenizer: "text/bytes" }] });
+const mix = (wa: number, wb: number) => ({
+  id: "m",
+  entries: [
+    { source: "files", weight: wa, tokenizer: "text/bytes" },
+    { source: "b", weight: wb, tokenizer: "text/bytes" },
+  ],
+});
 
 test("batches are shifted windows; weights select the source", async () => {
-  const b = await makeBatcher(sources, mix(0, 1), { ctx: 8, B: 3, seed: 1 }), batch = b.next();
+  const b = await makeBatcher(sources, mix(0, 1), { ctx: 8, B: 3, seed: 1 }),
+    batch = b.next();
   expect(batch.x.length).toBe(24);
   expect(batch.x.every((t) => t === 98)).toBe(true); // only 'b'
-  const c = await makeBatcher(sources, mix(1, 1), { ctx: 8, B: 64, seed: 1 }), seen = new Set(c.next().x);
+  const c = await makeBatcher(sources, mix(1, 1), { ctx: 8, B: 64, seed: 1 }),
+    seen = new Set(c.next().x);
   expect(seen).toEqual(new Set([97, 98]));
 });
 
@@ -36,7 +44,11 @@ import { sha256 } from "../governance/index.ts";
 import { openSource } from "./index.ts";
 test("governance filters: PII redacted/dropped, deleted hashes excluded", async () => {
   const text = "meu cpf 529.982.247-25 e email a@b.com";
-  const read = async (extra: object) => { const out: string[] = []; for await (const s of openSource({ id: "x", kind: "inline", modality: "text", text, ...extra } as SourceConfig).samples()) out.push(s.raw as string); return out; };
+  const read = async (extra: object) => {
+    const out: string[] = [];
+    for await (const s of openSource({ id: "x", kind: "inline", modality: "text", text, ...extra } as SourceConfig).samples()) out.push(s.raw as string);
+    return out;
+  };
   expect(await read({ pii: "redact" })).toEqual(["meu cpf [CPF] e email [EMAIL]"]);
   expect(await read({ pii: "drop" })).toEqual([]);
   expect(await read({ exclude: [sha256(text)] })).toEqual([]);

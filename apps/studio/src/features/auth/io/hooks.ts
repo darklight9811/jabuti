@@ -12,10 +12,14 @@ export type Credentials = { name: string; password: string; shareStats?: boolean
 export const useAuthStatus = (enabled = true) => useQuery({ enabled, queryKey: ["auth", "status"], queryFn: () => api(Status, "GET", "auth/status"), staleTime: Infinity });
 
 /** Sign in, or with `register` create the owner account; either way the session is kept. */
-export const useSignIn = (register: boolean) => useMutation({
-  mutationFn: (body: Credentials) => api(Session, "POST", `auth/${register ? "register" : "login"}`, body),
-  onSuccess: (s) => { setToken(s.token); void queryClient.resetQueries(); },
-});
+export const useSignIn = (register: boolean) =>
+  useMutation({
+    mutationFn: (body: Credentials) => api(Session, "POST", `auth/${register ? "register" : "login"}`, body),
+    onSuccess: (s) => {
+      setToken(s.token);
+      void queryClient.resetQueries();
+    },
+  });
 export const signOut = async () => {
   await api(Ok, "POST", "auth/logout", {}).catch(() => {}); // the browser forgets the token even if the server is gone
   setToken("");

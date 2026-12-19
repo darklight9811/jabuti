@@ -6,17 +6,42 @@ import { dataPage, home, SCRIPT } from "./pages.ts";
 
 /** The community statistics: takes anonymous finished runs (POST /runs) and shows them on a landing page (GET /) and a data page (GET /data). No accounts, no addresses stored. */
 
-const int = (max: number, min = 1) => (v: unknown) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+const int =
+  (max: number, min = 1) =>
+  (v: unknown) =>
+    Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 const num = (max: number) => (v: unknown) => typeof v === "number" && v >= 0 && v <= max;
 const bool = (v: unknown) => typeof v === "boolean";
-const oneOf = (...l: string[]) => (v: unknown) => l.includes(v as string);
+const oneOf =
+  (...l: string[]) =>
+  (v: unknown) =>
+    l.includes(v as string);
 /** Every field and what it may hold. Strings are limited to characters that are safe to print in HTML. */
 const FIELDS: Record<keyof RunStats, (v: unknown) => boolean> = {
-  tokenizer: oneOf("bytes", "bpe", "other"), vocab: int(1e7), ctx: int(1e7), dim: int(1e5), heads: int(1e3), layers: int(1e3),
-  batch: int(1e5), lr: num(10), steps: int(1e9), workers: int(1e5), backend: (v) => typeof v === "string" && /^[a-z0-9-]{1,16}$/.test(v),
-  strategy: oneOf("sync", "async"), codec: (v) => typeof v === "string" && /^[a-z0-9:.]{1,16}$/.test(v), localSteps: int(1e5),
-  lora: int(1e5, 0), resumed: bool, distill: bool, dp: bool, firstLoss: num(1e3), finalLoss: num(1e3), minLoss: num(1e3), seconds: num(1e9),
-  datasets: (v) => Array.isArray(v) && v.length <= 16 && v.every(isDatasetId), otherData: bool,
+  tokenizer: oneOf("bytes", "bpe", "other"),
+  vocab: int(1e7),
+  ctx: int(1e7),
+  dim: int(1e5),
+  heads: int(1e3),
+  layers: int(1e3),
+  batch: int(1e5),
+  lr: num(10),
+  steps: int(1e9),
+  workers: int(1e5),
+  backend: (v) => typeof v === "string" && /^[a-z0-9-]{1,16}$/.test(v),
+  strategy: oneOf("sync", "async"),
+  codec: (v) => typeof v === "string" && /^[a-z0-9:.]{1,16}$/.test(v),
+  localSteps: int(1e5),
+  lora: int(1e5, 0),
+  resumed: bool,
+  distill: bool,
+  dp: bool,
+  firstLoss: num(1e3),
+  finalLoss: num(1e3),
+  minLoss: num(1e3),
+  seconds: num(1e9),
+  datasets: (v) => Array.isArray(v) && v.length <= 16 && v.every(isDatasetId),
+  otherData: bool,
   helpers: int(1e5, 0),
 };
 /** The run with exactly the known fields, or null. Anything extra a client sends is dropped, not stored. */
@@ -40,10 +65,14 @@ export const makeLeaderboard = (file: string, perHour = 60) => {
   const seen = new Map<string, number>();
   let hour = 0;
   return async (req: Request, ip = "local"): Promise<Response> => {
-    const url = new URL(req.url), route = `${req.method} ${url.pathname}`;
+    const url = new URL(req.url),
+      route = `${req.method} ${url.pathname}`;
     if (route === "POST /runs") {
       const now = Math.floor(Date.now() / 3_600_000);
-      if (now !== hour) { hour = now; seen.clear(); }
+      if (now !== hour) {
+        hour = now;
+        seen.clear();
+      }
       seen.set(ip, (seen.get(ip) ?? 0) + 1);
       if (seen.get(ip)! > perHour) return Response.json({ error: "too many runs, try later" }, { status: 429 });
       const run = parseRun(await req.json().catch(() => null));
@@ -53,7 +82,10 @@ export const makeLeaderboard = (file: string, perHour = 60) => {
     }
     if (route === "GET /" || route === "GET /data") {
       // ponytail: reads every run on each view; aggregate in SQL or cache the page past ~100k runs
-      const runs = db.query<{ day: string; data: string }, []>("SELECT day, data FROM runs").all().map((r) => ({ ...(JSON.parse(r.data) as RunStats), day: r.day }));
+      const runs = db
+        .query<{ day: string; data: string }, []>("SELECT day, data FROM runs")
+        .all()
+        .map((r) => ({ ...(JSON.parse(r.data) as RunStats), day: r.day }));
       return new Response(url.pathname === "/" ? home(runs) : dataPage(runs, url.searchParams), { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": CSP } });
     }
     return Response.json({ error: "not found" }, { status: 404 });
@@ -62,6 +94,11 @@ export const makeLeaderboard = (file: string, perHour = 60) => {
 
 if (import.meta.main) {
   const handle = makeLeaderboard(process.env.LEADERBOARD_DB ?? "data/leaderboard.db");
-  const server = Bun.serve({ port: +(process.env.PORT ?? 3002), hostname: process.env.HOST ?? "127.0.0.1", maxRequestBodySize: 4096, fetch: (req, s) => handle(req, callerOf(req, s.requestIP(req)?.address)) });
+  const server = Bun.serve({
+    port: +(process.env.PORT ?? 3002),
+    hostname: process.env.HOST ?? "127.0.0.1",
+    maxRequestBodySize: 4096,
+    fetch: (req, s) => handle(req, callerOf(req, s.requestIP(req)?.address)),
+  });
   console.log(`jabuti leaderboard on ${server.url}`);
 }

@@ -16,7 +16,12 @@ test("connection matrix: expected path for every NAT pair", () => {
   expect(path("cgnat", "full-cone")).toBe("hole-punched");
   for (const a of NATS) for (const b of NATS) expect(connect(p(a), p(b)).path).toBe(connect(p(b), p(a)).path); // symmetric relation
   // UDP-blocked and 443-only peers never punch (no UDP) and talk over TLS/WSS through a relay
-  for (const n of ["udp-blocked", "fw-443"] as Nat[]) { const o = connect(p(n), p("full-cone")); expect(o.path).toBe("relay"); expect(o.transport).toBe("tcp-wss"); expect(punches(n, "open")).toBe(false); }
+  for (const n of ["udp-blocked", "fw-443"] as Nat[]) {
+    const o = connect(p(n), p("full-cone"));
+    expect(o.path).toBe("relay");
+    expect(o.transport).toBe("tcp-wss");
+    expect(punches(n, "open")).toBe(false);
+  }
   expect(connect(p("symmetric"), p("symmetric"), {}).transport).toBe("udp");
   // every pair ends somewhere: no stranded node
   for (const a of NATS) for (const b of NATS) expect(["direct", "port-mapped", "hole-punched", "relay"]).toContain(connect(p(a), p(b)).path);
@@ -45,16 +50,21 @@ test("probe classification from STUN-like observations", () => {
 });
 
 test("relay: e2e encryption (relay sees ciphertext only), tamper and replay detected, quotas close cleanly", async () => {
-  const a = await newEnd(), b = await newEnd(), relay = new Relay({ maxCircuits: 2, maxBytesPerCircuit: 150, maxFrameBytes: 80, maxMs: 1000, perNode: 1 }, () => now);
+  const a = await newEnd(),
+    b = await newEnd(),
+    relay = new Relay({ maxCircuits: 2, maxBytesPerCircuit: 150, maxFrameBytes: 80, maxMs: 1000, perNode: 1 }, () => now);
   let now = 0;
-  const id = relay.open("A", "B"), ka = await sessionKey(a.priv, b.pub, id), kb = await sessionKey(b.priv, a.pub, id);
+  const id = relay.open("A", "B"),
+    ka = await sessionKey(a.priv, b.pub, id),
+    kb = await sessionKey(b.priv, a.pub, id);
   const secret = new TextEncoder().encode("gradient bytes");
   const frame = await seal(ka, 0, secret);
   expect(new TextDecoder().decode(frame)).not.toContain("gradient"); // what the relay holds
   relay.forward(id, "A", frame);
   const got = relay.receive(id, "B")[0]!;
   expect(new TextDecoder().decode(await open(kb, got, 0))).toBe("gradient bytes");
-  const evil = got.slice(); evil[evil.length - 1] ^= 1;
+  const evil = got.slice();
+  evil[evil.length - 1] ^= 1;
   await expect(open(kb, evil, 0)).rejects.toThrow(); // relay tampering is detected
   await expect(open(kb, got, 5)).rejects.toThrow("replayed"); // out-of-order / replay
   expect(() => relay.open("A", "C")).toThrow("per-node"); // A already has its one circuit
@@ -64,21 +74,30 @@ test("relay: e2e encryption (relay sees ciphertext only), tamper and replay dete
   const id2 = relay.open("C", "D");
   relay.forward(id2, "C", new Uint8Array(80));
   expect(() => relay.forward(id2, "C", new Uint8Array(80))).toThrow("byte quota");
-  const id3 = relay.open("E", "F"); now += 2000;
+  const id3 = relay.open("E", "F");
+  now += 2000;
   expect(() => relay.forward(id3, "E", new Uint8Array(1))).toThrow("duration quota");
   expect(() => relay.open("X", "X")).toThrow("two different");
   expect(JSON.stringify(relay.log)).not.toContain("gradient"); // metadata only
 });
 
 test("two outbound-only nodes connect through a real WebSocket relay and upgrade to a direct path", async () => {
-  const relay = new Relay(), rs = relayServer(relay), base = `127.0.0.1:${rs.server.port}`;
-  const { circuit } = await fetch(`http://${base}/circuit`, { method: "POST", headers: { "x-node": "A" }, body: JSON.stringify({ to: "B" }) }).then((r) => r.json()) as { circuit: string };
-  const dial = (node: string) => new Promise<{ ws: WebSocket; next: () => Promise<Uint8Array | string> }>((res) => {
-    const ws = new WebSocket(`ws://${base}/relay?circuit=${circuit}&node=${node}`), q: (Uint8Array | string)[] = [], waiters: ((x: Uint8Array | string) => void)[] = [];
-    ws.binaryType = "arraybuffer";
-    ws.onmessage = (e) => { const v = typeof e.data === "string" ? e.data : new Uint8Array(e.data as ArrayBuffer); waiters.length ? waiters.shift()!(v) : q.push(v); };
-    ws.onopen = () => res({ ws, next: () => (q.length ? Promise.resolve(q.shift()!) : new Promise((r) => waiters.push(r))) });
-  });
+  const relay = new Relay(),
+    rs = relayServer(relay),
+    base = `127.0.0.1:${rs.server.port}`;
+  const { circuit } = (await fetch(`http://${base}/circuit`, { method: "POST", headers: { "x-node": "A" }, body: JSON.stringify({ to: "B" }) }).then((r) => r.json())) as { circuit: string };
+  const dial = (node: string) =>
+    new Promise<{ ws: WebSocket; next: () => Promise<Uint8Array | string> }>((res) => {
+      const ws = new WebSocket(`ws://${base}/relay?circuit=${circuit}&node=${node}`),
+        q: (Uint8Array | string)[] = [],
+        waiters: ((x: Uint8Array | string) => void)[] = [];
+      ws.binaryType = "arraybuffer";
+      ws.onmessage = (e) => {
+        const v = typeof e.data === "string" ? e.data : new Uint8Array(e.data as ArrayBuffer);
+        waiters.length ? waiters.shift()!(v) : q.push(v);
+      };
+      ws.onopen = () => res({ ws, next: () => (q.length ? Promise.resolve(q.shift()!) : new Promise((r) => waiters.push(r))) });
+    });
   const [wa, wb] = await Promise.all([dial("A"), dial("B")]);
   const bytes = (x: string | Uint8Array) => (typeof x === "string" ? new TextEncoder().encode(x) : x) as BufferSource;
   const [ca, cb] = await Promise.all([
@@ -94,16 +113,26 @@ test("two outbound-only nodes connect through a real WebSocket relay and upgrade
   const msg = new TextDecoder().decode(await cb.read((await wb.next()) as Uint8Array));
   expect(msg).toBe(`direct:${direct.port}`);
   expect(await fetch(`http://127.0.0.1:${msg.split(":")[1]}`).then((r) => r.text())).toBe("direct");
-  direct.stop(true); wa.ws.close(); wb.ws.close(); rs.stop();
+  direct.stop(true);
+  wa.ws.close();
+  wb.ws.close();
+  rs.stop();
 });
 
 test("a quota breach closes both ends of a live circuit", async () => {
-  const relay = new Relay({ maxCircuits: 4, maxBytesPerCircuit: 50, maxFrameBytes: 1000, maxMs: 1e9, perNode: 4 }), rs = relayServer(relay), base = `127.0.0.1:${rs.server.port}`;
-  const { circuit } = await fetch(`http://${base}/circuit`, { method: "POST", headers: { "x-node": "A" }, body: JSON.stringify({ to: "B" }) }).then((r) => r.json()) as { circuit: string };
-  const open_ = (t: string) => new Promise<WebSocket>((res) => { const w = new WebSocket(`ws://${base}/relay?circuit=${circuit}&node=${t}`); w.onopen = () => res(w); });
+  const relay = new Relay({ maxCircuits: 4, maxBytesPerCircuit: 50, maxFrameBytes: 1000, maxMs: 1e9, perNode: 4 }),
+    rs = relayServer(relay),
+    base = `127.0.0.1:${rs.server.port}`;
+  const { circuit } = (await fetch(`http://${base}/circuit`, { method: "POST", headers: { "x-node": "A" }, body: JSON.stringify({ to: "B" }) }).then((r) => r.json())) as { circuit: string };
+  const open_ = (t: string) =>
+    new Promise<WebSocket>((res) => {
+      const w = new WebSocket(`ws://${base}/relay?circuit=${circuit}&node=${t}`);
+      w.onopen = () => res(w);
+    });
   const [a, b] = await Promise.all([open_("A"), open_("B")]);
   const closed = Promise.all([a, b].map((w) => new Promise<number>((res) => (w.onclose = (e) => res(e.code)))));
-  a.send(new Uint8Array(40)); a.send(new Uint8Array(40));
+  a.send(new Uint8Array(40));
+  a.send(new Uint8Array(40));
   expect(await closed).toEqual([1008, 1008]);
   expect(relay.circuits.get(circuit)!.closed).toBe("byte quota");
   expect((await fetch(`http://${base}/relay?circuit=${circuit}`, { headers: { "x-node": "Z" } })).status).toBe(403); // not a member

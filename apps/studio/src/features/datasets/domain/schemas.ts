@@ -1,7 +1,16 @@
 import { type } from "arktype";
 
 /** One dataset source as listed: folders know their entries and size. */
-export const DatasetRow = type({ id: "string", kind: "string", modality: "string", license: "string | null", origin: "string | null", dedup: "boolean", entries: "number | null", bytes: "number | null" });
+export const DatasetRow = type({
+  id: "string",
+  kind: "string",
+  modality: "string",
+  license: "string | null",
+  origin: "string | null",
+  dedup: "boolean",
+  entries: "number | null",
+  bytes: "number | null",
+});
 export const DatasetRows = DatasetRow.array();
 export const EntryRows = type({ items: type({ name: "string", bytes: "number", preview: "string" }).array(), total: "number", bytes: "number" });
 export const EntryText = type({ text: "string" });
@@ -18,6 +27,25 @@ export type HfHit = (typeof HfList.infer)[number];
 export const HfInfo = type({ partial: "boolean", splits: type({ config: "string", split: "string", bytes: "number", files: "unknown[]" }).array() });
 export type HfSplit = (typeof HfInfo.infer)["splits"][number];
 export const HfStarted = type({ id: "string", bytes: "number", files: "number" });
-export const HfJobList = type({ id: "string", kind: "'huggingface' | 'scrape' | 'text' | 'git' | 'openrouter' | 'model'", name: "string", dataset: "string", state: "'queued' | 'running' | 'done' | 'failed' | 'cancelled'", rows: "number", shards: "number", bytes: "number", filesDone: "number", filesTotal: "number", column: "string", "error?": "string", "note?": "string" }).array();
+export const HfJobList = type({
+  id: "string",
+  kind: "'huggingface' | 'scrape' | 'text' | 'git' | 'openrouter' | 'model'",
+  name: "string",
+  dataset: "string",
+  state: "'queued' | 'running' | 'done' | 'failed' | 'cancelled'",
+  rows: "number",
+  shards: "number",
+  bytes: "number",
+  filesDone: "number",
+  filesTotal: "number",
+  column: "string",
+  "error?": "string",
+  "note?": "string",
+}).array();
 
-export const MODALITIES = [["text", "text"], ["image", "images"], ["audio", "audio"], ["video", "video"]] as const;
+export const MODALITIES = [
+  ["text", "text"],
+  ["image", "images"],
+  ["audio", "audio"],
+  ["video", "video"],
+] as const;

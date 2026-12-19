@@ -7,7 +7,10 @@
  */
 const hex = (x: number) => "0f" + new Uint32Array(Float32Array.of(x).buffer)[0]!.toString(16).toUpperCase().padStart(8, "0");
 
-const FMT = [{ n: "e4m3", max: 448 }, { n: "e5m2", max: 57344 }] as const;
+const FMT = [
+  { n: "e4m3", max: 448 },
+  { n: "e5m2", max: 57344 },
+] as const;
 const BFLY = (f: string, op: string) => [16, 8, 4, 2, 1].map((o) => `shfl.sync.bfly.b32 %f8, ${f}, ${o}, 31, 0xffffffff; ${op}.f32 ${f}, ${f}, %f8;`).join(" ");
 
 /** scale = amax / max (1 if the chunk is all zeros); `%f4` = max / amax is what values are multiplied by before rounding. Needs %f0 = amax, sets %f4, %f5. */
@@ -87,24 +90,24 @@ DONE:
  *  the partial sums are scaled by the row and column chunk scales and added to the f32 accumulators, then cleared. */
 const gemm = (a: (typeof FMT)[number], b: (typeof FMT)[number], i: number, j: number) => {
   const mmaOf = (buf: number) => {
-  let mma = "";
-  for (let ks = 0; ks < 2; ks++) {
-    for (let im = 0; im < 2; im++) {
-      const o = im * 1280 + ks * 32 + buf * 5120;
-      mma += `
-  ld.shared.b32 %fa${im * 4}, [%ra+${o}]; ld.shared.b32 %fa${im * 4 + 1}, [%ra+${o + 640}]; ld.shared.b32 %fa${im * 4 + 2}, [%ra+${o + 16}]; ld.shared.b32 %fa${im * 4 + 3}, [%ra+${o + 656}];`;
-    }
-    for (let jn = 0; jn < 4; jn++) {
-      mma += `
-  ld.shared.b32 %fb0, [%rb+${jn * 640 + ks * 32 + buf * 5120}]; ld.shared.b32 %fb1, [%rb+${jn * 640 + ks * 32 + 16 + buf * 5120}];`;
+    let mma = "";
+    for (let ks = 0; ks < 2; ks++) {
       for (let im = 0; im < 2; im++) {
-        const c = (im * 4 + jn) * 4;
+        const o = im * 1280 + ks * 32 + buf * 5120;
         mma += `
+  ld.shared.b32 %fa${im * 4}, [%ra+${o}]; ld.shared.b32 %fa${im * 4 + 1}, [%ra+${o + 640}]; ld.shared.b32 %fa${im * 4 + 2}, [%ra+${o + 16}]; ld.shared.b32 %fa${im * 4 + 3}, [%ra+${o + 656}];`;
+      }
+      for (let jn = 0; jn < 4; jn++) {
+        mma += `
+  ld.shared.b32 %fb0, [%rb+${jn * 640 + ks * 32 + buf * 5120}]; ld.shared.b32 %fb1, [%rb+${jn * 640 + ks * 32 + 16 + buf * 5120}];`;
+        for (let im = 0; im < 2; im++) {
+          const c = (im * 4 + jn) * 4;
+          mma += `
   mma.sync.aligned.m16n8k32.row.col.f32.${a.n}.${b.n}.f32 {%q${c}, %q${c + 1}, %q${c + 2}, %q${c + 3}}, {%fa${im * 4}, %fa${im * 4 + 1}, %fa${im * 4 + 2}, %fa${im * 4 + 3}}, {%fb0, %fb1}, {%q${c}, %q${c + 1}, %q${c + 2}, %q${c + 3}};`;
+        }
       }
     }
-  }
-  return mma;
+    return mma;
   };
   /** One 64-byte K step: wait for its tile, barrier (also proves every warp is done with the buffer the next copy will overwrite), start the copy of the following step, multiply. */
   const step = (buf: number, more: string) => `
@@ -119,25 +122,33 @@ const gemm = (a: (typeof FMT)[number], b: (typeof FMT)[number], i: number, j: nu
   @${guard} add.u64 %g0, %g0, 64; @${guard} add.u64 %g1, %g1, 64; @${guard} add.u64 %g2, %g2, 64; @${guard} add.u64 %g3, %g3, 64;
   cp.async.commit_group;`;
   let promote = "";
-  for (let k = 0; k < 4; k++) promote += `
-  add.u32 %r31, %rowb, ${(k >> 1) * 16 + (k & 1) * 8}; mad.lo.u32 %r30, %r31, %r24, %r23; mul.wide.u32 %d13, %r30, 4; add.u64 %d13, %d13, %d3; ld.global.f32 %srv${k}, [%d13];`;
-  for (let k = 0; k < 8; k++) promote += `
-  add.u32 %r31, %colb, ${(k >> 1) * 8 + (k & 1)}; mad.lo.u32 %r30, %r31, %r24, %r23; mul.wide.u32 %d13, %r30, 4; add.u64 %d13, %d13, %d5; ld.global.f32 %scv${k}, [%d13];`;
-  for (let im = 0; im < 2; im++) for (let jn = 0; jn < 4; jn++) for (let ri = 0; ri < 2; ri++) for (let cj = 0; cj < 2; cj++) {
-    const x = (im * 4 + jn) * 4 + ri * 2 + cj;
+  for (let k = 0; k < 4; k++)
     promote += `
+  add.u32 %r31, %rowb, ${(k >> 1) * 16 + (k & 1) * 8}; mad.lo.u32 %r30, %r31, %r24, %r23; mul.wide.u32 %d13, %r30, 4; add.u64 %d13, %d13, %d3; ld.global.f32 %srv${k}, [%d13];`;
+  for (let k = 0; k < 8; k++)
+    promote += `
+  add.u32 %r31, %colb, ${(k >> 1) * 8 + (k & 1)}; mad.lo.u32 %r30, %r31, %r24, %r23; mul.wide.u32 %d13, %r30, 4; add.u64 %d13, %d13, %d5; ld.global.f32 %scv${k}, [%d13];`;
+  for (let im = 0; im < 2; im++)
+    for (let jn = 0; jn < 4; jn++)
+      for (let ri = 0; ri < 2; ri++)
+        for (let cj = 0; cj < 2; cj++) {
+          const x = (im * 4 + jn) * 4 + ri * 2 + cj;
+          promote += `
   mul.f32 %f40, %q${x}, %srv${im * 2 + ri}; fma.rn.f32 %f${x}, %f40, %scv${jn * 2 + cj}, %f${x};`;
-  }
+        }
   let out = "";
-  for (let im = 0; im < 2; im++) for (let jn = 0; jn < 4; jn++) for (let ri = 0; ri < 2; ri++) for (let cj = 0; cj < 2; cj++) {
-    const acc = `%f${(im * 4 + jn) * 4 + ri * 2 + cj}`;
-    out += `
+  for (let im = 0; im < 2; im++)
+    for (let jn = 0; jn < 4; jn++)
+      for (let ri = 0; ri < 2; ri++)
+        for (let cj = 0; cj < 2; cj++) {
+          const acc = `%f${(im * 4 + jn) * 4 + ri * 2 + cj}`;
+          out += `
   add.u32 %r40, %rowb, ${im * 16 + ri * 8}; add.u32 %r41, %colb, ${jn * 8 + cj};
   setp.lt.u32 %p2, %r40, %r1; setp.lt.u32 %p3, %r41, %r2; and.pred %p4, %p2, %p3;
   mad.lo.u32 %r42, %r40, %r2, %r41; mul.wide.u32 %d13, %r42, 4; add.u64 %d13, %d13, %d1;
   setp.ne.u32 %p5, %r4, 0; and.pred %p6, %p5, %p4; mov.f32 %f43, 0f00000000; @%p6 ld.global.f32 %f43, [%d13]; add.f32 %f42, ${acc}, %f43;
   @%p4 st.global.f32 [%d13], %f42;`;
-  }
+        }
   return `
 .visible .entry g8_${i}${j}(.param .u64 po, .param .u64 pa, .param .u64 psa, .param .u64 pb, .param .u64 psb, .param .u32 pM, .param .u32 pN, .param .u32 pKp, .param .u32 pacc)
 {
@@ -179,9 +190,12 @@ OUT:${out}
 `;
 };
 
-export const FP8_PTX = `
+export const FP8_PTX =
+  `
 .version 8.4
 .target sm_89
 .address_size 64
-` + FMT.map((f, i) => quantW(f, i) + quantT(f, i)).join("") + FMT.flatMap((a, i) => FMT.map((b, j) => gemm(a, b, i, j))).join("");
+` +
+  FMT.map((f, i) => quantW(f, i) + quantT(f, i)).join("") +
+  FMT.flatMap((a, i) => FMT.map((b, j) => gemm(a, b, i, j))).join("");
 export const FP8_NAMES = ["q8w_0", "q8w_1", "q8t_0", "q8t_1", "g8_00", "g8_01", "g8_10", "g8_11"];
