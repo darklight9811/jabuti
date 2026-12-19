@@ -20,7 +20,7 @@ test("sampling is deterministic per seed and respects topK", () => {
 });
 
 test("the cache gives the same tokens as recomputing the window, inside it and past it", () => {
-  for (const extra of [{}, { mla: { kvRank: 8 } }, { headCheckpoint: true, checkpoint: true }]) {
+  for (const extra of [{}, { mla: { kvRank: 8 } }, { mla: { kvRank: 8, qRank: 4 } }, { headCheckpoint: true, checkpoint: true }, { moe: { experts: 3, topk: 2 } }, { lora: { rank: 2, alpha: 4, targets: ["q" as const, "v" as const] } }]) {
     const m = new GPT({ vocab: 16, ctx: 12, dim: 16, heads: 2, layers: 2, ...extra }, 3), o = { n: 20, temperature: 0.8, topK: 6, seed: 4 };
     const r = rng(o.seed), ids = [1, 2, 3], plain: number[] = [];
     let start = 0; // the first token of the window being read
@@ -46,4 +46,15 @@ test("the short list of top logits is the head of a full sort, ties included", (
   const sorted = [...logits.keys()].sort((a, b) => logits[b]! - logits[a]!);
   for (const k of [1, 2, 40, 499, 500, 900]) expect(best(logits, k)).toEqual(sorted.slice(0, k));
   expect(best(logits, 0)).toEqual(sorted);
+});
+
+test("a step with merged heads gives the logits of a full forward pass", () => {
+  for (const extra of [{}, { mla: { kvRank: 8, qRank: 4 } }]) {
+    const m = new GPT({ vocab: 16, ctx: 12, dim: 16, heads: 4, layers: 2, ...extra }, 5), ids = Int32Array.from([1, 2, 3, 4, 5, 6, 7, 8]), cache = m.newCache();
+    for (const p of m.params) if (p.name.endsWith("qb")) p.t.data.fill(0.3); // biases are zero in a fresh model
+    let logits = m.step(ids.slice(0, 3), cache);
+    for (let t = 3; t < ids.length; t++) logits = m.step(ids.slice(t, t + 1), cache);
+    const full = m.forward(ids, 1, ids.length).data.subarray((ids.length - 1) * 16);
+    logits.forEach((x, i) => expect(x).toBeCloseTo(full[i]!, 4));
+  }
 });
