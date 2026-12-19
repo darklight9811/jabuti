@@ -14,6 +14,8 @@ export interface DataSource {
 export type SourceConfig = (
   | { kind: "folder"; modality: Modality; path: string }
   | { kind: "inline"; modality: "text"; text: string }
+  /** A Hugging Face split read while training instead of copied to disk: one text column, a window of it in memory at a time. */
+  | { kind: "huggingface"; modality: "text"; dataset: string; config: string; split: string; column: string }
   /** Folder of *.jsonl with {pt, en, id?, license?, origin?} pairs; alignment-filtered, emitted as tagged PT<->EN training text carrying the pair id. */
   | { kind: "parallel"; modality: "text"; path: string; direction?: "both" | "pt-en" | "en-pt" }
   /** A folder addressed by content hash; fetched from `peers` on whichever machine reads it. */

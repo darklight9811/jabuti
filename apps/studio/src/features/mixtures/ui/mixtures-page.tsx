@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
+import { HfMark } from "@/features/datasets/ui/hf-mark";
 import { createMixture, deleteMixture } from "@/features/mixtures/app/mixtures";
 import { MixtureSettings } from "@/features/mixtures/ui/mixture-config";
 import { Mixture } from "@/features/workspace/domain/schemas";
@@ -60,7 +61,7 @@ export function MixturesPage() {
             {srcs.map((s) => (
               <label key={s.id} className="flex items-center gap-3 rounded-md border px-3 py-2 text-sm">
                 <Input type="checkbox" checked={picked.includes(s.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, s.id] : p.filter((x) => x !== s.id)))} />
-                <span className="font-mono">{s.id}</span><span className="text-muted-foreground">{s.modality} {s.kind}</span>
+                <span className="font-mono">{s.id}</span><span className="text-muted-foreground">{s.modality} {s.kind}</span><HfMark kind={s.kind} origin={s.origin} />
               </label>
             ))}
           </div>

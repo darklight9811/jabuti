@@ -1,0 +1,13 @@
+{
+  "name": "@jabuti/leaderboard",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@jabuti/server": "workspace:*"
+  },
+  "devDependencies": { "@types/bun": "latest", "typescript": "latest" }
+}

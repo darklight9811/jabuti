@@ -1,7 +1,7 @@
 import { type } from "arktype";
 
 // What the model server sends, checked at the boundary. Unlisted keys pass through untouched.
-export const Source = type({ id: "string", kind: "string", modality: "string", "path?": "string", "text?": "string", "license?": "string", "dedup?": "boolean", "nearDedup?": "number" });
+export const Source = type({ id: "string", kind: "string", modality: "string", "path?": "string", "text?": "string", "license?": "string", "origin?": "string", "dataset?": "string", "config?": "string", "split?": "string", "dedup?": "boolean", "nearDedup?": "number" });
 export const Entry = type({ source: "string", weight: "number", "weightEnd?": "number", tokenizer: "string", "lang?": "string" });
 export const Mixture = type({ id: "string", entries: Entry.array(), "targets?": "Record<string, number>" });
 export const Workspace = type({ sources: Source.array(), mixtures: Mixture.array() });

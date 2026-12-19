@@ -12,6 +12,7 @@ import { palette } from "@/shared/components/charts";
 import { useFields } from "@/shared/lib/form";
 import { useDescribe, useParallelReport } from "@/features/datasets/io/hooks";
 import { setLicense, setDedup, setNearDedup, removeSource } from "@/features/datasets/app/sources";
+import { HfMark } from "@/features/datasets/ui/hf-mark";
 import { Source, Tokenizer } from "@/features/workspace/domain/schemas";
 import { useServerState, useSources } from "@/features/workspace/io/hooks";
 
@@ -25,7 +26,7 @@ function SourceForm({ s, toks, onRemoved }: { s: Source; toks: string[]; onRemov
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Id"><Input value={s.id} readOnly disabled /></Field>
         <Field label="Kind"><Input value={`${s.modality} ${s.kind}`} readOnly disabled /></Field>
-        <Field label={s.kind === "inline" ? "Text" : "Path"} className="sm:col-span-2"><Input value={s.path ?? s.text?.slice(0, 200) ?? ""} readOnly disabled /></Field>
+        <Field label={s.kind === "inline" ? "Text" : s.kind === "huggingface" ? "Dataset" : "Path"} className="sm:col-span-2"><Input value={s.path ?? s.text?.slice(0, 200) ?? (s.dataset ? `${s.dataset} (${s.config}/${s.split})` : "")} readOnly disabled /></Field>
         <Field label="Licence" hint={s.license ? undefined : "Missing: the release gate will block training on this."}>
           <Input key={s.license ?? ""} placeholder="e.g. CC-BY-4.0" defaultValue={s.license ?? ""} onBlur={(e) => setLicense(s.id, e.target.value)} />
         </Field>
@@ -67,7 +68,7 @@ export function ConfigButton({ id }: { id: string }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild><Button size="sm" variant="ghost" className="h-7 px-2" disabled={!s}><Settings /> Config</Button></DialogTrigger>
       <DialogContent className="sm:max-w-3xl">
-        <DialogHeader><DialogTitle>{id}</DialogTitle><DialogDescription>Settings for this dataset.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{id}{s && <HfMark kind={s.kind} origin={s.origin} />}</DialogTitle><DialogDescription>Settings for this dataset.</DialogDescription></DialogHeader>
         {s && <SourceForm s={s} toks={(state?.tokenizers ?? []).filter((t) => t.modality === s.modality).map((t) => t.id)} onRemoved={() => setOpen(false)} />}
       </DialogContent>
     </Dialog>

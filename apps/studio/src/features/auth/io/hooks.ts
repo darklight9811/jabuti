@@ -7,7 +7,7 @@ import { act, Ok, queryClient } from "@/shared/lib/query";
 const User = type({ name: "string", role: "'owner' | 'member'" });
 const Status = type({ registered: "boolean", user: User.or("null") });
 const Session = type({ token: "string", user: User });
-export type Credentials = { name: string; password: string };
+export type Credentials = { name: string; password: string; shareStats?: boolean };
 
 export const useAuthStatus = (enabled = true) => useQuery({ enabled, queryKey: ["auth", "status"], queryFn: () => api(Status, "GET", "auth/status"), staleTime: Infinity });
 
@@ -28,6 +28,9 @@ export const useAddUser = () => useMutation(act(type({ user: User }), "POST", "a
 export const useRemoveUser = () => useMutation(act(Ok, "POST", "auth/remove", [["auth", "users"]])());
 
 export const useChangePassword = () => useMutation(act(Ok, "POST", "auth/password")());
+const Share = type({ share: "boolean" });
+export const useShareStats = () => useQuery({ queryKey: ["auth", "share-stats"], queryFn: () => api(Share, "GET", "auth/share-stats") });
+export const useSetShareStats = () => useMutation(act(Share, "POST", "auth/share-stats", [["auth", "share-stats"]])());
 const JoinKey = type({ key: "string", fixed: "boolean" });
 export const useJoinKey = () => useQuery({ queryKey: ["auth", "join-key"], queryFn: () => api(JoinKey, "GET", "auth/join-key") });
 export const useNewJoinKey = () => useMutation(act(JoinKey, "POST", "auth/join-key", [["auth", "join-key"]])());

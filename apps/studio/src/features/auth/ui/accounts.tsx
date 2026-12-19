@@ -6,7 +6,7 @@ import { Err } from "@/shared/components/bits";
 import { Field } from "@/shared/components/field";
 import { Panel } from "@/features/settings/ui/panel";
 import { CopyButton } from "@/shared/components/copy-button";
-import { signOut, useAddUser, useAuthStatus, useChangePassword, useJoinKey, useNewJoinKey, useRemoveUser, useUsers } from "@/features/auth/io/hooks";
+import { signOut, useAddUser, useAuthStatus, useChangePassword, useJoinKey, useNewJoinKey, useRemoveUser, useSetShareStats, useShareStats, useUsers } from "@/features/auth/io/hooks";
 
 function Members() {
   const users = useUsers(true), add = useAddUser(), remove = useRemoveUser();
@@ -58,6 +58,19 @@ function JoinKey() {
   );
 }
 
+function ShareStats() {
+  const { data, error } = useShareStats(), set = useSetShareStats();
+  return (
+    <Panel title="Community" note="Anonymous: model shape, settings, losses, duration and public Hugging Face datasets of each finished run. Never your own data, names or files. Runs already sent stay there.">
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" className="accent-primary" checked={data?.share ?? false} disabled={!data || set.isPending} onChange={(e) => set.mutate({ shareStats: e.target.checked })} />
+        Share finished training runs
+      </label>
+      <Err m={set.error ? set : { error }} />
+    </Panel>
+  );
+}
+
 export function Accounts() {
   const user = useAuthStatus().data?.user;
   if (!user) return null;
@@ -67,7 +80,7 @@ export function Accounts() {
         <div><Button variant="outline" onClick={() => void signOut()}><LogOut /> Sign out</Button></div>
       </Panel>
       <Password />
-      {user.role === "owner" && <><Members /><JoinKey /></>}
+      {user.role === "owner" && <><Members /><JoinKey /><ShareStats /></>}
     </>
   );
 }

@@ -13,6 +13,7 @@ import { Swarm } from "./features/gossip/index.ts";
 import { checkSource, defaultPolicy, type DeletionRequest, type Manifest, type Policy } from "./features/governance/index.ts";
 import { type HfJob } from "./features/datasets/io/huggingface.ts";
 import { openDb } from "./features/db/index.ts";
+import { report, summarize } from "./features/telemetry/index.ts";
 import { mcpPool, type McpServer } from "./features/mcp/io/client.ts";
 import { bench, bottleneck } from "./features/bench/index.ts";
 import { applyAdapter, getWeights, readAdapter, saveAdapter, type GPT } from "./features/model/index.ts";
@@ -209,6 +210,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
       if (!c.done) return;
       const label = `${mix.id}${rank ? " (LoRA)" : ""}`;
       try {
+        void report(accounts.sharesStats(), summarize(c, { tokenizer, strategy: b.strategy, resumed: !!base && !rank, local: procs.length })); // only when the owner opted in; not awaited
         await recordPerf(`${mix.id}${rank ? "+lora" : ""}`);
         const id = `${mix.id}-${Date.now().toString(36)}`;
         mkdirSync(runsDir, { recursive: true }); // the loss curve next to the checkpoint, so it can be downloaded later: GET /api/run/loss?name=<id>

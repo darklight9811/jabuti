@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { addEntry, deleteEntry, describeSource, folderSource, fromGit, fromText, entryTotals, pageEntries, loadWorkspace, saveDataset, readEntry, saveWorkspace, scrape } from "../index.ts";
 import { PRESETS } from "../../bilingual/index.ts";
 import { generate } from "../../inference/index.ts";
-import { hfInfo, runImport, searchHf, type HfJob } from "../io/huggingface.ts";
+import { hfInfo, openParquet, runImport, searchHf, textColumn, type HfJob } from "../io/huggingface.ts";
 import { generateText } from "../io/openrouter.ts";
 import { getWeights, loadGPT2 } from "../../model/index.ts";
 import { ensureTokenizers, get, list, register } from "../../tokenizers/index.ts";
@@ -110,6 +110,12 @@ export const routes = (c: Ctx) => async (key: string, q: URLSearchParams, body: 
         }
         const info = await hfInfo(id), sp = info.splits.find((x) => x.config === (body.config ?? x.config) && x.split === (body.split ?? "train")) ?? info.splits.find((x) => x.config === (body.config ?? x.config));
         if (!sp) throw new Error("no such config or split");
+        if (body.stream) { // nothing to copy: check the column exists now, so a mistake shows here and not when a run starts
+          const column = textColumn(await openParquet(sp.files[0]!), String(body.column ?? "").trim(), sp.files[0]!.filename);
+          const cur = await loadWorkspace(workspacePath);
+          await saveWorkspace(workspacePath, { ...cur, sources: [...cur.sources, { id: name, kind: "huggingface", modality: "text", dataset: id, config: sp.config, split: sp.split, column, license: source.license, origin: `huggingface:${id} (${sp.config}/${sp.split}, column ${column})` }] });
+          return json({ id: name, bytes: 0, files: sp.files.length });
+        }
         const hjob = enqueue(c, "huggingface", name, id, async (j) => {
           rmSync(dir, { recursive: true, force: true }); // a retry starts clean: the shards of the failed attempt would otherwise be duplicated
           await runImport(j, { files: sp.files, dir, column: j.column || undefined, maxRows: +body.maxRows || undefined });

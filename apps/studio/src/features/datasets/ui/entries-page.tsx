@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useDatasets } from "@/features/datasets/io/hooks";
 import { datasetSize } from "@/features/datasets/helpers/format";
 import { ConfigButton } from "@/features/datasets/ui/source-config";
+import { HfMark } from "@/features/datasets/ui/hf-mark";
 
 /** All datasets with their headline numbers; folder datasets open their entries. */
 export function EntriesPage() {
@@ -24,7 +25,7 @@ export function EntriesPage() {
           <TableHeader><TableRow><TableHead>Dataset</TableHead><TableHead>Type</TableHead><TableHead className="text-right">Entries</TableHead><TableHead className="text-right">Size</TableHead><TableHead>Licence</TableHead><TableHead className="hidden w-full lg:table-cell">Origin</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>{data.map((d) => (
             <TableRow key={d.id}>
-              <TableCell className="font-mono font-medium whitespace-nowrap">{d.id}{d.dedup && <Badge variant="outline" className="ml-2">dedup</Badge>}</TableCell>
+              <TableCell className="font-mono font-medium whitespace-nowrap">{d.id}{d.dedup && <Badge variant="outline" className="ml-2">dedup</Badge>}<HfMark kind={d.kind} origin={d.origin} /></TableCell>
               <TableCell className="whitespace-nowrap text-muted-foreground">{d.modality} {d.kind}</TableCell>
               <TableCell className="text-right tabular-nums">{d.entries ?? "–"}</TableCell>
               <TableCell className="text-right whitespace-nowrap text-muted-foreground tabular-nums">{d.bytes == null ? "–" : datasetSize(d.bytes)}</TableCell>
