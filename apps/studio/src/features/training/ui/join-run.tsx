@@ -5,6 +5,7 @@ import { Err } from "@/shared/components/bits";
 import { Field } from "@/shared/components/field";
 import { useFields } from "@/shared/lib/form";
 import { useJoinRun } from "@/features/training/io/hooks";
+import { splitJoinLink } from "@/features/training/helpers/join-link";
 
 /** Lend this model server's machine to a run hosted by another one. */
 export function JoinRun({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -30,11 +31,20 @@ export function JoinRun({ open, onClose }: { open: boolean; onClose: () => void 
           className="grid gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            join.mutate({ url: f.v.url, key: f.v.key, workers: f.num("workers") }, { onSuccess: close });
+            join.mutate({ url: splitJoinLink(f.v.url).url, key: f.v.key, workers: f.num("workers") }, { onSuccess: close });
           }}
         >
-          <Field label="Host address" hint="Shown on the host's run card.">
-            <Input placeholder="http://192.168.0.10:3000" required {...f.bind("url")} />
+          <Field label="Host address" hint="Or paste the link the host shared: it fills in the join key too.">
+            <Input
+              placeholder="http://192.168.0.10:3000"
+              required
+              autoFocus
+              value={f.v.url}
+              onChange={(e) => {
+                const url = e.target.value;
+                f.set((p) => ({ ...p, url, key: splitJoinLink(url).key ?? p.key }));
+              }}
+            />
           </Field>
           <Field label="Join key" hint="The host's owner finds it under Settings, Account.">
             <Input type="password" autoComplete="off" {...f.bind("key")} />

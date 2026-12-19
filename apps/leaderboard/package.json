@@ -7,7 +7,11 @@
     "typecheck": "bun check --no-script"
   },
   "dependencies": {
-    "@jabuti/server": "workspace:*"
+    "@jabuti/server": "workspace:*",
+    "three": "^0.187.0"
   },
-  "devDependencies": { "@types/bun": "latest", "typescript": "latest" }
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "latest"
+  }
 }

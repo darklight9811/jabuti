@@ -1,9 +1,9 @@
+import { cliCommand } from "./self.ts";
 import { addPath, chunkRoutes, ChunkStore, type Kind } from "./features/chunks/index.ts";
 import { joinHeaders, makeAuth } from "./features/auth/index.ts";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { cleanCopy, loadWorkspace, openSource } from "./features/datasets/index.ts";
 import { T } from "./features/onboarding/index.ts";
 import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig } from "./features/distributed/index.ts";
@@ -21,7 +21,6 @@ import { ensureTokenizers, get } from "./features/tokenizers/index.ts";
 import { backends, registerCuda, registerNative, useBackend } from "./features/tensor/index.ts";
 import { loadCheckpoint, saveCheckpoint } from "./features/training/index.ts";
 
-const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
 export const json = (x: unknown, status = 200) => Response.json(x, { status });
 
 /** JSON API. Also hosts the coordinator of the running job, so external workers can join the same port. */
@@ -285,7 +284,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     const env = { ...process.env, JABUTI_CHUNKS: join(root, "worker-chunks"), JABUTI_CACHE: join(root, "worker-cache"), ...(key ? { JABUTI_JOIN_KEY: key } : {}) }; // workers keep their own store: assets reach them over the network
     return Array.from({ length: n }, () => {
       // not --aot: it re-checks the program on every start (2s against 0.2s), and a short run would end before all its workers joined
-      const p = Bun.spawn([process.execPath, cli, "worker", "--url", url, flag], { stdout: "ignore", stderr: "pipe", env });
+      const p = Bun.spawn([...cliCommand(), "worker", "--url", url, flag], { stdout: "ignore", stderr: "pipe", env });
       const stderr = new Response(p.stderr).text(); // read as it comes (a full pipe would block the worker); it says why a worker died
       void p.exited.then(async (code) => {
         if (!stopped.has(p) && !done() && code)

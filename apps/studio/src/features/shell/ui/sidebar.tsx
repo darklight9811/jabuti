@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { Activity, Bell, MessageSquare, Plus } from "lucide-react";
+import { Activity, Bell, MessageSquare, Plus, User } from "lucide-react";
 import { mb } from "@/shared/lib/format";
 import { Logo } from "@/shared/components/logo";
+import { useAuthStatus } from "@/features/auth/io/hooks";
 import { NAV_GROUPS } from "@/features/shell/domain/nav";
 import { useNotifications } from "@/features/notifications/io/hooks";
 import { useOperations } from "@/features/operations/io/hooks";
@@ -23,20 +24,32 @@ function ChatButton() {
   );
 }
 
-/** Bottom of the sidebar: notifications (how many are unseen) and operations (how many are running). */
+/** Bottom of the sidebar: operations (how many are running), then who is signed in beside the notifications bell. */
 function OperationsLink() {
   const n = useOperations().ops.length,
-    unread = useNotifications().data?.unread ?? 0;
+    unread = useNotifications().data?.unread ?? 0,
+    user = useAuthStatus().data?.user;
   return (
     <div className="mt-auto grid gap-2 border-t pt-3">
-      <Link to="/notifications" className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent" activeProps={{ className: "bg-accent font-medium" }}>
-        <Bell className={`size-4 ${unread > 0 ? "text-destructive" : "text-muted-foreground"}`} /> <span className="flex-1">Notifications</span>
-        {unread > 0 && <span className="rounded-full bg-destructive px-2 text-xs text-white">{unread}</span>}
-      </Link>
       <Link to="/operations" className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent" activeProps={{ className: "bg-accent font-medium" }}>
         <Activity className={`size-4 ${n > 0 ? "animate-pulse text-primary" : "text-muted-foreground"}`} /> <span className="flex-1">Operations</span>
         {n > 0 && <span className="rounded-full bg-primary px-2 text-xs text-primary-foreground">{n}</span>}
       </Link>
+      <div className="flex items-center gap-2">
+        <Link to="/settings" title="Your account" className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-accent">
+          <User className="size-4 shrink-0 text-muted-foreground" /> <span className="truncate">{user?.name}</span>
+        </Link>
+        <Link
+          to="/notifications"
+          title="Notifications"
+          aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+          className="relative shrink-0 rounded-md border p-2 hover:bg-accent"
+          activeProps={{ className: "bg-accent" }}
+        >
+          <Bell className={`size-4 ${unread > 0 ? "text-destructive" : "text-muted-foreground"}`} />
+          {unread > 0 && <span className="absolute -top-1.5 -right-1.5 rounded-full bg-destructive px-1.5 text-[10px] text-white">{unread}</span>}
+        </Link>
+      </div>
     </div>
   );
 }

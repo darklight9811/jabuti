@@ -72,7 +72,8 @@ const fetch = async (req: Request, s: Bun.Server<undefined>) => {
   return out;
 };
 
-if (import.meta.main) {
+export const listen = () => {
   Bun.serve({ port, hostname: host, websocket: legacy.websocket, fetch, ...COORDINATOR_LIMITS });
   console.log(`jabuti model server on ${url}`);
-}
+};
+if (import.meta.main) listen();

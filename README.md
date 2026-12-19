@@ -55,6 +55,10 @@ Run everything from the repo root (`data/`, `docs/` and `bench/` paths are relat
 
 ## 🚀 Quick start
 
+**Without installing anything:** download the file for your system from the [latest release](https://github.com/darklight9811/jabuti/releases/latest) and run it, then open http://localhost:3001. It keeps your data in a `data/` folder beside where you run it. On macOS and Linux, allow it to run first (`chmod +x jabuti-*`; macOS also asks you to approve it in Privacy & Security). The Rust kernels are not inside: point `JABUTI_NATIVE` at the library from the same release to use them.
+
+**From source:**
+
 You need [Git](https://git-scm.com) and [Bun](https://bun.sh). Rust and an NVIDIA GPU are optional.
 
 ```sh

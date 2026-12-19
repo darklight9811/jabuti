@@ -48,8 +48,8 @@ const HOME_CSS = `body{overflow-x:hidden}
 background:linear-gradient(var(--line) 1px,transparent 1px) 0 0/100% 48px,linear-gradient(90deg,var(--line) 1px,transparent 1px) 0 0/48px 100%;
 -webkit-mask-image:linear-gradient(transparent,#000 70%);mask-image:linear-gradient(transparent,#000 70%);animation:floor 2.4s linear infinite}
 @keyframes floor{to{background-position:0 48px,0 0}}
-canvas{position:absolute;right:-4%;top:0;width:62%;height:100%}
-.hero .wrap{position:relative;width:100%;pointer-events:none}.hero .wrap>*{max-width:34rem}.hero a{pointer-events:auto}
+canvas{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.hero .wrap{position:relative;width:100%}.hero .wrap>*{max-width:34rem}
 h1{font-size:clamp(2.6rem,7vw,5rem);line-height:1.02;letter-spacing:-.03em;margin:0 0 1rem}
 h2{font-size:clamp(1.6rem,3.5vw,2.4rem);letter-spacing:-.02em;margin:0 0 .3rem}
 .lead{color:var(--mute);font-size:1.15rem;margin:0 0 1.6rem}.actions{display:flex;gap:.8rem;flex-wrap:wrap}
@@ -70,35 +70,14 @@ background:linear-gradient(180deg,color-mix(in srgb,var(--tone) 45%,#081c2c),#08
 .bars{display:flex;gap:.6rem;flex-wrap:wrap;justify-content:center}
 .empty{text-align:center;border:1px dashed var(--line);border-radius:1.2rem;padding:2.5rem 1.5rem}
 .js .reveal{opacity:0;transform:perspective(900px) translateY(40px) rotateX(12deg);transition:opacity .7s,transform .7s}.js .reveal.in{opacity:1;transform:none}
-@media (max-width:760px){canvas{width:100%;right:0;opacity:.35}.box{font-size:1.8rem}}
+.ways{display:grid;gap:1.2rem;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr))}.ways>div{min-width:0;padding:1.4rem;border:1px solid var(--line);border-radius:1.2rem;background:var(--card)}
+.ways h3{margin:0 0 .6rem}pre{overflow-x:auto;background:#02060f;border:1px solid var(--line);border-radius:.6rem;padding:.8rem 1rem}
+@media (max-width:760px){.box{font-size:1.8rem}}
 @media (prefers-reduced-motion:reduce){.floor{animation:none}.js .reveal{opacity:1;transform:none;transition:none}}`;
 
-/** The page's only script: a turning tortoise shell (hexagons on a dome), cards that lean to the pointer, and numbers that count up. */
+/** The inline script: cards that lean to the pointer, sections that rise into view and numbers that count up. The 3D backdrop is scene.js. */
 export const SCRIPT = `(()=>{
-const still=matchMedia("(prefers-reduced-motion: reduce)").matches,canvas=document.querySelector("canvas"),g=canvas.getContext("2d");
-const R=6,cells=[];
-for(let q=-R;q<=R;q++)for(let r=-R;r<=R;r++){const x=1.5*q,z=Math.sqrt(3)*(r+q/2);if(Math.hypot(x,z)<=8.4)cells.push([x,z])}
-const dome=(x,z)=>[x,5.4*Math.sqrt(Math.max(0,1-(x*x+z*z)/90))-2,z];
-let mx=0,my=0,w=0,h=0;
-const size=()=>{const d=devicePixelRatio||1;w=canvas.clientWidth;h=canvas.clientHeight;canvas.width=w*d;canvas.height=h*d;g.setTransform(d,0,0,d,0,0)};
-addEventListener("resize",()=>{size();if(still)draw(0)});
-addEventListener("pointermove",e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5});
-function draw(t){
-  const a=t/6000+mx*1.2,b=.62+my*.5,s=Math.min(w,h)/21;
-  const at=([x,y,z])=>{const X=x*Math.cos(a)-z*Math.sin(a),Z=x*Math.sin(a)+z*Math.cos(a),Y=y*Math.cos(b)+Z*Math.sin(b),D=Z*Math.cos(b)-y*Math.sin(b),p=30/(30+D);return[w/2+X*s*p,h/2-Y*s*p,D]};
-  g.clearRect(0,0,w,h);
-  const hexes=cells.map(([x,z],i)=>({i,d:at(dome(x,z))[2],p:[0,1,2,3,4,5].map(k=>at(dome(x+.9*Math.cos(k*Math.PI/3),z+.9*Math.sin(k*Math.PI/3))))})).sort((m,n)=>n.d-m.d);
-  for(const c of hexes){
-    const near=Math.max(0,Math.min(1,(8-c.d)/16)),warm=c.i%11===0,pulse=.5+.5*Math.sin(t/700+c.i);
-    g.beginPath();c.p.forEach(([x,y],k)=>k?g.lineTo(x,y):g.moveTo(x,y));g.closePath();
-    g.fillStyle=warm?"rgba(255,200,87,"+(.15+.35*pulse*near)+")":"rgba(20,120,150,"+(.08+.3*near)+")";g.fill();
-    g.strokeStyle="rgba(61,232,255,"+(.2+.7*near)+")";g.lineWidth=1+near;g.stroke();
-  }
-  for(let i=0;i<14;i++){const o=t/(1800+i*90)+i*2.4,[x,y,d]=at([10.5*Math.cos(o),Math.sin(o*1.7+i)*2.4,10.5*Math.sin(o)]);
-    g.fillStyle=["#34f5c5","#3de8ff","#a78bfa"][i%3];g.shadowColor=g.fillStyle;g.shadowBlur=14;g.beginPath();g.arc(x,y,d<0?3.4:2,0,7);g.fill();g.shadowBlur=0}
-}
-size();
-if(still)draw(0);else requestAnimationFrame(function loop(t){if(scrollY<innerHeight)draw(t);requestAnimationFrame(loop)});
+const still=matchMedia("(prefers-reduced-motion: reduce)").matches;
 if(!still)for(const c of document.querySelectorAll(".card")){
   c.addEventListener("pointermove",e=>{const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
     for(const[k,v]of[["--rx",(.5-y)*14+"deg"],["--ry",(x-.5)*14+"deg"],["--mx",x*100+"%"],["--my",y*100+"%"]])c.style.setProperty(k,v)});
@@ -156,9 +135,10 @@ export const home = (all: Run[]) => {
     "jabuti community",
     HOME_CSS,
     `${header("/data", "All the data")}
-<div class="hero"><div class="floor"></div><canvas aria-hidden="true"></canvas><div class="wrap"><h1>Train together,<br><span class="grad">learn together.</span></h1>
+<canvas aria-hidden="true" data-helpers="${all.reduce((n, r) => n + helpers(r), 0)}"></canvas>
+<div class="hero"><div class="floor"></div><div class="wrap"><h1>Train together,<br><span class="grad">learn together.</span></h1>
 <p class="lead">Real training runs of jabuti, an LLM grown from scratch, shared anonymously so the next person can start from settings that already work.</p>
-<div class="actions"><a class="btn hot" href="#best">See what helps</a><a class="btn" href="/data">Browse every run</a></div></div></div>
+<div class="actions"><a class="btn hot" href="#best">See what helps</a><a class="btn" href="#install">Use it yourself</a><a class="btn" href="/data">Browse every run</a></div></div></div>
 <main class="wrap"><section>${stats}</section>
 <section class="reveal"><h2>Recipes to borrow</h2><p class="sub">Runs from scratch that reached a low loss${ranked.length ? ` with the ${tokenizer} tokenizer` : ""}. Copy their settings as a starting point.</p>${recipes ? `<div class="podium">${recipes}</div>` : `<div class="empty">🌱 No recipes yet. The first shared run helps everyone after it.</div>`}</section>
 <section id="best" class="reveal"><h2>Best settings so far</h2><p class="sub">The value with the lowest median loss. Runs train on different data, so treat it as a hint.</p>${best ? `<div class="cards">${best}</div>` : `<div class="empty">Nothing to compare yet: it takes runs with different settings.</div>`}</section>
@@ -171,9 +151,16 @@ ${
         .join("")}</div></section>`
     : ""
 }
-<section class="reveal"><h2>Lend a hand</h2><p class="sub">Tick “Share my training runs” when you create your jabuti account, or turn it on in Settings, then finish a run. You can also lend your machine to a friend\'s run with their join key.</p><a class="btn hot" href="https://github.com/darklight9811/jabuti">Get jabuti</a></section></main>
+<section class="reveal"><h2>Lend a hand</h2><p class="sub">Tick “Share my training runs” when you create your jabuti account, or turn it on in Settings, then finish a run. You can also lend your machine to a friend\'s run with their join key.</p><a class="btn hot" href="#install">Get jabuti</a></section>
+<section id="install" class="reveal"><h2>Use it yourself</h2><p class="sub">Train your own model on your own machine. Free and open source.</p><div class="ways">
+<div><h3>Download and run</h3><ol><li>Get the file for your system from the <a href="https://github.com/darklight9811/jabuti/releases/latest">latest release</a> (Windows, macOS or Linux).</li><li>Run it. On macOS and Linux, first allow it with <code>chmod +x jabuti-*</code>.</li><li>Open <code>http://localhost:3001</code> and create your account.</li></ol></div>
+<div><h3>Or from source</h3><p>With <a href="https://git-scm.com">Git</a> and <a href="https://bun.sh">Bun</a> 1.5:</p><pre>git clone https://github.com/darklight9811/jabuti.git
+cd jabuti
+bun install
+bun run serve    # first terminal
+bun run studio   # second terminal</pre></div></div></section></main>
 <footer class="wrap">Only model shape, settings, losses, duration and public dataset names are collected.</footer>
-<script>${SCRIPT}</script>`,
+<script>${SCRIPT}</script><script type="module" src="/scene.js"></script>`,
   );
 };
 

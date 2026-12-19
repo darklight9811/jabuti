@@ -15,4 +15,4 @@ jobs:
       - run: bun run bench -- --tolerance 0.6
       # the image compiles ahead of time: build it and ask it for a page before it gets deployed
       - run: docker build -f apps/leaderboard/Dockerfile -t leaderboard .
-      - run: docker run -d -p 3002:3002 leaderboard && curl -sf --retry 10 --retry-all-errors --retry-delay 1 http://localhost:3002/ > /dev/null
+      - run: docker run -d -p 3002:3002 leaderboard && curl -sf --retry 10 --retry-all-errors --retry-delay 1 http://localhost:3002/ > /dev/null && curl -sf http://localhost:3002/scene.js http://localhost:3002/three.js http://localhost:3002/three.core.js > /dev/null
