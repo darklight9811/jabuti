@@ -8,14 +8,12 @@ import { Badge } from "@/shared/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { HfHit } from "@/features/datasets/domain/schemas";
 import { useHfSearch } from "@/features/datasets/io/hooks";
-import { HfImport } from "@/features/datasets/ui/hf-import";
-import { HfJobs } from "@/features/datasets/ui/hf-jobs";
 
-/** Search public Hugging Face datasets and copy one into a dataset here. Listing is metadata only; the licence of each dataset decides what you may do with its text. */
-export function HuggingFace() {
-  const [q, setQ] = useState(""),
-    [pick, setPick] = useState<HfHit | null>(null);
-  const search = useHfSearch();
+/** Search public Hugging Face datasets and pick one. Listing is metadata only; the licence of each dataset decides what you may do with its text. `term` is the submitted search. */
+export function HuggingFace({ term, onTerm, onPick }: { term: string; onTerm: (term: string) => void; onPick: (hit: HfHit) => void }) {
+  const [q, setQ] = useState(term);
+  const search = useHfSearch(term);
+  const popular = !!search.data?.some((x) => x.runs);
   return (
     <div className="grid gap-4">
       <Card>
@@ -25,8 +23,12 @@ export function HuggingFace() {
             Hugging Face datasets
           </CardTitle>
           <CardDescription>
-            Search the public catalogue, most downloaded first. The text is copied in the background, all of it or the first rows you choose, and only from open datasets: gated and private ones need
-            an account and are not supported. Each dataset has its own licence, so check it before training; the licence tag is saved with the dataset.
+            {term.trim()
+              ? "Search results, most downloaded first."
+              : popular
+                ? "What jabuti users train on most. Search for anything else."
+                : "The most downloaded datasets on Hugging Face. Search for anything else."}{" "}
+            Only open datasets work: gated and private ones need an account.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
@@ -34,12 +36,12 @@ export function HuggingFace() {
             className="flex gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              search.mutate(q);
+              onTerm(q);
             }}
           >
-            <Input placeholder="e.g. portuguese, wikipedia, instructions (empty lists the most popular)" value={q} onChange={(e) => setQ(e.target.value)} />
-            <Button type="submit" disabled={search.isPending}>
-              {search.isPending ? <Loader2 className="animate-spin" /> : <Search />}Search
+            <Input placeholder="e.g. portuguese, wikipedia, instructions" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Button type="submit" disabled={search.isFetching}>
+              {search.isFetching ? <Loader2 className="animate-spin" /> : <Search />}Search
             </Button>
           </form>
           {search.error && <p className="text-sm text-destructive">{search.error.message}</p>}
@@ -52,6 +54,7 @@ export function HuggingFace() {
                   <TableHead>Licence</TableHead>
                   <TableHead>Language</TableHead>
                   <TableHead className="text-right">Downloads</TableHead>
+                  {popular && <TableHead className="text-right whitespace-nowrap">jabuti runs</TableHead>}
                   <TableHead />
                 </TableRow>
               </TableHeader>
@@ -78,8 +81,9 @@ export function HuggingFace() {
                       {x.languages.length > 3 ? "…" : ""}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{x.downloads.toLocaleString()}</TableCell>
+                    {popular && <TableCell className="text-right tabular-nums">{x.runs?.toLocaleString()}</TableCell>}
                     <TableCell className="w-px">
-                      <Button size="sm" variant="ghost" className="h-7 px-2" disabled={x.gated} title={x.gated ? "Gated: needs an account" : undefined} onClick={() => setPick(x)}>
+                      <Button size="sm" variant="ghost" className="h-7 px-2" disabled={x.gated} title={x.gated ? "Gated: needs an account" : undefined} onClick={() => onPick(x)}>
                         {x.gated ? "Gated" : "Use"}
                       </Button>
                     </TableCell>
@@ -90,8 +94,6 @@ export function HuggingFace() {
           )}
         </CardContent>
       </Card>
-      {pick && <HfImport key={pick.id} pick={pick} />}
-      <HfJobs />
     </div>
   );
 }

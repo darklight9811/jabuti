@@ -11,6 +11,10 @@ export interface Tokens {
   read(start: number, n: number): Int32Array;
 }
 
+/** Closes every text document in training data, so the model learns where an answer or a page ends. The chat stops replying at it. */
+export const END_OF_DOCUMENT = "<|fim|>";
+export const encodeDocument = (tok: Tokenizer<any>, raw: unknown) => tok.encode(tok.modality === "text" ? `${raw}${END_OF_DOCUMENT}` : raw);
+
 export const inMemory = (a: Int32Array): Tokens => ({ length: a.length, read: (s, n) => a.subarray(s, s + n) });
 
 const fromFile = (path: string): Tokens => ({
@@ -33,7 +37,7 @@ const MAX_TOKENS = () => +(process.env.JABUTI_MAX_TOKENS ?? 256_000_000);
 
 /** What the tokens depend on besides the config: the files themselves, and the tokenizer's behaviour. */
 const fingerprint = (c: SourceConfig, tok: Tokenizer<any>) => {
-  const h = new Bun.CryptoHasher("sha256").update(JSON.stringify(c)).update(`|${tok.id}|${tok.vocabSize}|${MAX_TOKENS()}|`);
+  const h = new Bun.CryptoHasher("sha256").update(JSON.stringify(c)).update(`|${tok.id}|${tok.vocabSize}|${MAX_TOKENS()}|${END_OF_DOCUMENT}|`);
   if (c.kind === "folder" || c.kind === "parallel")
     for (const f of [...new Bun.Glob("**/*").scanSync({ cwd: c.path, onlyFiles: true })].sort()) {
       const s = statSync(join(c.path, f));
@@ -65,7 +69,7 @@ export const streamTokens = async (c: Extract<SourceConfig, { kind: "huggingface
       for (const raw of r.value) {
         const s = clean({ id: c.id, modality: "text", raw });
         if (s) {
-          const ids = tok.encode(s.raw);
+          const ids = encodeDocument(tok, s.raw);
           parts.push(ids);
           n += ids.length;
         }
@@ -122,7 +126,7 @@ export const cachedTokens = async (c: SourceConfig, tok: Tokenizer<any>, dir: st
   let n = 0;
   try {
     for await (const s of openSource(c).samples()) {
-      const ids = tok.encode(s.raw);
+      const ids = encodeDocument(tok, s.raw);
       writeSync(fd, new Uint8Array(ids.buffer, ids.byteOffset, ids.byteLength));
       if ((n += ids.length) >= max) break;
     }

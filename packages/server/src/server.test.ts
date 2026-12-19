@@ -682,3 +682,43 @@ test("api: a streamed reply grows line by line and ends with the whole answer", 
   expect(lines.at(-1)).toMatchObject({ done: true, text: whole.text, promptTokens: 3 });
   s.stop();
 });
+
+test("api: pause a run, resume it, then continue the finished model", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-pause-")),
+    s = startServer({ auth: false, port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  const until = async (ok: (j: any) => boolean) => {
+    for (let i = 0; i < 300; i++) {
+      const j = await call("GET", "job");
+      if (ok(j)) return j;
+      await Bun.sleep(100);
+    }
+    throw new Error("timed out");
+  };
+  await call("PUT", "workspace", {
+    sources: [{ id: "t", kind: "inline", modality: "text", text: "abcabcabc ".repeat(40) }],
+    mixtures: [{ id: "m", entries: [{ source: "t", weight: 1, tokenizer: "text/bytes" }] }],
+  });
+  const body = { mixture: "m", steps: 2000, strategy: "sync", workers: 1, batch: 2, ctx: 8, dim: 16, heads: 2, layers: 1, lr: 0.003 };
+  await call("POST", "train", body);
+  await until((j) => j.step >= 5);
+  // the model can be tried as it is, without stopping the run
+  expect((await call("GET", "state")).training).toBe(true);
+  expect((await call("POST", "generate", { model: "training", prompt: "ab", n: 3, temperature: 0.5 })).text.length).toBeGreaterThan(0);
+  await call("POST", "pause", {});
+  expect((await call("POST", "generate", { model: "training", prompt: "ab", n: 3, temperature: 0.5 })).error).toContain("no training run");
+  expect(await call("GET", "job")).toBeNull();
+  const [paused] = await call("GET", "paused");
+  expect(paused).toMatchObject({ name: "m", steps: 2000 });
+  expect(paused.step).toBeGreaterThanOrEqual(5);
+  await call("POST", "resume", { id: paused.id });
+  expect((await call("GET", "job")).step).toBeGreaterThanOrEqual(paused.step);
+  await until((j) => j.done);
+  for (let i = 0; i < 100 && !(await call("GET", "runs")).length; i++) await Bun.sleep(100);
+  const runs = await call("GET", "runs");
+  expect(runs.map((r: any) => r.name)).toEqual([paused.id]);
+  expect(await call("GET", "paused")).toEqual([]);
+  expect(await call("POST", "train", { ...body, steps: 3, init: `run:${paused.id}` })).toEqual({ ok: true });
+  await until((j) => j.done);
+  s.stop();
+}, 60_000);

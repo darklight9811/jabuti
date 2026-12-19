@@ -2,10 +2,19 @@ import { bench } from "../../bench/index.ts";
 import { Accountant, rosterTag, type Roster } from "../../privacy/index.ts";
 import { copyBase, GPT, getWeights, setWeights } from "../../model/index.ts";
 import { backends } from "../../tensor/index.ts";
-import { AdamW, applyGrads, applyOuter, lrAt, NesterovSGD } from "../../training/index.ts";
+import { AdamW, applyGrads, applyOuter, lrAt, NesterovSGD, type AdamSnapshot } from "../../training/index.ts";
 import { decodePayload, type Payload } from "../helpers/codecs.ts";
 import type { Joined, JobConfig, Update, WorkerStats } from "../domain/protocol.ts";
 import type { Hub, Strategy } from "../domain/strategy.ts";
+
+export interface Snapshot {
+  step: number;
+  weights: Float32Array;
+  adam?: AdamSnapshot;
+  outer?: Float32Array;
+  history: { step: number; loss: number; at: number }[];
+  zs: number[];
+}
 
 /** Owns the authoritative weights + optimizer. Transport-agnostic: transports just call join/push. */
 export class Coordinator implements Hub {
@@ -68,6 +77,19 @@ export class Coordinator implements Hub {
   reroster(drop: string[]) {
     const r = this.roster();
     this.ros = { step: this.step, epoch: r.epoch + 1, frozen: true, keys: Object.fromEntries(Object.entries(r.keys).filter(([w]) => !drop.includes(w))) };
+  }
+
+  /** Everything that changes during training, so a paused run continues as if it had never stopped. */
+  snapshot(): Snapshot {
+    return { step: this.step, weights: getWeights(this.model, true), adam: this.opt.save(), outer: this.outer?.save(), history: this.history.slice(), zs: this.accountant.zs.slice() };
+  }
+  restore(s: Snapshot) {
+    setWeights(this.model, s.weights, true);
+    if (s.adam) this.opt.load(s.adam);
+    if (s.outer) this.outer?.load(s.outer);
+    this.step = s.step;
+    this.history.push(...s.history);
+    for (const z of s.zs) this.accountant.add(z);
   }
 
   update(): Update {

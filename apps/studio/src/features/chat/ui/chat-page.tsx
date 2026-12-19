@@ -83,10 +83,10 @@ export function ChatPage() {
     ? (tools.data ?? []).filter((s) => !s.error && (!st.toolServers.length || st.toolServers.includes(s.server))).flatMap((s) => s.tools.map((tool) => ({ server: s.server, tool })))
     : [];
   // the saved choice can point to a model that was deleted since
-  const gone = !!data && st.model !== "latest" && ![...data.runs.map((r) => `run:${r}`), ...data.bases.map((b) => `base:${b}`), ...data.adapters.map((a) => `adapter:${a.name}`)].includes(st.model);
+  const gone = !!data && st.model !== "latest" && !(st.model === "training" && data.training) && ![...data.runs.map((r) => `run:${r}`), ...data.bases.map((b) => `base:${b}`), ...data.adapters.map((a) => `adapter:${a.name}`)].includes(st.model);
   const model = gone ? "latest" : st.model;
   const textSources = data?.workspace.sources.filter((s) => s.modality === "text") ?? [];
-  const can = !!data && data.runs.length + data.bases.length + data.adapters.length > 0;
+  const can = !!data && (!!data.training || data.runs.length + data.bases.length + data.adapters.length > 0);
   const active = chats.find((c) => c.id === activeId) ?? null,
     msgs = active?.msgs ?? [],
     last = msgs.at(-1);
@@ -337,7 +337,7 @@ export function ChatPage() {
           <div className="hidden min-w-0 flex-1 md:block">
             <h1 className="truncate text-lg font-semibold">{active?.title ?? "New chat"}</h1>
             <p className="text-xs text-muted-foreground">
-              {model === "latest" ? "latest run" : model}
+              {model === "latest" ? "latest run" : model === "training" ? "run in progress" : model}
               {loadBase() ? " · base prompt" : ""}
               {st.rag ? " · my data" : ""}
               {st.think ? " · reasoning" : ""}

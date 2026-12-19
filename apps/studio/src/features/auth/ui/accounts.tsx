@@ -7,7 +7,7 @@ import { Err } from "@/shared/components/bits";
 import { Field } from "@/shared/components/field";
 import { Panel } from "@/features/settings/ui/panel";
 import { CopyButton } from "@/shared/components/copy-button";
-import { signOut, useAddUser, useAuthStatus, useChangePassword, useJoinKey, useNewJoinKey, useRemoveUser, useSetShareStats, useShareStats, useUsers } from "@/features/auth/io/hooks";
+import { signOut, useAddUser, useAuthStatus, useChangePassword, useJoinKey, useNewJoinKey, useRemoveUser, useSetShareStats, useShareStats, useUsers, useScriptToken } from "@/features/auth/io/hooks";
 
 function Members() {
   const users = useUsers(true),
@@ -104,6 +104,33 @@ function Password() {
   );
 }
 
+function ScriptToken() {
+  const make = useScriptToken();
+  const token = (make.data as { token?: string } | undefined)?.token;
+  return (
+    <Panel title="Script token" note="For the command line and your own scripts: set it as JABUTI_TOKEN, or send it as a Bearer token. It can do everything you can, so keep it private. Lasts a year.">
+      {token && (
+        <>
+          <div className="flex items-center gap-2">
+            <Input readOnly value={token} aria-label="Script token" />
+            <CopyButton text={token} />
+          </div>
+          <p className="text-sm text-muted-foreground">Copy it now: it is not shown again.</p>
+        </>
+      )}
+      <div className="flex gap-2">
+        <Button variant="outline" disabled={make.isPending} onClick={() => make.mutate({})}>
+          New token
+        </Button>
+        <Button variant="ghost" disabled={make.isPending} onClick={() => confirm("Revoke every script token of your account? Scripts using one stop working.") && make.mutate({ revoke: true })}>
+          Revoke all
+        </Button>
+      </div>
+      <Err m={make} />
+    </Panel>
+  );
+}
+
 function JoinKey() {
   const { data, error } = useJoinKey(),
     renew = useNewJoinKey();
@@ -166,6 +193,7 @@ export function Accounts() {
         </div>
       </Panel>
       <Password />
+      <ScriptToken />
       {user.role === "owner" && (
         <>
           <Members />

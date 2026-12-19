@@ -20,6 +20,8 @@ import { applyAdapter, getWeights, readAdapter, saveAdapter, type GPT } from "./
 import { ensureTokenizers, get } from "./features/tokenizers/index.ts";
 import { backends, registerCuda, registerNative, useBackend } from "./features/tensor/index.ts";
 import { loadCheckpoint, saveCheckpoint } from "./features/training/index.ts";
+import { levelOf, levelSteps } from "./features/training/helpers/levels.ts";
+import { loadPaused, removePaused, savePaused, type PausedRun } from "./features/training/io/paused.ts";
 
 export const json = (x: unknown, status = 200) => Response.json(x, { status });
 
@@ -27,7 +29,21 @@ export const json = (x: unknown, status = 200) => Response.json(x, { status });
 
 export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string; ckptPath: string }) => {
   const st = {
-    job: null as { c: Coordinator; http: ReturnType<typeof httpHandler>; ws: ReturnType<typeof wsRoutes>; procs: Bun.Subprocess[]; tokenizer: string; strategy: string } | null,
+    job: null as {
+      c: Coordinator;
+      http: ReturnType<typeof httpHandler>;
+      ws: ReturnType<typeof wsRoutes>;
+      procs: Bun.Subprocess[];
+      tokenizer: string;
+      strategy: string;
+      id: string;
+      level: () => ReturnType<typeof levelOf>;
+      pauseAtLevelEnd: boolean;
+      /** write the run's state to disk, stop its workers and forget it; `resumeJob` brings it back */
+      pause: () => Promise<void>;
+      /** delete the saved state: the run was thrown away */
+      discard: () => Promise<void>;
+    } | null,
     joined: null as { url: string; key?: string; procs: Bun.Subprocess[] } | null,
     swarm: null as Swarm | null,
     seenPub: 0,
@@ -37,6 +53,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     baseDir = join(root, "base"),
     runsDir = join(root, "runs"),
     evalsDir = join(root, "evals"),
+    pausedDir = join(root, "paused"),
     dbPath = join(evalsDir, "results.json");
   registerCuda(); // lists the NVIDIA GPU as a backend when there is one
   if (registerNative()) useBackend("native"); // and the Rust CPU kernels, when built: replies and evals run here, and plain JS takes seconds per token on a full window
@@ -226,6 +243,11 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
   };
   const ckptFile = (n: string) => (n === "latest" ? ckptPath : n.startsWith("base:") ? join(baseDir, `${n.slice(5)}.ckpt`) : join(runsDir, `${n.slice(4)}.ckpt`));
   const modelFor = async (name: string): Promise<{ model: GPT; tokenizer: string }> => {
+    // the run in progress, as it is right now; generation works on a copy of its weights
+    if (name === "training") {
+      if (!st.job || st.job.c.done) throw new Error("no training run in progress: choose another model");
+      return { model: st.job.c.model, tokenizer: st.job.tokenizer };
+    }
     if (name?.startsWith("adapter:")) {
       const p = join(adaptersDir, `${name.slice(8)}.adapter`),
         { head } = await readAdapter(p),
@@ -314,7 +336,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     leaveJob();
     st.joined = { url, key, procs: spawnWorkers(Math.min(16, Math.max(1, Math.floor(+b.workers) || 1)), url, "--join", `Joined run at ${url}:`, () => false, key) };
   };
-  const startJob = async (b: any) => {
+  const startJob = async (b: any, resume?: Awaited<ReturnType<typeof loadPaused>>) => {
     if (b.backend && !backends().some((x) => x.id === b.backend))
       throw new Error(
         b.backend === "cuda"
@@ -323,6 +345,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
             ? "the native kernels are not built (run `bun run build:native`)"
             : `unknown backend ${b.backend}`,
       );
+    if (st.job && !st.job.c.done) await st.job.pause(); // starting another run must not throw away the one in progress
     killWorkers();
     bench.reset();
     const w = await loadWorkspace(workspacePath),
@@ -344,12 +367,18 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     });
     const ctx = +b.ctx,
       probe = { vocab: await probeVocab({ sources: w.sources, mixture: mix, tokenizers: w.tokenizers, ctx, cache: process.env.JABUTI_TOKENS }) };
-    const base = b.init ? await loadCheckpoint(join(baseDir, `${b.init}.ckpt`)) : null;
     const rank = +b.rank || 0;
+    // a resumed run has its own weights, so it only needs the base back to put a LoRA adapter on
+    // "run:<id>" continues from a finished run, a plain name from a base model
+    const from = b.init && (String(b.init).startsWith("run:") ? String(b.init) : `base:${b.init}`);
+    const base = from && (!resume || rank) ? await loadCheckpoint(ckptFile(from)) : null;
     if (rank && !base) throw new Error("LoRA needs a base model to adapt");
-    const model = base
-      ? { ...base.model.cfg, ...(rank ? { lora: { rank, alpha: +b.alpha || rank * 2, targets: ["q", "v", "w1", "w2"] as ("q" | "v" | "w1" | "w2")[] } } : {}) }
-      : { vocab: probe.vocab, ctx, dim: +b.dim, heads: +b.heads, layers: +b.layers };
+    if (resume && probe.vocab > resume.run.model.vocab) throw new Error("the mixture now needs a larger vocabulary than the paused model has: restore its tokenizer to resume");
+    const model = resume
+      ? { ...resume.run.model }
+      : base
+        ? { ...base.model.cfg, ...(rank ? { lora: { rank, alpha: +b.alpha || rank * 2, targets: ["q", "v", "w1", "w2"] as ("q" | "v" | "w1" | "w2")[] } } : {}) }
+        : { vocab: probe.vocab, ctx, dim: +b.dim, heads: +b.heads, layers: +b.layers };
     // low memory: recompute blocks and single heads in backward, and run the batch one sequence at a time (slower, but long windows fit small GPUs and RAM)
     const lean = !!b.lowMem,
       micro = Math.floor(+b.microBatch) || (lean ? 1 : 0);
@@ -362,14 +391,14 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     const spec: JobConfig = {
       model,
       window: ctx,
-      seed: 1,
+      seed: 1 + (resume?.run.step ?? 0), // a resumed run draws new batches instead of repeating the first ones
       lr: +b.lr,
       steps: +b.steps,
       batch: +b.batch,
       sources: w.sources,
       mixture: mix,
       tokenizers: w.tokenizers,
-      ...(rank ? { base: ckptFile(`base:${b.init}`) } : {}),
+      ...(rank ? { base: ckptFile(from) } : {}),
       ...syncOpts(b),
     };
     if (b.teacher) {
@@ -383,6 +412,13 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     const startedAt = Date.now(),
       usedSources = sampled.map((e) => e.source);
     const c = new Coordinator(spec, b.strategy === "async" ? asynchronous() : sync(), base && !rank ? getWeights(base.model) : undefined, rank ? base!.model : undefined);
+    if (resume) {
+      if (resume.snapshot.weights.length !== getWeights(c.model, true).length) throw new Error("the saved weights no longer fit this model");
+      // the clock does not run while paused
+      const gap = Date.now() - resume.run.savedAt;
+      c.restore({ ...resume.snapshot, history: resume.snapshot.history.map((h) => ({ ...h, at: h.at + gap })) });
+      c.startedAt = resume.run.startedAt + gap;
+    }
     const tokenizer = mix.entries[0]!.tokenizer,
       label0 = mix.id;
     // every run can be joined from another machine: what it reads from this disk goes into the chunk store, so a joiner fetches it by hash.
@@ -391,7 +427,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     const publish = async () => {
       const put = async (path: string, name: string, kind: Kind) => (await addPath(store, path, name, kind)).ref;
       const share: NonNullable<JobConfig["share"]> = { sources: {}, tokenizers: {} };
-      if (rank) share.base = await put(spec.base!, `${b.init}.ckpt`, "base");
+      if (rank) share.base = await put(spec.base!, `${from.slice(from.indexOf(":") + 1)}.ckpt`, "base");
       if (spec.distill) share.teacher = await put(spec.distill.teacher, `${b.teacher}.ckpt`, "base");
       const putClean = async (x: Parameters<typeof cleanCopy>[0]) => {
         const dir = mkdtempSync(join(tmpdir(), "jabuti-clean-"));
@@ -413,26 +449,56 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
         notify("error", `Sharing the data of ${mix.id} failed`, "/training", String((e as Error).message ?? e));
         throw e;
       }));
+    const id = resume?.run.id ?? `${mix.id}-${Date.now().toString(36)}`;
+    let size = resume?.run.levelSteps ?? 0,
+      savedAt = Date.now(),
+      writing = Promise.resolve();
+    // saves and the delete run one after another, so an autosave cannot bring a finished or discarded run back
+    const persist = () => {
+      const snapshot = c.snapshot(),
+        run: PausedRun = { id, body: b, model, step: c.step, steps: spec.steps, levelSteps: size, startedAt: c.startedAt, savedAt: (savedAt = Date.now()) };
+      return (writing = writing.catch(() => {}).then(() => savePaused(pausedDir, run, snapshot)));
+    };
+    const discard = () =>
+      (writing = writing
+        .catch(() => {})
+        .then(() => removePaused(pausedDir, id))
+        .catch(() => {})); // never saved: nothing to remove
+    const pause = async () => {
+      await persist(); // if the disk is full this throws and the run keeps going
+      killWorkers();
+      st.job = null;
+      notify("info", "Training paused", "/training", `${mix.id} at step ${c.step} of ${spec.steps}: resume it whenever you like`);
+    };
+    const checkpoint = () => {
+      size ||= levelSteps(c.history);
+      const ended = !!size && c.step % size === 0;
+      if (ended) notify("success", `Level ${c.step / size} of ${Math.ceil(spec.steps / size)} done`, "/training", `${mix.id} saved at step ${c.step}`);
+      const job = st.job?.c === c ? st.job : null;
+      const saved = ended && job?.pauseAtLevelEnd ? job.pause() : ended || Date.now() - savedAt > 600_000 ? persist() : null;
+      saved?.catch((e) => notify("error", `Saving the progress of ${mix.id} failed`, "/training", String((e as Error).message ?? e)));
+    };
     c.onStep = async () => {
-      if (!c.done) return;
+      if (!c.done) return checkpoint();
       const label = `${mix.id}${rank ? " (LoRA)" : ""}`;
       try {
         void report(accounts.sharesStats(), summarize(c, { tokenizer, strategy: b.strategy, resumed: !!base && !rank, local: procs.length })); // only when the owner opted in; not awaited
         await recordPerf(`${mix.id}${rank ? "+lora" : ""}`);
-        const id = `${mix.id}-${Date.now().toString(36)}`;
         mkdirSync(runsDir, { recursive: true }); // the loss curve next to the checkpoint, so it can be downloaded later: GET /api/run/loss?name=<id>
         await Bun.write(join(runsDir, `${id}.csv`), "step,loss\n" + c.history.map((h) => `${h.step},${h.loss}`).join("\n") + "\n");
         mkdirSync(join(govDir, "lineage"), { recursive: true });
         await Bun.write(join(govDir, "lineage", `${id}.json`), JSON.stringify({ run: id, startedAt, sources: usedSources }));
         if (rank) {
           // adapters only: tiny file, base stays untouched
-          await saveAdapter(join(adaptersDir, `${id}.adapter`), c.model, { step: c.step, tokenizer, base: `base:${b.init}` });
+          await saveAdapter(join(adaptersDir, `${id}.adapter`), c.model, { step: c.step, tokenizer, base: from });
+          await discard();
           notify("success", `Training of ${label} finished`, "/training", `${c.step} steps, adapter ${id} saved`);
           await autoEval(`adapter:${id}`);
           return;
         }
         await saveCheckpoint(ckptPath, c.model, c.step, { tokenizer });
         await saveCheckpoint(join(runsDir, `${id}.ckpt`), c.model, c.step, { tokenizer });
+        await discard();
         notify("success", `Training of ${label} finished`, "/training", `${c.step} steps, run ${id} saved`);
         await autoEval(`run:${id}`);
       } catch (e) {
@@ -440,7 +506,12 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
       }
     };
     const procs = spawnWorkers(+b.workers, self(), "--local", label0, () => c.done, accounts.joinKey());
-    st.job = { c, http: httpHandler(c), ws: wsRoutes(c), procs, tokenizer, strategy: b.strategy };
+    st.job = { c, http: httpHandler(c), ws: wsRoutes(c), procs, tokenizer, strategy: b.strategy, id, level: () => levelOf(c.step, (size ||= levelSteps(c.history)), spec.steps), pauseAtLevelEnd: false, pause, discard };
+  };
+  const resumeJob = async (id: string) => {
+    if (st.job && !st.job.c.done) throw new Error("a run is already in progress: pause or stop it first");
+    const saved = await loadPaused(pausedDir, id);
+    await startJob(saved.run.body, saved);
   };
   return {
     accounts,
@@ -495,6 +566,8 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     evalCkpt,
     killWorkers,
     startJob,
+    resumeJob,
+    pausedDir,
     joinJob,
     leaveJob,
   };

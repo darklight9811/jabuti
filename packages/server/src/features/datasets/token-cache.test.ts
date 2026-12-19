@@ -13,13 +13,13 @@ test("cached tokens equal the in-memory ones, are reused, and change when the da
   writeFileSync(join(data, "a.txt"), "olá mundo");
   writeFileSync(join(data, "b.txt"), "ação");
   const c: SourceConfig = { id: "s", kind: "folder", modality: "text", path: data },
-    want = await tokenizeSource(c, tok);
+    want = await tokenizeSource(c, tok, true);
   const t = await cachedTokens(c, tok, cache);
   expect(t.length).toBe(want.length);
   expect([...t.read(2, 5)]).toEqual([...want.subarray(2, 7)]);
   await cachedTokens(c, tok, cache);
   expect(readdirSync(cache).length).toBe(1); // second call found the file
   writeFileSync(join(data, "c.txt"), "novo texto");
-  expect((await cachedTokens(c, tok, cache)).length).toBe((await tokenizeSource(c, tok)).length);
+  expect((await cachedTokens(c, tok, cache)).length).toBe((await tokenizeSource(c, tok, true)).length);
   expect(readdirSync(cache).length).toBe(2); // new content, new entry
 });

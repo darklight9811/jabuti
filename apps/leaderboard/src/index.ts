@@ -20,7 +20,7 @@ const script = async (req: Request, path: string) => {
   return new Response(gzipped.get(path)!, { headers: { ...headers, "content-encoding": "gzip" } });
 };
 
-/** The community statistics: takes anonymous finished runs (POST /runs) and shows them on a landing page (GET /) and a data page (GET /data). No accounts, no addresses stored. */
+/** The community statistics: takes anonymous finished runs (POST /runs) and shows them on a landing page (GET /) and a data page (GET /data); GET /datasets lists the most used datasets. No accounts, no addresses stored. */
 
 const int =
   (max: number, min = 1) =>
@@ -96,6 +96,11 @@ export const makeLeaderboard = (file: string, perHour = 60) => {
       if (!run) return Response.json({ error: "not a run" }, { status: 400 });
       db.run("INSERT INTO runs (day, data) VALUES (?, ?)", [new Date().toISOString().slice(0, 10), JSON.stringify(run)]); // the day only: an exact time could tie a run to a person
       return Response.json({ ok: true }, { status: 201 });
+    }
+    // the datasets people train jabuti on, for the studio's import page
+    if (route === "GET /datasets") {
+      const rows = db.query<{ id: string; runs: number }, []>("SELECT value AS id, COUNT(*) AS runs FROM runs, json_each(data, '$.datasets') GROUP BY value ORDER BY runs DESC, value LIMIT 20").all();
+      return Response.json(rows, { headers: { "cache-control": "public, max-age=600" } });
     }
     if (route === "GET /" || route === "GET /data") {
       // ponytail: reads every run on each view; aggregate in SQL or cache the page past ~100k runs

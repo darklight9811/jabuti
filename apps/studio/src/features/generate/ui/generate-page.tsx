@@ -17,6 +17,7 @@ import { loadGenerate, saveOpts, saveHistory } from "@/features/generate/io/stor
 import { wrap, wrapped, modelLabel } from "@/features/generate/helpers/prompt";
 import { Model } from "@/features/models/domain/schemas";
 import { useModels } from "@/features/models/io/hooks";
+import { useServerState } from "@/features/workspace/io/hooks";
 
 const Range = ({ label, hint, ...p }: { label: string; hint: string } & React.ComponentProps<typeof Input>) => (
   <div className="grid gap-1.5">
@@ -31,7 +32,8 @@ const Range = ({ label, hint, ...p }: { label: string; hint: string } & React.Co
 
 /** Try a model: write a prompt, get a continuation. Compare two models on the same prompt; your last runs are kept in this browser. */
 export function GeneratePage() {
-  const models = useModels();
+  const models = useModels(),
+    training = useServerState().data?.training;
   const [init] = useState(loadGenerate),
     [o, setO] = useState(init.opts),
     [history, setHistory] = useState(init.history);
@@ -55,6 +57,7 @@ export function GeneratePage() {
   const options = (
     <>
       <option value="latest">latest run</option>
+      {training && <option value="training">run in progress</option>}
       {(["run", "base", "adapter"] as const).map(
         (k) =>
           list.some((m) => m.kind === k) && (

@@ -130,3 +130,25 @@ test("auth: another server joins a run only with the host's join key", async () 
   guest.s.stop();
   host.s.stop();
 }, 40_000);
+
+test("auth: a script token works like a session, cannot mint more, and can be revoked", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-token-")),
+    s = startServer({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const call = async (method: string, path: string, body?: unknown, token?: string) => {
+    const r = await fetch(`http://localhost:${s.server.port}/api/${path}`, {
+      method,
+      body: body ? JSON.stringify(body) : undefined,
+      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    });
+    return { status: r.status, body: (await r.json()) as any };
+  };
+  const me = (await call("POST", "auth/register", { name: "ada", password: "correct horse" })).body.token;
+  expect((await call("POST", "auth/token", {})).status).toBe(401);
+  const script = (await call("POST", "auth/token", {}, me)).body.token;
+  expect((await call("GET", "state", undefined, script)).status).toBe(200);
+  expect((await call("POST", "auth/token", {}, script)).status).toBe(403);
+  expect((await call("POST", "auth/token", { revoke: true }, me)).body).toEqual({ ok: true });
+  expect((await call("GET", "state", undefined, script)).status).toBe(401);
+  expect((await call("GET", "state", undefined, me)).status).toBe(200);
+  s.stop();
+});

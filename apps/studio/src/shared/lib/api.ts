@@ -40,6 +40,13 @@ export async function apiStream<T extends type.Any>(schema: T, path: string, bod
   return out;
 }
 
+/** A text file from the model server. */
+export async function fetchText(path: string) {
+  const res = await fetch(`${getServerUrl()}/api/${path}`, { headers: authHeaders() });
+  if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `request failed: ${res.status}`);
+  return res.text();
+}
+
 /** Save a file from the model server. A plain link cannot send the session token. */
 export async function download(path: string, filename: string) {
   const res = await fetch(`${getServerUrl()}/api/${path}`, { headers: authHeaders() });

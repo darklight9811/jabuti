@@ -26,6 +26,7 @@ export const State = type({
   bases: "string[]",
   runs: "string[]",
   adapters: type({ name: "string", bytes: "number" }).array(),
+  "training?": "boolean",
   tokenizers: Tokenizer.array(),
   presets: "Record<string, Record<string, number>>",
 });

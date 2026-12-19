@@ -22,10 +22,10 @@ test("batches are shifted windows; weights select the source", async () => {
   const b = await makeBatcher(sources, mix(0, 1), { ctx: 8, B: 3, seed: 1 }),
     batch = b.next();
   expect(batch.x.length).toBe(24);
-  expect(batch.x.every((t) => t === 98)).toBe(true); // only 'b'
+  expect(batch.x.includes(97)).toBe(false); // only 'b' (and its end marker)
   const c = await makeBatcher(sources, mix(1, 1), { ctx: 8, B: 64, seed: 1 }),
     seen = new Set(c.next().x);
-  expect(seen).toEqual(new Set([97, 98]));
+  expect([seen.has(97), seen.has(98)]).toEqual([true, true]);
 });
 
 test("seeds give different shards, same seed is reproducible", async () => {

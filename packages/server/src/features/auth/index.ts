@@ -13,12 +13,13 @@ const lanAddress = () =>
 
 /**
  * Accounts and sessions. The first account registered is the owner; after that only the owner adds (or removes) accounts.
- * Members can do everything else. Sessions are bearer tokens, stored hashed, valid for 30 days.
+ * Members can do everything else. Sessions are bearer tokens, stored hashed, valid for 30 days. A signed-in person can also make a token for scripts
+ * (JABUTI_TOKEN), valid for a year and revocable.
  * Wrong passwords are limited to 5 per name and 20 per address every 15 minutes.
  * ponytail: the count is in memory and per address; behind a reverse proxy every client shares one, and many addresses guessing one name are not stopped.
  */
 type User = { name: string; hash: string; role: "owner" | "member" };
-type Session = { name: string; expires: number };
+type Session = { name: string; expires: number; /** made for scripts, not by signing in */ script?: boolean };
 const TTL = 30 * 24 * 3600_000,
   WINDOW = 15 * 60_000;
 const sha = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
@@ -78,7 +79,7 @@ export const makeAuth = (kv: () => Db) => {
     if (key.startsWith("POST") && !(Number(req.headers.get("content-length") ?? NaN) <= 4096)) return fail("request too large", 413);
     // JSON only: a browser must preflight it, so a page on another origin cannot register or log in behind the user's back
     if (key.startsWith("POST") && !req.headers.get("content-type")?.startsWith("application/json")) return fail("send application/json", 415);
-    const body = key.startsWith("POST") ? (((await req.json().catch(() => null)) ?? {}) as { name?: unknown; password?: unknown; current?: unknown; shareStats?: unknown }) : {};
+    const body = key.startsWith("POST") ? (((await req.json().catch(() => null)) ?? {}) as { name?: unknown; password?: unknown; current?: unknown; shareStats?: unknown; revoke?: unknown }) : {};
     const name = String(body.name ?? "")
         .trim()
         .toLowerCase(),
@@ -118,6 +119,19 @@ export const makeAuth = (kv: () => Db) => {
         const mine = sha(tokenOf(req)); // every other session of this account ends
         saveSessions(Object.fromEntries(Object.entries(sessions()).filter(([t, s]) => s.name !== me.name || t === mine)));
         return reply({ ok: true });
+      }
+      case "POST /api/auth/token": {
+        if (!me) return fail("sign in first", 401);
+        // a leaked script token must not be able to make itself new ones
+        if (sessions()[sha(tokenOf(req))]?.script) return fail("sign in to manage script tokens", 403);
+        const others = Object.fromEntries(Object.entries(sessions()).filter(([, s]) => !s.script || s.name !== me.name));
+        if (body.revoke === true) {
+          saveSessions(others);
+          return reply({ ok: true });
+        }
+        const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+        saveSessions({ ...sessions(), [sha(token)]: { name: me.name, expires: Date.now() + 365 * 24 * 3600_000, script: true } });
+        return reply({ token });
       }
       case "GET /api/auth/share-stats":
         return owner ? reply({ share: sharesStats() }) : fail("owner only", 403);

@@ -25,9 +25,9 @@ const text = (t: Int32Array) => get("text/bytes").decode(t);
 test("streaming holds one window and moves on once it has been sampled", async () => {
   const { reads, deps } = fake(5000),
     tokens = await streamTokens(source, get("text/bytes"), 0, { ...deps, want: 5000 });
-  expect(tokens.length).toBe(10_000); // one slice of 1000 rows, not the whole split
+  expect(tokens.length).toBe(17_000); // one slice of 1000 rows, each closed by the 7-byte end marker
   expect(text(tokens.read(0, 10))).toBe("0000000000");
-  tokens.read(0, 10_000); // a window's worth sampled: fetch the next one behind our back
+  tokens.read(0, 17_000); // a window's worth sampled: fetch the next one behind our back
   await Bun.sleep(20);
   expect(text(tokens.read(0, 10))).toBe("0000001000");
   expect(reads.length).toBe(2);
@@ -36,9 +36,9 @@ test("streaming holds one window and moves on once it has been sampled", async (
 test("a split smaller than a window is read once", async () => {
   const { reads, deps } = fake(30),
     tokens = await streamTokens(source, get("text/bytes"), 7, { ...deps, want: 5000 });
-  expect(tokens.length).toBe(300);
-  tokens.read(0, 300);
-  tokens.read(0, 300);
+  expect(tokens.length).toBe(510);
+  tokens.read(0, 510);
+  tokens.read(0, 510);
   await Bun.sleep(20);
   expect(reads.length).toBe(1);
 });

@@ -23,10 +23,13 @@ export const Job = type({
   "stalled?": "boolean",
   "sinceStepMs?": "number",
   "port?": "number",
+  "level?": type({ level: "number", levels: "number", steps: "number" }).or("null"),
+  "pauseAtLevelEnd?": "boolean",
 }).or("null");
 /** A run on another server that this one is helping with; `job` is what that server reports. */
 export const Joined = type({ url: "string", workers: "number", alive: "number", job: Job }).or("null");
 export const Runs = type({ name: "string", kind: "'run' | 'adapter'", bytes: "number", at: "number" }).array();
+export const Paused = type({ id: "string", name: "string", step: "number", steps: "number", levelSteps: "number", savedAt: "number", bytes: "number" }).array();
 export const TrainForm = type({
   mixture: "string > 0",
   steps: "number.integer > 0",

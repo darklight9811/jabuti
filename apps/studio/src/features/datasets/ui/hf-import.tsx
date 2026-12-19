@@ -17,7 +17,7 @@ export function HfImport({ pick }: { pick: HfHit }) {
   const info = useHfInfo(pick.id);
   const f = useFields({ name: hfLocalName(pick.id), split: "", rows: "", column: "" });
   const start = useStartHfImport();
-  const [stream, setStream] = useState(false);
+  const [stream, setStream] = useState(true); // streaming first: nothing to download, no disk used
   const sp = info.data?.splits.find((x) => `${x.config}/${x.split}` === f.v.split) ?? info.data?.splits.find((x) => x.split === "train") ?? info.data?.splits[0];
   const rows = !stream && f.num("rows") > 0 ? Math.floor(f.num("rows")) : 0;
   const go = () => {
@@ -72,6 +72,7 @@ export function HfImport({ pick }: { pick: HfHit }) {
               )}
               <Field label="Text column (optional)">
                 <Input placeholder="auto: text, else the first text column" {...f.bind("column")} />
+                <span className="text-xs text-muted-foreground">{"Or a template over several: ### Instrução:\\n{question}\\n\\n### Resposta:\\n{answer}"}</span>
               </Field>
             </div>
             <label className="flex items-start gap-2 text-sm">

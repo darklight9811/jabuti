@@ -17,7 +17,7 @@ import {
   parallelReport,
   REFRESH,
   retryJob,
-  searchHf,
+  hfSearchQuery,
   startHfImport,
 } from "./query";
 
@@ -37,7 +37,7 @@ export const useImportScrape = () => useMutation(importScrape());
 export const useImportText = () => useMutation(importText());
 export const useImportGit = () => useMutation(importGit());
 export const useImportOpenRouter = () => useMutation(importOpenRouter());
-export const useHfSearch = () => useMutation({ mutationFn: searchHf });
+export const useHfSearch = (term: string) => useQuery(hfSearchQuery(term));
 export const useHfInfo = (dataset: string) => useQuery(hfInfoQuery(dataset));
 export const useStartHfImport = () => useMutation(startHfImport());
 export const useDismissJob = () => useMutation(dismissJob());

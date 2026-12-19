@@ -32,6 +32,9 @@ export const useAddUser = () => useMutation(act(type({ user: User }), "POST", "a
 export const useRemoveUser = () => useMutation(act(Ok, "POST", "auth/remove", [["auth", "users"]])());
 
 export const useChangePassword = () => useMutation(act(Ok, "POST", "auth/password")());
+const Token = type({ "token?": "string", "ok?": "boolean" });
+/** An empty body makes a token for scripts (shown once); revoke: true ends them all. */
+export const useScriptToken = () => useMutation(act(Token, "POST", "auth/token")());
 const Share = type({ share: "boolean" });
 export const useShareStats = () => useQuery({ queryKey: ["auth", "share-stats"], queryFn: () => api(Share, "GET", "auth/share-stats") });
 export const useSetShareStats = () => useMutation(act(Share, "POST", "auth/share-stats", [["auth", "share-stats"]])());

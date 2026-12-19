@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { backendsQuery, estimateQuery, type EstimateIn, deleteRun, jobQuery, joinedQuery, joinRun, leaveRun, runsQuery, startTraining, stopTraining } from "./query";
+import { backendsQuery, estimateQuery, type EstimateIn, deleteRun, jobQuery, joinedQuery, joinRun, leaveRun, runsQuery, startTraining, stopTraining, pausedQuery, pauseTraining, resumeTraining, discardPaused, lossQuery } from "./query";
 
 /** The matrix backends the server offers: cpu, blocked, and cuda when it has an NVIDIA GPU. */
 export const useBackends = () => useQuery(backendsQuery());
@@ -11,5 +11,10 @@ export const useLeaveRun = () => useMutation(leaveRun());
 export const useStartTraining = () => useMutation(startTraining());
 export const useStopTraining = () => useMutation(stopTraining());
 export const useDeleteRun = () => useMutation(deleteRun());
+export const usePaused = () => useQuery(pausedQuery());
+export const useLossHistory = (name: string) => useQuery(lossQuery(name));
+export const usePauseTraining = () => useMutation(pauseTraining());
+export const useResumeTraining = () => useMutation(resumeTraining());
+export const useDiscardPaused = () => useMutation(discardPaused());
 
 export const useEstimate = (p: EstimateIn, enabled: boolean) => useQuery(estimateQuery(p, enabled));

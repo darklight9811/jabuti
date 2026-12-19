@@ -173,3 +173,13 @@ test("the landing page's 3D scene and three.js come from this server", async () 
   // the core file is asked for by the name the module imports it with
   expect(await (await handle(new Request("http://x/three.js"))).text()).toContain("./three.core.js");
 });
+
+test("GET /datasets lists the most used datasets", async () => {
+  const handle = makeLeaderboard(":memory:");
+  await handle(post(stats));
+  await handle(post({ ...stats, datasets: ["roneneldan/TinyStories"] }));
+  expect(await (await handle(new Request("http://x/datasets"))).json()).toEqual([
+    { id: "roneneldan/TinyStories", runs: 2 },
+    { id: "org/wiki", runs: 1 },
+  ]);
+});

@@ -3,8 +3,23 @@ import { loadWorkspace, openSource, saveWorkspace } from "../../datasets/index.t
 import { langOf } from "../../bilingual/index.ts";
 import { imported } from "../../hub/index.ts";
 import { refused } from "../../evals/index.ts";
-import { BPE, compare, efficiency, ensureTokenizers, get, list, register, saveBPE, trainBPEWeighted, unregister } from "../index.ts";
+import { BPE, compare, efficiency, ensureTokenizers, get, list, loadBPE, register, unregister } from "../index.ts";
 import { json, type Ctx } from "../../../context.ts";
+
+/** Learns and saves the merges off the main thread, so the server keeps answering. */
+const trainInWorker = (job: unknown) =>
+  new Promise<void>((resolve, reject) => {
+    const wk = new Worker(new URL("../io/train-worker.ts", import.meta.url));
+    wk.onmessage = (e) => {
+      wk.terminate();
+      e.data.error ? reject(new Error(e.data.error)) : resolve();
+    };
+    wk.onerror = (e) => {
+      wk.terminate();
+      reject(new Error(e.message));
+    };
+    wk.postMessage(job);
+  });
 
 /** HTTP routes of the tokenizers feature; `undefined` means "not mine". */
 export const routes =
@@ -71,8 +86,9 @@ export const routes =
         if (baseTok && !(baseTok instanceof BPE)) throw new Error("extend needs a BPE tokenizer");
         const id = `bpe/${body.name}`,
           dir = join(dirname(ckptPath), "tokenizers", body.name),
-          t = trainBPEWeighted(id, corpora, +body.vocab || 1000, baseTok as BPE | undefined);
-        await saveBPE(dir, t);
+          base = baseTok as BPE | undefined;
+        await trainInWorker({ id, corpora, vocab: +body.vocab || 1000, dir, base: base && { id: base.id, vocab: base.vocab, merges: base.merges } });
+        const t = await loadBPE(id, dir);
         unregister(id);
         register(t);
         w.tokenizers = [...(w.tokenizers ?? []).filter((x) => x.id !== id), { id, kind: "bpe", dir }];

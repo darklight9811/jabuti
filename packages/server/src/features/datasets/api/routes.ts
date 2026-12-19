@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { addEntry, checkRepo, deleteEntry, describeSource, folderSource, fromGit, fromText, entryTotals, pageEntries, loadWorkspace, saveDataset, readEntry, saveWorkspace, scrape } from "../index.ts";
 import { PRESETS } from "../../bilingual/index.ts";
 import { generate } from "../../inference/index.ts";
-import { hfInfo, openParquet, runImport, searchHf, textColumn, type HfJob } from "../io/huggingface.ts";
+import { hfInfo, openParquet, runImport, searchHf, type HfJob, columnReader, popularHf } from "../io/huggingface.ts";
 import { generateText } from "../io/openrouter.ts";
 import { getWeights, loadGPT2 } from "../../model/index.ts";
 import { ensureTokenizers, get, list, register } from "../../tokenizers/index.ts";
@@ -92,6 +92,7 @@ export const routes =
           bases: names(baseDir),
           runs: names(runsDir),
           adapters: adapterNames(),
+          training: !!c.st.job && !c.st.job.c.done,
           tokenizers: list().map(({ id, modality, vocabSize }) => ({ id, modality, vocabSize })),
         });
       }
@@ -163,6 +164,8 @@ export const routes =
         });
         return json({ id: j.id });
       }
+      case "GET /api/huggingface/popular":
+        return json(await popularHf());
       case "GET /api/huggingface/search":
         return json(await searchHf(String(q.get("q") ?? "")));
       case "GET /api/huggingface/info":
@@ -184,7 +187,7 @@ export const routes =
         if (!sp) throw new Error("no such config or split");
         if (body.stream) {
           // nothing to copy: check the column exists now, so a mistake shows here and not when a run starts
-          const column = textColumn(await openParquet(sp.files[0]!), String(body.column ?? "").trim(), sp.files[0]!.filename);
+          const { column } = columnReader(await openParquet(sp.files[0]!), String(body.column ?? "").trim(), sp.files[0]!.filename);
           const cur = await loadWorkspace(workspacePath);
           await saveWorkspace(workspacePath, {
             ...cur,

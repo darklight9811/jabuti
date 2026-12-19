@@ -349,6 +349,19 @@ export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, wha
           release(w);
           release(g);
         },
+        save() {
+          const [a, b] = [m, v].map((p) => {
+            const h = new Float32Array(total);
+            ck(c.cuMemcpyDtoH_v2(h, p, total * 4), "download");
+            return h;
+          }) as [Float32Array, Float32Array];
+          return { m: a, v: b };
+        },
+        load(a, b) {
+          if (a.length !== total || b.length !== total) throw new Error("saved optimizer state does not match the model");
+          ck(c.cuMemcpyHtoD_v2(m, a, total * 4), "upload");
+          ck(c.cuMemcpyHtoD_v2(v, b, total * 4), "upload");
+        },
       };
       moments.register(state, [m, v]);
       return state;

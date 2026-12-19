@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { asyncBufferFromUrl, parquetMetadataAsync, parquetReadObjects, parquetSchema } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import { retrying } from "../helpers/retry.ts";
+import { isDatasetId, LEADERBOARD } from "../../telemetry/index.ts";
 
 /** Hugging Face's public APIs: the Hub lists datasets (metadata only), the datasets-server serves rows as JSON. Reading uses no account or token, so gated and private datasets are out of reach; exporting is `features/hub`. */
 const HUB = process.env.HF_HUB_URL ?? "https://huggingface.co",
@@ -17,6 +18,8 @@ export interface HfDataset {
   gated: boolean;
   languages: string[];
   url: string;
+  /** jabuti runs that trained on it, on the popular list only */
+  runs?: number;
 }
 
 const json = async <T>(get: Get, url: string): Promise<T> => {
@@ -35,19 +38,39 @@ export const searchHf = async (query: string, o: { limit?: number; get?: Get } =
   u.searchParams.set("sort", "downloads");
   u.searchParams.set("direction", "-1");
   u.searchParams.set("limit", String(Math.min(50, o.limit ?? 20)));
-  const list = await json<{ id: string; downloads?: number; likes?: number; gated?: boolean | string; private?: boolean; tags?: string[] }[]>(o.get ?? fetch, u.toString());
-  const tag = (t: string[], p: string) => t.filter((x) => x.startsWith(p)).map((x) => x.slice(p.length));
-  return list
-    .filter((d) => !d.private)
-    .map((d) => ({
-      id: d.id,
-      license: tag(d.tags ?? [], "license:")[0] ?? "",
-      downloads: d.downloads ?? 0,
-      likes: d.likes ?? 0,
-      gated: !!d.gated,
-      languages: tag(d.tags ?? [], "language:"),
-      url: `${HUB}/datasets/${d.id}`,
-    }));
+  const list = await json<HubDataset[]>(o.get ?? fetch, u.toString());
+  return list.filter((d) => !d.private).map(toHit);
+};
+
+interface HubDataset {
+  id: string;
+  downloads?: number;
+  likes?: number;
+  gated?: boolean | string;
+  private?: boolean;
+  tags?: string[];
+}
+const toHit = (d: HubDataset): HfDataset => {
+  const tag = (p: string) => (d.tags ?? []).filter((x) => x.startsWith(p)).map((x) => x.slice(p.length));
+  return { id: d.id, license: tag("license:")[0] ?? "", downloads: d.downloads ?? 0, likes: d.likes ?? 0, gated: !!d.gated, languages: tag("language:"), url: `${HUB}/datasets/${d.id}` };
+};
+
+/** The datasets jabuti users train on most, from the community leaderboard, with their Hub details. Empty when there is no leaderboard or it has none. */
+export const popularHf = async (board = process.env.JABUTI_STATS_URL ?? LEADERBOARD, get: Get = fetch) => {
+  if (!board) return [];
+  // one try with a short wait: the list is a nicety, and the page falls back to the Hub's own
+  const rows = (await get(`${board.replace(/\/+$/, "")}/datasets`, { signal: AbortSignal.timeout(5000) })
+    .then((r) => (r.ok ? r.json() : []))
+    .catch(() => [])) as { id: unknown; runs: number }[];
+  const hits = await Promise.all(
+    (Array.isArray(rows) ? rows : []).slice(0, 20).map(async (r) => {
+      // the board is another server: only a well-formed id goes into a Hub URL
+      if (!isDatasetId(r.id) || !ID.test(r.id)) return null;
+      const d = await json<HubDataset>(get, `${HUB}/api/datasets/${r.id}`).catch(() => null);
+      return d && !d.private ? { ...toHit(d), runs: Number(r.runs) || 0 } : null;
+    }),
+  );
+  return hits.filter((h) => h !== null);
 };
 
 export const ID = /^(?!\.)[\w.-]+(\/(?!\.)[\w.-]+)?$/; // no leading dot, so no ".." segments
@@ -109,6 +132,27 @@ export const textColumn = (h: Pick<OpenedFile, "textColumns">, wanted: string | 
   return col;
 };
 
+/** `wanted` is a column, or a template such as "Q: {question}\nA: {answer}" filled from several of them (instruction datasets). A typed "\n" is a line break. */
+export const columnReader = (h: Pick<OpenedFile, "textColumns" | "read">, wanted: string | undefined, filename: string) => {
+  if (!wanted?.includes("{")) {
+    const column = textColumn(h, wanted, filename);
+    return { column, read: (start: number, end: number) => h.read(start, end, column) };
+  }
+  const names = [...new Set([...wanted.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))];
+  if (!names.length) throw new Error("the column template names no column: write it as {column}");
+  for (const n of names) textColumn(h, n, filename);
+  const template = wanted.replaceAll("\\n", "\n");
+  return {
+    column: wanted,
+    read: async (start: number, end: number) => {
+      const cols = await Promise.all(names.map((n) => h.read(start, end, n)));
+      return cols[0]!.map((_, i) =>
+        cols.every((c) => typeof c[i] === "string" && (c[i] as string).trim()) ? template.replace(/\{(\w+)\}/g, (_, n) => cols[names.indexOf(n)]![i] as string) : undefined,
+      );
+    },
+  };
+};
+
 export interface StreamDeps {
   info?: typeof hfInfo;
   open?: typeof openParquet;
@@ -121,11 +165,11 @@ export async function* hfRows(c: { dataset: string; config: string; split: strin
   for (let k = 0; k < files.length; k++) {
     const f = files[(seed + k) % files.length]!,
       h = await retrying(() => (o.open ?? openParquet)(f)),
-      col = textColumn(h, c.column, f.filename);
+      rows = columnReader(h, c.column, f.filename);
     const slices = h.groups.flatMap(([s, e]) => Array.from({ length: Math.ceil((e - s) / 1000) }, (_, i) => [s + i * 1000, Math.min(e, s + (i + 1) * 1000)] as const));
     for (let i = 0; i < slices.length; i++) {
       const [start, end] = slices[(seed + i) % slices.length]!;
-      yield (await retrying(() => h.read(start, end, col))).filter((t): t is string => typeof t === "string" && !!t.trim());
+      yield (await retrying(() => rows.read(start, end))).filter((t): t is string => typeof t === "string" && !!t.trim());
     }
   }
 }
@@ -187,8 +231,8 @@ export const runImport = async (
   try {
     outer: for (const f of o.files) {
       const h = await again(() => open(f)),
-        col = textColumn(h, o.column || job.column, f.filename);
-      job.column = col;
+        rows = columnReader(h, o.column || job.column, f.filename);
+      job.column = rows.column;
       // many small row groups cost one round trip each: read them in batches of up to 20k rows (hyparquet fetches a batch's groups in parallel)
       const batches: [number, number][] = [];
       for (const [s, e] of h.groups) {
@@ -198,7 +242,7 @@ export const runImport = async (
       }
       for (const [start, end] of batches) {
         if (job.cancel) break outer;
-        for (const t of await again(() => h.read(start, end, col))) {
+        for (const t of await again(() => rows.read(start, end))) {
           if (job.rows >= limit) break outer;
           if (typeof t !== "string" || !t.trim()) continue;
           buf.push(t);
