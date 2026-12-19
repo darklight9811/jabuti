@@ -11,7 +11,7 @@ export const children = (c: unknown, tr = t): unknown => {
   if (!Array.isArray(c)) return c;
   const out = [...c];
   for (let from = 0, to = 0; from < c.length; from = to + 1) {
-    for (to = from; to < c.length && plain(c[to]); ) to++;
+    for (to = from; to < c.length && plain(c[to]);) to++;
     const run = c.slice(from, to),
       first = run.findIndex((x) => typeof x === "string");
     if (first < 0) continue;
