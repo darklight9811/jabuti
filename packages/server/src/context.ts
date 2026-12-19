@@ -284,7 +284,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
   const spawnWorkers = (n: number, url: string, flag: "--local" | "--join", label: string, done: () => boolean, key?: string) => {
     const env = { ...process.env, JABUTI_CHUNKS: join(root, "worker-chunks"), JABUTI_CACHE: join(root, "worker-cache"), ...(key ? { JABUTI_JOIN_KEY: key } : {}) }; // workers keep their own store: assets reach them over the network
     return Array.from({ length: n }, () => {
-      const p = Bun.spawn([process.execPath, cli, "worker", "--url", url, flag], { stdout: "ignore", stderr: "pipe", env });
+      const p = Bun.spawn([process.execPath, "--aot", cli, "worker", "--url", url, flag], { stdout: "ignore", stderr: "pipe", env });
       const stderr = new Response(p.stderr).text(); // read as it comes (a full pipe would block the worker); it says why a worker died
       void p.exited.then(async (code) => {
         if (!stopped.has(p) && !done() && code)

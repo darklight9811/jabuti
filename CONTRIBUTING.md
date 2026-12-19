@@ -7,10 +7,10 @@ Thanks for helping! This guide gets you from clone to merged change.
 ```sh
 git clone https://github.com/darklight9811/jabuti.git && cd jabuti
 bun install
-bun run typecheck && bun run test
+bun run check && bun run test
 ```
 
-Needs [Bun](https://bun.sh). The Rust (`bun run fetch:native` or `bun run build:native`) and CUDA parts are optional; their tests skip themselves when unavailable. Run everything from the repo root.
+Needs [Bun](https://bun.sh) 1.5. The Rust (`bun run fetch:native` or `bun run build:native`) and CUDA parts are optional; their tests skip themselves when unavailable. Run everything from the repo root.
 
 ## Ground rules
 
@@ -28,7 +28,9 @@ Needs [Bun](https://bun.sh). The Rust (`bun run fetch:native` or `bun run build:
 3. Keep changes small and focused: one concern per pull request.
 4. Before pushing, all of these must pass (CI runs the same):
    ```sh
-   bun run typecheck
+   bun run fmt
+   bun run lint
+   bun run check
    bun run test
    bun run bench -- --tolerance 0.6
    ```
