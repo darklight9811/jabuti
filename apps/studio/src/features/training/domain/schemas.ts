@@ -59,5 +59,7 @@ export const TrainForm = type({
   localSteps: "number.integer >= 1",
   codec: "string",
   checkpointing: "boolean",
+  "rope?": "boolean",
+  "span?": "number.integer >= 0",
 });
 export type TrainForm = typeof TrainForm.infer;

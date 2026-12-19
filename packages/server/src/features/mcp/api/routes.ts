@@ -1,5 +1,5 @@
 import { type McpServer } from "../io/client.ts";
-import { BUILTIN, builtinTools, callBuiltin } from "../io/builtin.ts";
+import { BUILTIN, builtinTools, callBuiltin, searchWeb } from "../io/builtin.ts";
 import { get, list } from "../../tokenizers/index.ts";
 import { json, type Ctx } from "../../../context.ts";
 
@@ -60,7 +60,8 @@ export const routes =
           )),
         ]);
       case "POST /api/mcp/call": {
-        if (body.server === BUILTIN.id && builtinOn()) return json(callBuiltin(String(body.tool), accounts.userOf(req), String(body.displayName ?? "")));
+        if (body.server === BUILTIN.id && builtinOn())
+          return json(body.tool === "search" ? await searchWeb(String(body.args?.query ?? "")) : callBuiltin(String(body.tool), accounts.userOf(req), String(body.displayName ?? "")));
         const m = mcpServers().find((x) => x.id === body.server && x.enabled);
         if (!m) throw new Error("unknown or disabled MCP server");
         return json(await pool.get(m).call(String(body.tool), body.args && typeof body.args === "object" ? body.args : {}));

@@ -53,6 +53,8 @@ export interface DeviceOps {
   transpose(a: Tensor): Tensor;
   matmul(a: Tensor, b: Tensor): Tensor;
   softmax(a: Tensor): Tensor;
+  /** Causal attention of one head ([B, T, hs] each) without the [T, T] scores; `span` > 0 looks back that many tokens at most. */
+  attention(q: Tensor, k: Tensor, v: Tensor, scale: number, span: number): Tensor;
   gelu(a: Tensor): Tensor;
   layerNorm(x: Tensor, gamma: Tensor, beta: Tensor, eps: number): Tensor;
   embedding(table: Tensor, ids: Int32Array): Tensor;

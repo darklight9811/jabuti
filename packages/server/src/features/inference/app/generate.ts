@@ -9,6 +9,14 @@ export interface SampleOpts {
 }
 
 /** Tokens of an over-long text that are kept when `n` more are wanted: its end, leaving room for the reply. */
+/** A conversation that outgrew the window loses whole old turns (a piece marked `turn` starts one), never half of the newest one. */
+export const fitTurns = (pieces: Int32Array[], turns: boolean[], max: number) => {
+  let total = pieces.reduce((n, p) => n + p.length, 0),
+    from = 0,
+    dropped = 0;
+  for (let next = turns.indexOf(true, 1); total > max && next > 0; next = turns.indexOf(true, next + 1), dropped++) for (; from < next; from++) total -= pieces[from]!.length;
+  return { pieces: pieces.slice(from), dropped };
+};
 export const room = (ctx: number, n: number) => ctx - Math.min(n, ctx >> 1);
 
 /** Autoregressive sampling over token ids (modality-agnostic), one token at a time. temperature 0 = greedy.
@@ -64,7 +72,7 @@ export const pick = (logits: Float32Array, temp: number, topK: number, r: () => 
 export const generateCached = (model: GPT, prompt: Int32Array, o: SampleOpts) => {
   const mla = model.cfg.mla,
     { ctx, layers } = model.cfg;
-  if (!mla || prompt.length + o.n > ctx || !prompt.length) return generate(model, prompt, o);
+  if (!mla || model.cfg.rope || model.cfg.span || prompt.length + o.n > ctx || !prompt.length) return generate(model, prompt, o);
   const { temperature = 1, topK = 0, seed = 1 } = o,
     r = rng(seed),
     cache = Array.from({ length: layers }, () => new Float32Array(ctx * mla.kvRank)),
