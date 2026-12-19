@@ -4,7 +4,7 @@ import { get, type Tokenizer } from "../../tokenizers/index.ts";
 import { rng } from "../../tensor/index.ts";
 import { langOf } from "../../bilingual/index.ts";
 import { openSource } from "../io/sources.ts";
-import { cachedTokens, inMemory, type Tokens } from "../io/token-cache.ts";
+import { cachedTokens, inMemory, streamTokens, type Tokens } from "../io/token-cache.ts";
 import type { Mixture, SourceConfig } from "../domain/source.ts";
 
 export const tokenizeSource = async (c: SourceConfig, tok: Tokenizer<any>) => {
@@ -19,7 +19,11 @@ export const tokenizeSource = async (c: SourceConfig, tok: Tokenizer<any>) => {
 };
 
 /** A source's tokens: through the on-disk cache when JABUTI_TOKENS names a directory (the server sets it), otherwise encoded into memory. */
-const tokensOf = async (c: SourceConfig, tok: Tokenizer<any>): Promise<Tokens> => {
+const tokensOf = async (c: SourceConfig, tok: Tokenizer<any>, seed: number): Promise<Tokens> => {
+  if (c.kind === "huggingface") { // never cached: not filling the disk is the point
+    if (tok.modality !== "text") throw new Error(`source ${c.id} is text, tokenizer ${tok.id} is ${tok.modality}`);
+    return streamTokens(c, tok, seed);
+  }
   const dir = process.env.JABUTI_TOKENS;
   if (!dir) return inMemory(await tokenizeSource(c, tok));
   if (openSource(c).modality !== tok.modality) throw new Error(`source ${c.id} is ${c.modality}, tokenizer ${tok.id} is ${tok.modality}`);
@@ -33,7 +37,7 @@ export const makeBatcher = async (sources: SourceConfig[], mix: Mixture, { ctx, 
   const entries = await Promise.all(mix.entries.map(async (e) => {
     const cfg = sources.find((s) => s.id === e.source);
     if (!cfg) throw new Error(`mixture ${mix.id}: unknown source ${e.source}`);
-    const tok = get(e.tokenizer), tokens = await tokensOf(cfg, tok);
+    const tok = get(e.tokenizer), tokens = await tokensOf(cfg, tok, seed);
     if ((e.weight > 0 || (e.weightEnd ?? 0) > 0) && tokens.length < ctx + 1) throw new Error(`source ${e.source} has ${tokens.length} tokens, need > ctx (${ctx})`);
     let lang = e.lang ?? (cfg.kind === "parallel" ? "parallel" : undefined);
     if (!lang && mix.targets) { // no tag: classify a sample of the source's own text

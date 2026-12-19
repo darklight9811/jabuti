@@ -14,7 +14,7 @@ export const localize = async (job: JobConfig, from: string): Promise<JobConfig>
   const sources = await Promise.all([...new Set(entries.map((e) => e.source))].map(async (id) => {
     const c = job.sources.find((x) => x.id === id);
     if (!c) throw new Error(`cannot join: unknown source ${id}`);
-    if (c.kind === "inline") return c;
+    if (c.kind === "inline" || c.kind === "huggingface") return c; // a streamed dataset is fetched from Hugging Face by every machine itself
     if (c.kind === "ref") return { ...c, ref: need(c.ref, `source ${id}`), peers: [from, ...c.peers] };
     return { ...c, path: await refDir(need(share.sources[id], `source ${id}`), [from]) };
   }));

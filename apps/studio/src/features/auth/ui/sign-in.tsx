@@ -38,8 +38,8 @@ const Orbit = () => (
 );
 
 export function SignIn({ register }: { register: boolean }) {
-  const [name, setName] = useState(""), [password, setPassword] = useState(""), [show, setShow] = useState(false), signIn = useSignIn(register);
-  const submit = (e: FormEvent) => { e.preventDefault(); signIn.mutate({ name, password }); };
+  const [name, setName] = useState(""), [password, setPassword] = useState(""), [show, setShow] = useState(false), [shareStats, setShareStats] = useState(false), signIn = useSignIn(register);
+  const submit = (e: FormEvent) => { e.preventDefault(); signIn.mutate({ name, password, ...(register ? { shareStats } : {}) }); };
   const icon = "pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground";
   return (
     // covers whatever frames it (the onboarding wizard), so sign-in is always a page of its own
@@ -87,6 +87,12 @@ export function SignIn({ register }: { register: boolean }) {
                   </div>
                   {register && <p className="text-xs text-muted-foreground">At least 8 characters.</p>}
                 </div>
+                {register && (
+                  <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" className="mt-1 accent-primary" checked={shareStats} onChange={(e) => setShareStats(e.target.checked)} />
+                    <span>Help others: share my training runs with the community<span className="block text-xs text-muted-foreground">Anonymous: model shape, settings, losses, duration and which public Hugging Face datasets were used. Never your own data, names or files. You can change this in Settings.</span></span>
+                  </label>
+                )}
                 <Button type="submit" size="lg" className="mt-1 bg-gradient-to-r from-[var(--glow-3)] via-[var(--glow)] to-[var(--glow-2)] font-semibold hover:brightness-110" disabled={signIn.isPending}>
                   {signIn.isPending && <Loader2 className="animate-spin" />}{register ? "Create owner account" : "Sign in"}
                 </Button>

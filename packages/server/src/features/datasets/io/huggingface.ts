@@ -56,6 +56,29 @@ export const openParquet = async (f: ParquetFile): Promise<OpenedFile> => {
   return { groups, textColumns, read: async (start, end, column) => (await parquetReadObjects({ file, metadata, columns: [column], rowStart: start, rowEnd: end, compressors })).map((r) => r[column]) };
 };
 
+/** The column to read: the one asked for, else `text`, else the first text column. */
+export const textColumn = (h: Pick<OpenedFile, "textColumns">, wanted: string | undefined, filename: string) => {
+  const col = wanted || h.textColumns.find((c) => c === "text") || h.textColumns[0];
+  if (!col) throw new Error("no text column found in " + filename);
+  if (!h.textColumns.includes(col)) throw new Error(`column "${col}" is not a text column (text columns: ${h.textColumns.join(", ") || "none"})`);
+  return col;
+};
+
+export interface StreamDeps { info?: typeof hfInfo; open?: typeof openParquet }
+/** One pass over a split, up to 1000 rows at a time, without writing anything. `seed` picks where to start, so workers read different parts. */
+export async function* hfRows(c: { dataset: string; config: string; split: string; column: string }, seed = 0, o: StreamDeps = {}): AsyncGenerator<string[]> {
+  const info = await (o.info ?? hfInfo)(c.dataset), files = info.splits.find((s) => s.config === c.config && s.split === c.split)?.files;
+  if (!files?.length) throw new Error(`${c.dataset} no longer has the split ${c.config}/${c.split}`);
+  for (let k = 0; k < files.length; k++) {
+    const f = files[(seed + k) % files.length]!, h = await retrying(() => (o.open ?? openParquet)(f)), col = textColumn(h, c.column, f.filename);
+    const slices = h.groups.flatMap(([s, e]) => Array.from({ length: Math.ceil((e - s) / 1000) }, (_, i) => [s + i * 1000, Math.min(e, s + (i + 1) * 1000)] as const));
+    for (let i = 0; i < slices.length; i++) {
+      const [start, end] = slices[(seed + i) % slices.length]!;
+      yield (await retrying(() => h.read(start, end, col))).filter((t): t is string => typeof t === "string" && !!t.trim());
+    }
+  }
+}
+
 /** Progress of one import, polled by the studio. `kind` is the import method; only "huggingface" reports per-file progress, the others just run until done. */
 export interface HfJob { id: string; kind: "huggingface" | "scrape" | "text" | "git" | "openrouter" | "model"; name: string; dataset: string; state: "queued" | "running" | "done" | "failed" | "cancelled"; rows: number; shards: number; bytes: number; filesDone: number; filesTotal: number; column: string; error?: string; /** shown while a dropped connection is being retried */ note?: string; startedAt: number; cancel: boolean }
 
@@ -73,9 +96,7 @@ export const runImport = async (job: HfJob, o: { files: ParquetFile[]; dir: stri
   };
   try {
     outer: for (const f of o.files) {
-      const h = await again(() => open(f)), col = o.column || job.column || h.textColumns.find((c) => c === "text") || h.textColumns[0];
-      if (!col) throw new Error("no text column found in " + f.filename);
-      if (!h.textColumns.includes(col)) throw new Error(`column "${col}" is not a text column (text columns: ${h.textColumns.join(", ") || "none"})`);
+      const h = await again(() => open(f)), col = textColumn(h, o.column || job.column, f.filename);
       job.column = col;
       // many small row groups cost one round trip each: read them in batches of up to 20k rows (hyparquet fetches a batch's groups in parallel)
       const batches: [number, number][] = [];

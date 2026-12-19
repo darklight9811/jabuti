@@ -47,6 +47,7 @@ Pure TypeScript, no ML dependencies. Optional Rust and NVIDIA GPU backends make 
 |---|---|
 | `packages/server` | the model server: all slices above, the CLI and the HTTP API. No UI. |
 | `apps/server` | the public entry point `bun run serve` starts: the model server plus storage, health and CORS. |
+| `apps/leaderboard` | the public community statistics of runs shared anonymously ([details](apps/leaderboard/README.md)). |
 | `native` | optional Rust crate with the fast CPU kernels ([setup](#-rust-kernels-optional)). |
 | `apps/studio` | the web UI: TanStack Start + Query + Table + Charts + DB, arktype validating every API response. Calls the server's `/api` directly; it asks for the server URL on first run (or set `VITE_JABUTI_URL`). |
 

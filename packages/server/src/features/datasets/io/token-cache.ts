@@ -1,7 +1,8 @@
 import { closeSync, existsSync, mkdirSync, openSync, readSync, renameSync, statSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import type { Tokenizer } from "../../tokenizers/index.ts";
-import { openSource } from "./sources.ts";
+import { cleaner, openSource } from "./sources.ts";
+import { hfRows, type StreamDeps } from "./huggingface.ts";
 import type { SourceConfig } from "../domain/source.ts";
 
 /** A source's token ids, read in windows. Backed by memory or by a cache file, so the batcher does not care which. */
@@ -27,6 +28,44 @@ const fingerprint = (c: SourceConfig, tok: Tokenizer<any>) => {
   if (c.kind === "folder" || c.kind === "parallel") for (const f of [...new Bun.Glob("**/*").scanSync({ cwd: c.path, onlyFiles: true })].sort()) { const s = statSync(join(c.path, f)); h.update(`${f}:${s.size}:${s.mtimeMs}\n`); }
   if (tok.modality === "text") h.update(tok.encode("jabuti: pão, ação, 日本語, fn() {}").join(","));
   return h.digest("hex").slice(0, 24);
+};
+
+/**
+ * A Hugging Face split as tokens without a copy on disk: one window of `want` tokens in memory. Once about that many have been sampled,
+ * the next window is fetched in the background and swapped in, so training never waits for the network after the first one.
+ */
+export const streamTokens = async (c: Extract<SourceConfig, { kind: "huggingface" }>, tok: Tokenizer<any>, seed: number, o: StreamDeps & { want?: number } = {}): Promise<Tokens> => {
+  const want = o.want ?? +(process.env.JABUTI_STREAM_TOKENS ?? 2_000_000);
+  let rows = hfRows(c, seed, o), whole = false;
+  const window = async () => {
+    const clean = cleaner(c), parts: Int32Array[] = [];
+    let n = 0;
+    while (n < want) {
+      const r = await rows.next();
+      if (r.done) { whole = !parts.length ? whole : true; rows = hfRows(c, seed, o); break; }
+      for (const raw of r.value) {
+        const s = clean({ id: c.id, modality: "text", raw });
+        if (s) { const ids = tok.encode(s.raw); parts.push(ids); n += ids.length; }
+      }
+    }
+    const out = new Int32Array(n);
+    let at = 0;
+    for (const p of parts) { out.set(p, at); at += p.length; }
+    return out;
+  };
+  let buf = await window(), used = 0, loading = false;
+  const first = whole; // the split is smaller than a window: it is all here, nothing more to fetch
+  return {
+    get length() { return buf.length; },
+    read(start, n) {
+      const out = buf.subarray(start, start + n);
+      if (!first && !loading && (used += n) >= buf.length) {
+        loading = true;
+        window().then((next) => { if (next.length >= n) buf = next; }, (e) => { rows = hfRows(c, seed, o); console.error(`stream of ${c.dataset}: ${e.message ?? e}; training goes on with the data it has`); }).finally(() => { used = 0; loading = false; });
+      }
+      return out;
+    },
+  };
 };
 
 /** Tokenize a source once into `dir`, then reuse the file: every later start, and every worker on this machine, skips the encoding. Written as it streams, so a huge source never has to fit in memory. */

@@ -1,0 +1,67 @@
+import { Database } from "bun:sqlite";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { isDatasetId, type RunStats } from "@jabuti/server/src/features/telemetry/index.ts";
+import { dataPage, home, SCRIPT } from "./pages.ts";
+
+/** The community statistics: takes anonymous finished runs (POST /runs) and shows them on a landing page (GET /) and a data page (GET /data). No accounts, no addresses stored. */
+
+const int = (max: number, min = 1) => (v: unknown) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+const num = (max: number) => (v: unknown) => typeof v === "number" && v >= 0 && v <= max;
+const bool = (v: unknown) => typeof v === "boolean";
+const oneOf = (...l: string[]) => (v: unknown) => l.includes(v as string);
+/** Every field and what it may hold. Strings are limited to characters that are safe to print in HTML. */
+const FIELDS: Record<keyof RunStats, (v: unknown) => boolean> = {
+  tokenizer: oneOf("bytes", "bpe", "other"), vocab: int(1e7), ctx: int(1e7), dim: int(1e5), heads: int(1e3), layers: int(1e3),
+  batch: int(1e5), lr: num(10), steps: int(1e9), workers: int(1e5), backend: (v) => typeof v === "string" && /^[a-z0-9-]{1,16}$/.test(v),
+  strategy: oneOf("sync", "async"), codec: (v) => typeof v === "string" && /^[a-z0-9:.]{1,16}$/.test(v), localSteps: int(1e5),
+  lora: int(1e5, 0), resumed: bool, distill: bool, dp: bool, firstLoss: num(1e3), finalLoss: num(1e3), minLoss: num(1e3), seconds: num(1e9),
+  datasets: (v) => Array.isArray(v) && v.length <= 16 && v.every(isDatasetId), otherData: bool,
+  helpers: int(1e5, 0),
+};
+/** The run with exactly the known fields, or null. Anything extra a client sends is dropped, not stored. */
+export const parseRun = (x: unknown): RunStats | null => {
+  if (!x || typeof x !== "object") return null;
+  const entries = Object.entries(FIELDS).map(([k, ok]) => [k, (x as Record<string, unknown>)[k], ok] as const);
+  return entries.every(([, v, ok]) => ok(v)) ? (Object.fromEntries(entries.map(([k, v]) => [k, v])) as unknown as RunStats) : null;
+};
+
+/** Who to count a request against. Behind a proxy (TRUST_PROXY) every socket is the proxy's, so take the address it appended: earlier ones are the client's say-so. */
+export const callerOf = (req: Request, socket: string | undefined, proxied = !!process.env.TRUST_PROXY) => (proxied && req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim()) || socket;
+
+// only the landing page's own script may run: it is allowed by its hash
+const CSP = `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${new Bun.CryptoHasher("sha256").update(SCRIPT).digest("base64")}'`;
+
+export const makeLeaderboard = (file: string, perHour = 60) => {
+  if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
+  const db = new Database(file, { create: true });
+  db.run("CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY, day TEXT NOT NULL, data TEXT NOT NULL)");
+  // ponytail: the limit is in memory (reset by a restart), and nothing proves a run is real (needs signed or reproducible runs)
+  const seen = new Map<string, number>();
+  let hour = 0;
+  return async (req: Request, ip = "local"): Promise<Response> => {
+    const url = new URL(req.url), route = `${req.method} ${url.pathname}`;
+    if (route === "POST /runs") {
+      const now = Math.floor(Date.now() / 3_600_000);
+      if (now !== hour) { hour = now; seen.clear(); }
+      seen.set(ip, (seen.get(ip) ?? 0) + 1);
+      if (seen.get(ip)! > perHour) return Response.json({ error: "too many runs, try later" }, { status: 429 });
+      const run = parseRun(await req.json().catch(() => null));
+      if (!run) return Response.json({ error: "not a run" }, { status: 400 });
+      db.run("INSERT INTO runs (day, data) VALUES (?, ?)", [new Date().toISOString().slice(0, 10), JSON.stringify(run)]); // the day only: an exact time could tie a run to a person
+      return Response.json({ ok: true }, { status: 201 });
+    }
+    if (route === "GET /" || route === "GET /data") {
+      // ponytail: reads every run on each view; aggregate in SQL or cache the page past ~100k runs
+      const runs = db.query<{ day: string; data: string }, []>("SELECT day, data FROM runs").all().map((r) => ({ ...(JSON.parse(r.data) as RunStats), day: r.day }));
+      return new Response(url.pathname === "/" ? home(runs) : dataPage(runs, url.searchParams), { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": CSP } });
+    }
+    return Response.json({ error: "not found" }, { status: 404 });
+  };
+};
+
+if (import.meta.main) {
+  const handle = makeLeaderboard(process.env.LEADERBOARD_DB ?? "data/leaderboard.db");
+  const server = Bun.serve({ port: +(process.env.PORT ?? 3002), hostname: process.env.HOST ?? "127.0.0.1", maxRequestBodySize: 4096, fetch: (req, s) => handle(req, callerOf(req, s.requestIP(req)?.address)) });
+  console.log(`jabuti leaderboard on ${server.url}`);
+}

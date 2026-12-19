@@ -43,6 +43,8 @@ export const makeAuth = (kv: () => Db) => {
     if (!key) kv().set("auth.joinKey", (key = newKey()));
     return key;
   };
+  /** Did the owner agree to send finished runs, anonymously, to the leaderboard? Off unless they said so. */
+  const sharesStats = () => kv().get("auth.shareStats") === "1";
   const users = (): User[] => JSON.parse(kv().get("auth.users") ?? "[]");
   const sessions = (): Record<string, Session> => Object.fromEntries(Object.entries(JSON.parse(kv().get("auth.sessions") ?? "{}") as Record<string, Session>).filter(([, s]) => s.expires > Date.now()));
   const saveSessions = (s: Record<string, Session>) => kv().set("auth.sessions", JSON.stringify(s));
@@ -65,7 +67,7 @@ export const makeAuth = (kv: () => Db) => {
     if (key.startsWith("POST") && !(Number(req.headers.get("content-length") ?? NaN) <= 4096)) return fail("request too large", 413);
     // JSON only: a browser must preflight it, so a page on another origin cannot register or log in behind the user's back
     if (key.startsWith("POST") && !req.headers.get("content-type")?.startsWith("application/json")) return fail("send application/json", 415);
-    const body = key.startsWith("POST") ? (((await req.json().catch(() => null)) ?? {}) as { name?: unknown; password?: unknown; current?: unknown }) : {};
+    const body = key.startsWith("POST") ? (((await req.json().catch(() => null)) ?? {}) as { name?: unknown; password?: unknown; current?: unknown; shareStats?: unknown }) : {};
     const name = String(body.name ?? "").trim().toLowerCase(), password = String(body.password ?? "");
     const me = userOf(req), owner = me?.role === "owner";
     switch (key) {
@@ -81,6 +83,7 @@ export const makeAuth = (kv: () => Db) => {
         if (all.some((u) => u.name === name)) return fail("that name is taken", 400);
         const u: User = { name, hash, role: first ? "owner" : "member" };
         kv().set("auth.users", JSON.stringify([...all, u]));
+        if (first && body.shareStats === true) kv().set("auth.shareStats", "1");
         return first ? open(u) : reply({ user: publicUser(u) }); // an added account signs in by itself
       }
       case "POST /api/auth/login": {
@@ -97,6 +100,12 @@ export const makeAuth = (kv: () => Db) => {
         const mine = sha(tokenOf(req)); // every other session of this account ends
         saveSessions(Object.fromEntries(Object.entries(sessions()).filter(([t, s]) => s.name !== me.name || t === mine)));
         return reply({ ok: true });
+      }
+      case "GET /api/auth/share-stats": return owner ? reply({ share: sharesStats() }) : fail("owner only", 403);
+      case "POST /api/auth/share-stats": {
+        if (!owner) return fail("owner only", 403);
+        kv().set("auth.shareStats", body.shareStats === true ? "1" : ""); // "" deletes the row
+        return reply({ share: sharesStats() });
       }
       case "GET /api/auth/join-key": return owner ? reply({ key: joinKey(), fixed: !!process.env.JABUTI_JOIN_KEY }) : fail("owner only", 403);
       case "POST /api/auth/join-key": {
@@ -117,5 +126,5 @@ export const makeAuth = (kv: () => Db) => {
     }
     return fail("not found", 404);
   };
-  return { userOf, routes, joinKey };
+  return { userOf, routes, joinKey, sharesStats };
 };

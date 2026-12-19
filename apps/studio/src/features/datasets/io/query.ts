@@ -25,6 +25,6 @@ export const importText = act(Started, "POST", "datasets/text", [["hf-jobs"]]);
 export const importGit = act(Started, "POST", "datasets/git", [["hf-jobs"]]);
 export const importOpenRouter = act(Started, "POST", "datasets/openrouter", [["hf-jobs"]]);
 export const searchHf = (term: string) => api(HfList, "GET", `huggingface/search?q=${enc(term)}`);
-export const startHfImport = act(HfStarted, "POST", "datasets/huggingface", [["hf-jobs"]]);
+export const startHfImport = act(HfStarted, "POST", "datasets/huggingface", [["hf-jobs"], ...REFRESH]);
 export const retryJob = act(type({ ok: "boolean" }), "POST", (b: { id: string }) => `jobs/retry?id=${b.id}`, [["hf-jobs"], ["notifications"]]);
 export const dismissJob = act(type({ ok: "boolean" }), "DELETE", (b: { id: string }) => `jobs?id=${b.id}`, [["hf-jobs"], ["datasets"], ["state"]]);
