@@ -30,7 +30,7 @@ function OperationsLink() {
     unread = useNotifications().data?.unread ?? 0,
     user = useAuthStatus().data?.user;
   return (
-    <div className="mt-auto grid gap-2 border-t pt-3">
+    <div className="mt-auto grid grid-cols-1 gap-2 border-t pt-3">
       <Link to="/operations" className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent" activeProps={{ className: "bg-accent font-medium" }}>
         <Activity className={`size-4 ${n > 0 ? "animate-pulse text-primary" : "text-muted-foreground"}`} /> <span className="flex-1">Operations</span>
         {n > 0 && <span className="rounded-full bg-primary px-2 text-xs text-primary-foreground">{n}</span>}

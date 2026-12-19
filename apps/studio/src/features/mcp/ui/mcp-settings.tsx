@@ -55,7 +55,7 @@ export function McpSettings() {
                       <div className="font-mono text-xs text-muted-foreground">{s.id}</div>
                     </TableCell>
                     <TableCell className="max-w-48 truncate font-mono text-xs text-muted-foreground" title={s.transport === "stdio" ? `${s.command} ${(s.args ?? []).join(" ")}` : s.url}>
-                      {s.transport === "stdio" ? `${s.command} ${(s.args ?? []).join(" ")}` : s.url}
+                      {s.transport === "builtin" ? "inside the model server" : s.transport === "stdio" ? `${s.command} ${(s.args ?? []).join(" ")}` : s.url}
                     </TableCell>
                     <TableCell>
                       {!s.enabled ? (
@@ -85,19 +85,21 @@ export function McpSettings() {
                       />
                     </TableCell>
                     <TableCell className="w-px">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setEditing(s)}>
-                          <Pencil /> Edit
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-7 px-2 text-destructive hover:bg-destructive/15"
-                          onClick={() => confirm(`Remove ${s.name}?`) && put(servers.filter((x) => x.id !== s.id))}
-                        >
-                          <Trash2 /> Remove
-                        </Button>
-                      </div>
+                      {s.transport !== "builtin" && (
+                        <div className="flex items-center justify-end gap-1">
+                          <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setEditing(s)}>
+                            <Pencil /> Edit
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-destructive hover:bg-destructive/15"
+                            onClick={() => confirm(`Remove ${s.name}?`) && put(servers.filter((x) => x.id !== s.id))}
+                          >
+                            <Trash2 /> Remove
+                          </Button>
+                        </div>
+                      )}
                     </TableCell>
                   </TableRow>
                 );

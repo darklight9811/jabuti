@@ -12,10 +12,10 @@ import { parseMix } from "@/features/tokenizers/helpers/pieces";
 import { sources } from "@/features/workspace/io/collections";
 import { useServerState } from "@/features/workspace/io/hooks";
 
-/** Train a BPE tokenizer from a text source (optionally a weighted mix, optionally extending an existing one). */
+/** Train a BPE tokenizer from a text source, a mixture or a typed weighted mix (optionally optionally extending an existing one). */
 export function TrainDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { data } = useServerState();
-  const f = useFields({ src: "", name: "ptbr", vocab: "1000", mix: "", extend: "" });
+  const f = useFields({ src: "", mixture: "", name: "ptbr", vocab: "1000", mix: "", extend: "" });
   const src = f.v.src || data?.workspace.sources.find((s) => s.modality === "text")?.id || "";
   const train = useTrainTokenizer();
   return (
@@ -31,7 +31,7 @@ export function TrainDialog({ open, onClose }: { open: boolean; onClose: () => v
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>New tokenizer</DialogTitle>
-          <DialogDescription>Learns BPE merges from a text dataset (first 5M characters), so your language needs fewer tokens per word.</DialogDescription>
+          <DialogDescription>Learns BPE merges from text datasets (first 5M characters of each), so your language needs fewer tokens per word.</DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" onSubmit={(e) => e.preventDefault()}>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -51,7 +51,15 @@ export function TrainDialog({ open, onClose }: { open: boolean; onClose: () => v
                 ))}
             </NativeSelect>
           </Field>
-          <Field label="Weighted mix (optional)" hint="Overrides the dataset above. Format dataset:weight, comma separated.">
+          <Field label="Mixture (optional)" hint="Trains on the mixture's text datasets, with its shares. Overrides the dataset above.">
+            <NativeSelect className="h-9" {...f.bind("mixture")}>
+              <option value="">No, use the dataset</option>
+              {data?.workspace.mixtures.map((m) => (
+                <option key={m.id}>{m.id}</option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field label="Weighted mix (optional)" hint="Overrides the dataset and mixture above. Format dataset:weight, comma separated.">
             <Input placeholder="pt:3, en:1, code:1" {...f.bind("mix")} />
           </Field>
           <Field label="Extend an existing tokenizer (optional)" hint="Keeps its token ids and adds new merges.">
@@ -76,8 +84,8 @@ export function TrainDialog({ open, onClose }: { open: boolean; onClose: () => v
             Close
           </Button>
           <Button
-            disabled={train.isPending || !f.v.name.trim() || (!src && !f.v.mix.trim())}
-            onClick={() => train.mutate({ source: src, name: f.v.name.trim(), vocab: f.num("vocab"), extend: f.v.extend, sources: parseMix(f.v.mix) })}
+            disabled={train.isPending || !f.v.name.trim() || (!src && !f.v.mix.trim() && !f.v.mixture)}
+            onClick={() => train.mutate({ source: src, mixture: f.v.mix.trim() ? "" : f.v.mixture, name: f.v.name.trim(), vocab: f.num("vocab"), extend: f.v.extend, sources: parseMix(f.v.mix) })}
           >
             Train
           </Button>

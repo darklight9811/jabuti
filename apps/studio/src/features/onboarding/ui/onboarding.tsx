@@ -97,7 +97,7 @@ export function Onboarding() {
               {storage.error ? (
                 <div className="text-sm text-destructive">{storage.error.message}</div>
               ) : storage.data ? (
-                <div>{storage.data.empty ? "Empty so far: add objects with PUT /api/storage/<key>." : `${storage.data.keys.length} object(s): ${storage.data.keys.join(", ")}`}</div>
+                <div>{storage.data.empty ? "Empty so far: add objects with PUT /api/storage/<key>." : `${storage.data.keys.length} object(s) stored.`}</div>
               ) : (
                 <div className="text-sm text-muted-foreground">loading…</div>
               )}

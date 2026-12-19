@@ -94,7 +94,7 @@ export const startServer = ({
     const task = TASKS[key],
       run = async () => {
         for (const h of handlers) {
-          const r = await h(key, q, body);
+          const r = await h(key, q, body, req);
           if (r) return r;
         }
         return json({ error: "not found" }, 404);
