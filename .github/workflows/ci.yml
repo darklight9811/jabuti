@@ -10,7 +10,6 @@ jobs:
       - run: bun run fmt --check
       - run: bun run lint
       - run: bun run check
-      - run: bun run --filter @jabuti/studio build
       - run: bun run test
       # fails on >60% regression vs bench/baseline.json when one is committed (generate with `bun run bench:save` on comparable hardware)
       - run: bun run bench -- --tolerance 0.6

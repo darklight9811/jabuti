@@ -14,7 +14,7 @@
     "test": "bun test --aot --timeout 60000 packages apps/leaderboard",
     "fmt": "bun fmt --no-script \"**/*.{ts,tsx,css}\"",
     "lint": "bun lint --no-script",
-    "check": "bun check --no-script .",
+    "check": "bun run --filter @jabuti/studio build && bun check --no-script .",
     "fetch:native": "bun --aot scripts/fetch-native.ts",
     "build:native": "cargo build --release --manifest-path native/Cargo.toml",
     "bench": "bun --aot packages/server/src/features/bench/app/run.ts",
