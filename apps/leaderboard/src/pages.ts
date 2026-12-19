@@ -1,7 +1,19 @@
 import type { RunStats } from "@jabuti/server/src/features/telemetry/index.ts";
+import { HTML_LANG, LANGS, translator, type Lang } from "./i18n.ts";
 
 /** The two pages: `home` shows what the community has learned together, `dataPage` has every table. It is cooperation, not a contest: no ranks, medals or winners. All strings from runs are validated on the way in (see index.ts). */
 export type Run = RunStats & { day: string };
+
+// the language of the page being rendered: rendering never awaits, so two requests cannot mix
+let lang: Lang = "en",
+  t = translator(lang),
+  chosen = ""; // "lang=xx" when the reader picked one, to keep it across links
+const use = (l: Lang, q: URLSearchParams) => {
+  lang = l;
+  t = translator(l);
+  chosen = q.has("lang") ? `lang=${l}` : "";
+};
+const keep = (path: string) => (chosen ? `${path}?${chosen}` : path);
 
 // ponytail: the loss compares well only within one dataset (the filter), and even then row choice differs; a fixed eval set would settle it.
 const tokens = (r: RunStats) => r.steps * r.localSteps * r.batch * r.ctx * (r.strategy === "sync" ? r.workers : 1);
@@ -10,7 +22,7 @@ const median = (v: number[]) => {
     m = s.length >> 1;
   return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
 };
-const short = (n: number) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+const short = (n: number) => new Intl.NumberFormat(HTML_LANG[lang], { notation: "compact", maximumFractionDigits: 1 }).format(n);
 const time = (s: number) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : `${(s / 3600).toFixed(1)}h`);
 const TOKENIZERS = ["bytes", "bpe", "other"];
 const SETTINGS = [
@@ -89,77 +101,81 @@ if("IntersectionObserver"in window){
   document.querySelectorAll(".reveal").forEach(e=>seen.observe(e));
 }
 if(!still)for(const el of document.querySelectorAll("[data-count]")){
-  const end=+el.dataset.count,f=new Intl.NumberFormat("en",{notation:"compact",maximumFractionDigits:1});let t0;
+  const end=+el.dataset.count,f=new Intl.NumberFormat(document.documentElement.lang,{notation:"compact",maximumFractionDigits:1});let t0;
   requestAnimationFrame(function up(t){t0??=t;const k=Math.min(1,(t-t0)/1400);el.textContent=f.format(Math.round(end*(1-(1-k)**3)));if(k<1)requestAnimationFrame(up)});
 }
 })();`;
 
 const doc = (title: string, css: string, body: string) =>
-  `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>${BASE}${css}</style>${body}</html>`;
-const header = (to: string, label: string) => `<header class="wrap"><a class="brand" href="/">${LOGO} jabuti community</a><a class="btn" href="${to}">${label}</a></header>`;
+  `<!doctype html><html lang="${HTML_LANG[lang]}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>${BASE}${css}</style>${body}</html>`;
+const header = (to: string, label: string) =>
+  `<header class="wrap"><a class="brand" href="${keep("/")}">${LOGO} ${t("jabuti community")}</a><nav aria-label="${t("Language")}">${Object.entries(LANGS)
+    .map(([id, name]) => `<a href="?lang=${id}" lang="${id}" style="margin-right:.8rem"${id === lang ? ' aria-current="true"' : ""}>${name}</a>`)
+    .join("")}<a class="btn" href="${keep(to)}">${label}</a></nav></header>`;
 
 /** The landing page. Losses only compare within one tokenizer and starting point, so the advice comes from the most used tokenizer, from scratch. */
-export const home = (all: Run[]) => {
+export const home = (all: Run[], l: Lang = "en", q = new URLSearchParams()) => {
+  use(l, q);
   const tokenizer = popular(all.filter((r) => !tuned(r))),
     ranked = all.filter((r) => r.tokenizer === tokenizer && !tuned(r)).sort((a, b) => a.finalLoss - b.finalLoss);
-  const count = (label: string, n: number, note: string) => `<div class="card"><b class="grad" data-count="${n}">${short(n)}</b><span>${label}</span><small>${note}</small></div>`;
+  const count = (label: string, n: number, note: string) => `<div class="card"><b class="grad" data-count="${n}">${short(n)}</b><span>${t(label)}</span><small>${note}</small></div>`;
   const seconds = all.reduce((n, r) => n + r.seconds, 0),
     datasets = new Map<string, number>();
   for (const r of all) for (const d of r.datasets) datasets.set(d, (datasets.get(d) ?? 0) + 1);
-  const stats = `<div class="cards stats reveal">${count("trainings shared", all.length, "every one anonymous")}${count(
+  const stats = `<div class="cards stats reveal">${count("trainings shared", all.length, t("every one anonymous"))}${count(
     "extra workers lent",
     all.reduce((n, r) => n + helpers(r), 0),
-    "helping on someone else's run",
+    t("helping on someone else's run"),
   )}${count(
     "tokens trained",
     all.reduce((n, r) => n + tokens(r), 0),
-    "approximate",
-  )}<div class="card"><b class="grad">${time(seconds)}</b><span>total training time</span><small>${all.length ? `${time(Math.round(seconds / all.length))} per run on average` : "waiting for the first run"}</small></div><div class="card"><b class="grad">${ranked[0]?.finalLoss.toFixed(3) ?? "–"}</b><span>lowest loss reached</span><small>${ranked.length ? `${tokenizer} tokenizer, from scratch` : "waiting for the first run"}</small></div></div>`;
+    t("approximate"),
+  )}<div class="card"><b class="grad">${time(seconds)}</b><span>${t("total training time")}</span><small>${all.length ? t("{0} per run on average", time(Math.round(seconds / all.length))) : t("waiting for the first run")}</small></div><div class="card"><b class="grad">${ranked[0]?.finalLoss.toFixed(3) ?? "–"}</b><span>${t("lowest loss reached")}</span><small>${ranked.length ? t("{0} tokenizer, from scratch", tokenizer) : t("waiting for the first run")}</small></div></div>`;
   const recipes = ranked
     .slice(0, 3)
     .map(
       (r, i) =>
-        `<div class="place" style="--tone:${["#34f5c5", "#3de8ff", "#a78bfa"][i]};--turn:${["14deg", "0deg", "-14deg"][i]}"><div class="who"><b>${r.finalLoss.toFixed(3)}</b><span>${r.layers}×${r.dim}, ${r.heads} heads<br>lr ${r.lr} · ${r.backend}</span></div><div class="box">🌱</div></div>`,
+        `<div class="place" style="--tone:${["#34f5c5", "#3de8ff", "#a78bfa"][i]};--turn:${["14deg", "0deg", "-14deg"][i]}"><div class="who"><b>${r.finalLoss.toFixed(3)}</b><span>${r.layers}×${r.dim}, ${t("{0} heads", r.heads)}<br>lr ${r.lr} · ${r.backend}</span></div><div class="box">🌱</div></div>`,
     )
     .join("");
   // a setting everyone left at one value has nothing to say
   const best = SETTINGS.map(([label, key]) => {
     const rows = bySetting(ranked, key),
       top = rows[0]!;
-    return rows.length > 1 && `<div class="card"><span>${label}</span><b class="grad">${top.value}</b><small>median loss ${top.mid.toFixed(3)} over ${top.n} run${top.n > 1 ? "s" : ""}</small></div>`;
+    return rows.length > 1 && `<div class="card"><span>${t(label)}</span><b class="grad">${top.value}</b><small>${t("median loss {0} over {1} run(s)", top.mid.toFixed(3), top.n)}</small></div>`;
   })
     .filter(Boolean)
     .slice(0, 8)
     .join("");
   return doc(
-    "jabuti community",
+    t("jabuti community"),
     HOME_CSS,
-    `${header("/data", "All the data")}
+    `${header("/data", t("All the data"))}
 <canvas aria-hidden="true" data-helpers="${all.reduce((n, r) => n + helpers(r), 0)}"></canvas>
-<div class="hero"><div class="floor"></div><div class="wrap"><h1>Train together,<br><span class="grad">learn together.</span></h1>
-<p class="lead">Real training runs of jabuti, an LLM grown from scratch, shared anonymously so the next person can start from settings that already work.</p>
-<div class="actions"><a class="btn hot" href="#best">See what helps</a><a class="btn" href="#install">Use it yourself</a><a class="btn" href="/data">Browse every run</a></div></div></div>
+<div class="hero"><div class="floor"></div><div class="wrap"><h1>${t("Train together,")}<br><span class="grad">${t("learn together.")}</span></h1>
+<p class="lead">${t("Real training runs of jabuti, an LLM grown from scratch, shared anonymously so the next person can start from settings that already work.")}</p>
+<div class="actions"><a class="btn hot" href="#best">${t("See what helps")}</a><a class="btn" href="#install">${t("Use it yourself")}</a><a class="btn" href="${keep("/data")}">${t("Browse every run")}</a></div></div></div>
 <main class="wrap"><section>${stats}</section>
-<section class="reveal"><h2>Recipes to borrow</h2><p class="sub">Runs from scratch that reached a low loss${ranked.length ? ` with the ${tokenizer} tokenizer` : ""}. Copy their settings as a starting point.</p>${recipes ? `<div class="podium">${recipes}</div>` : `<div class="empty">🌱 No recipes yet. The first shared run helps everyone after it.</div>`}</section>
-<section id="best" class="reveal"><h2>Best settings so far</h2><p class="sub">The value with the lowest median loss. Runs train on different data, so treat it as a hint.</p>${best ? `<div class="cards">${best}</div>` : `<div class="empty">Nothing to compare yet: it takes runs with different settings.</div>`}</section>
+<section class="reveal"><h2>${t("Recipes to borrow")}</h2><p class="sub">${ranked.length ? t("Runs from scratch that reached a low loss with the {0} tokenizer. Copy their settings as a starting point.", tokenizer) : t("Runs from scratch that reached a low loss. Copy their settings as a starting point.")}</p>${recipes ? `<div class="podium">${recipes}</div>` : `<div class="empty">🌱 ${t("No recipes yet. The first shared run helps everyone after it.")}</div>`}</section>
+<section id="best" class="reveal"><h2>${t("Best settings so far")}</h2><p class="sub">${t("The value with the lowest median loss. Runs train on different data, so treat it as a hint.")}</p>${best ? `<div class="cards">${best}</div>` : `<div class="empty">${t("Nothing to compare yet: it takes runs with different settings.")}</div>`}</section>
 ${
   datasets.size
-    ? `<section class="reveal"><h2>Most trained on</h2><p class="sub">Public Hugging Face datasets.</p><div class="bars">${[...datasets]
+    ? `<section class="reveal"><h2>${t("Most trained on")}</h2><p class="sub">${t("Public Hugging Face datasets.")}</p><div class="bars">${[...datasets]
         .sort((a, b) => b[1] - a[1])
         .slice(0, 8)
-        .map(([d, n]) => `<a class="btn" href="/data?tokenizer=${tokenizer}&dataset=${encodeURIComponent(d)}">🤗 ${d} · ${n}</a>`)
+        .map(([d, n]) => `<a class="btn" href="/data?tokenizer=${tokenizer}&dataset=${encodeURIComponent(d)}${chosen && `&${chosen}`}">🤗 ${d} · ${n}</a>`)
         .join("")}</div></section>`
     : ""
 }
-<section class="reveal"><h2>Lend a hand</h2><p class="sub">Tick “Share my training runs” when you create your jabuti account, or turn it on in Settings, then finish a run. You can also lend your machine to a friend\'s run with their join key.</p><a class="btn hot" href="#install">Get jabuti</a></section>
-<section id="install" class="reveal"><h2>Use it yourself</h2><p class="sub">Train your own model on your own machine. Free and open source.</p><div class="ways">
-<div><h3>Download and run</h3><ol><li>Get the file for your system from the <a href="https://github.com/darklight9811/jabuti/releases/latest">latest release</a> (Windows, macOS or Linux).</li><li>Run it. On macOS and Linux, first allow it with <code>chmod +x jabuti-*</code>.</li><li>Open <code>http://localhost:3001</code> and create your account.</li></ol></div>
-<div><h3>Or from source</h3><p>With <a href="https://git-scm.com">Git</a> and <a href="https://bun.sh">Bun</a> 1.5:</p><pre>git clone https://github.com/darklight9811/jabuti.git
+<section class="reveal"><h2>${t("Lend a hand")}</h2><p class="sub">${t("Tick “Share my training runs” when you create your jabuti account, or turn it on in Settings, then finish a run. You can also lend your machine to a friend's run with their join key.")}</p><a class="btn hot" href="#install">${t("Get jabuti")}</a></section>
+<section id="install" class="reveal"><h2>${t("Use it yourself")}</h2><p class="sub">${t("Train your own model on your own machine. Free and open source.")}</p><div class="ways">
+<div><h3>${t("Download and run")}</h3><ol><li>${t("Get the file for your system from the")} <a href="https://github.com/darklight9811/jabuti/releases/latest">${t("latest release")}</a> ${t("(Windows, macOS or Linux).")}</li><li>${t("Run it. On macOS and Linux, first allow it with")} <code>chmod +x jabuti-*</code></li><li>${t("Open")} <code>http://localhost:3001</code> ${t("and create your account.")}</li></ol></div>
+<div><h3>${t("Or from source")}</h3><p>${t("With Git and Bun 1.5:")} <a href="https://git-scm.com">Git</a> · <a href="https://bun.sh">Bun</a></p><pre>git clone https://github.com/darklight9811/jabuti.git
 cd jabuti
 bun install
-bun run serve    # first terminal
-bun run studio   # second terminal</pre></div></div></section></main>
-<footer class="wrap">Only model shape, settings, losses, duration and public dataset names are collected.</footer>
+bun run serve    # ${t("first terminal")}
+bun run studio   # ${t("second terminal")}</pre></div></div></section></main>
+<footer class="wrap">${t("Only model shape, settings, losses, duration and public dataset names are collected.")}</footer>
 <script>${SCRIPT}</script><script type="module" src="/scene.js"></script>`,
   );
 };
@@ -171,10 +187,11 @@ nav a{padding:.2rem .8rem;border:1px solid var(--line);border-radius:99px;text-d
 const table = (head: string[], rows: (string | number)[][]) =>
   `<div class="scroll"><table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 const hfLink = (id: string) => `<a href="https://huggingface.co/datasets/${id}" rel="noreferrer">🤗 ${id}</a>`;
-const dataOf = (r: RunStats) => [...r.datasets.map(hfLink), ...(r.otherData ? ["own data"] : [])].join(" + ") || "–";
+const dataOf = (r: RunStats) => [...r.datasets.map(hfLink), ...(r.otherData ? [t("own data")] : [])].join(" + ") || "–";
 
 /** Every number. A loss only compares within one tokenizer, one starting point and similar data, so those three are filters. */
-export const dataPage = (all: Run[], q: URLSearchParams) => {
+export const dataPage = (all: Run[], q: URLSearchParams, l: Lang = "en") => {
+  use(l, q);
   const count = (t: string) => all.filter((r) => r.tokenizer === t).length;
   const tokenizer = TOKENIZERS.find((t) => t === q.get("tokenizer")) ?? popular(all);
   const fine = q.get("start") === "tuned";
@@ -184,12 +201,12 @@ export const dataPage = (all: Run[], q: URLSearchParams) => {
   const picked = [...used.keys()].find((d) => d === q.get("dataset")); // only a known id is ever echoed into the page
   const runs = scope.filter((r) => !picked || r.datasets.includes(picked)).sort((a, b) => a.finalLoss - b.finalLoss);
   const link = (label: string, t: string, s: boolean, on: boolean, d = picked) =>
-    `<a href="?tokenizer=${t}${s ? "&start=tuned" : ""}${d ? `&dataset=${encodeURIComponent(d)}` : ""}"${on ? ' aria-current="page"' : ""}>${label}</a>`;
+    `<a href="?tokenizer=${t}${s ? "&start=tuned" : ""}${d ? `&dataset=${encodeURIComponent(d)}` : ""}${chosen && `&${chosen}`}"${on ? ' aria-current="page"' : ""}>${label}</a>`;
   const top = runs
     .slice(0, 25)
     .map((r) => [
       r.finalLoss.toFixed(3),
-      `${r.layers}×${r.dim}, ${r.heads} heads`,
+      `${r.layers}×${r.dim}, ${t("{0} heads", r.heads)}`,
       r.ctx,
       r.batch,
       r.lr,
@@ -204,23 +221,23 @@ export const dataPage = (all: Run[], q: URLSearchParams) => {
     ]);
   const settings = SETTINGS.map(
     ([label, key]) =>
-      `<section><h3>${label}</h3>${table(
-        [label, "Runs", "Median loss", "Best"],
+      `<section><h3>${t(label)}</h3>${table(
+        [t(label), t("Runs"), t("Median loss"), t("Best")],
         bySetting(runs, key)
           .slice(0, 8)
           .map((r) => [r.value, r.n, r.mid.toFixed(3), r.best.toFixed(3)]),
       )}</section>`,
   );
   return doc(
-    "jabuti community · data",
+    t("jabuti community · data"),
     DATA_CSS,
-    `${header("/", "Overview")}<main class="wrap">
-<h1 class="grad">All the data</h1><p>Finished training runs, shared anonymously to help each other. Sorted by loss: lower is better.</p>
-<nav aria-label="Tokenizer">${TOKENIZERS.map((t) => link(`${t} (${count(t)})`, t, fine, t === tokenizer)).join("")}</nav>
-<nav aria-label="Starting point">${link("From scratch", tokenizer, false, !fine)}${link("Fine-tuned", tokenizer, true, fine)}</nav>
+    `${header("/", t("Overview"))}<main class="wrap">
+<h1 class="grad">${t("All the data")}</h1><p>${t("Finished training runs, shared anonymously to help each other. Sorted by loss: lower is better.")}</p>
+<nav aria-label="${t("Tokenizer")}">${TOKENIZERS.map((t) => link(`${t} (${count(t)})`, t, fine, t === tokenizer)).join("")}</nav>
+<nav aria-label="${t("Starting point")}">${link(t("From scratch"), tokenizer, false, !fine)}${link(t("Fine-tuned"), tokenizer, true, fine)}</nav>
 ${
   used.size
-    ? `<nav aria-label="Dataset">${link("All data", tokenizer, fine, !picked, "")}${[...used]
+    ? `<nav aria-label="${t("Dataset")}">${link(t("All data"), tokenizer, fine, !picked, "")}${[...used]
         .sort((a, b) => b[1] - a[1])
         .slice(0, 12)
         .map(([d, n]) => link(`🤗 ${d} (${n})`, tokenizer, fine, d === picked, d))
@@ -229,10 +246,13 @@ ${
 }
 ${
   runs.length
-    ? `<h2>Shared runs</h2>${table(["Loss", "Model", "Window", "Batch", "LR", "Steps", "Tokens", "Backend", "Workers", "Helpers", "Time", "Data", "Date"], top)}
-<h2>Which settings work best</h2><p>Median final loss per value. ${picked ? "" : "Runs train on different data: pick a dataset above for a fairer comparison. "}Read small differences as noise.</p><div class="grid">${settings.join("")}</div>`
-    : "<p>No runs here yet.</p>"
+    ? `<h2>${t("Shared runs")}</h2>${table(
+        ["Loss", "Model", "Window", "Batch", "LR", "Steps", "Tokens", "Backend", "Workers", "Helpers", "Time", "Data", "Date"].map((h) => t(h)),
+        top,
+      )}
+<h2>${t("Which settings work best")}</h2><p>${t("Median final loss per value.")} ${picked ? "" : `${t("Runs train on different data: pick a dataset above for a fairer comparison.")} `}${t("Read small differences as noise.")}</p><div class="grid">${settings.join("")}</div>`
+    : `<p>${t("No runs here yet.")}</p>`
 }
-</main><footer class="wrap">Only model shape, settings, losses, duration and public dataset names are collected.</footer>`,
+</main><footer class="wrap">${t("Only model shape, settings, losses, duration and public dataset names are collected.")}</footer>`,
   );
 };

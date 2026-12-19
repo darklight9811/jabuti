@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { isDatasetId, type RunStats } from "@jabuti/server/src/features/telemetry/index.ts";
 import { dataPage, home, SCRIPT } from "./pages.ts";
+import { langOf } from "./i18n.ts";
 // three.js and the scene are served from here (embedded in the compiled binary), so the page loads nothing from anyone else
 // @ts-ignore: a file path, not a module (by folder: the package does not export its core file)
 import scene from "./scene.js" with { type: "file" };
@@ -108,7 +109,10 @@ export const makeLeaderboard = (file: string, perHour = 60) => {
         .query<{ day: string; data: string }, []>("SELECT day, data FROM runs")
         .all()
         .map((r) => ({ ...(JSON.parse(r.data) as RunStats), day: r.day }));
-      return new Response(url.pathname === "/" ? home(runs) : dataPage(runs, url.searchParams), { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": CSP } });
+      const lang = langOf(url.searchParams, req.headers.get("accept-language"));
+      return new Response(url.pathname === "/" ? home(runs, lang, url.searchParams) : dataPage(runs, url.searchParams, lang), {
+        headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": CSP, vary: "accept-language" },
+      });
     }
     return Response.json({ error: "not found" }, { status: 404 });
   };
