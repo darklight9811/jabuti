@@ -15,7 +15,8 @@ test("overfits a tiny pattern", () => {
 });
 
 test("checkpoint round-trips", async () => {
-  const m = new GPT(cfg, 5), p = `${process.env.TEMP ?? "/tmp"}/jabuti-test.ckpt`;
+  const m = new GPT(cfg, 5),
+    p = `${process.env.TEMP ?? "/tmp"}/jabuti-test.ckpt`;
   await saveCheckpoint(p, m, 42);
   const c = await loadCheckpoint(p);
   expect(c.step).toBe(42);

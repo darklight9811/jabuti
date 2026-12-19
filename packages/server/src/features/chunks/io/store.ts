@@ -4,7 +4,9 @@ import { sha256 } from "../../governance/index.ts";
 
 /** Chunks live on disk under their own sha256, so anything fetched can be verified and nothing is stored twice. */
 export class ChunkStore {
-  constructor(readonly dir: string) { mkdirSync(dir, { recursive: true }); }
+  constructor(readonly dir: string) {
+    mkdirSync(dir, { recursive: true });
+  }
   private path = (h: string) => join(this.dir, h);
   has = (h: string) => Bun.file(this.path(h)).exists();
   async get(h: string): Promise<Uint8Array | null> {

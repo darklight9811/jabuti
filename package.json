@@ -2,16 +2,25 @@
   "name": "jabuti",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*", "apps/*"],
+  "packageManager": "bun@1.5.0",
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
-    "serve": "bun apps/server/src/index.ts",
+    "serve": "bun --aot apps/server/src/index.ts",
     "studio": "bun --filter @jabuti/studio dev",
-    "leaderboard": "bun apps/leaderboard/src/index.ts",
-    "test": "bun test --timeout 60000 packages apps/leaderboard",
-    "typecheck": "bun run --filter '*' typecheck",
-    "fetch:native": "bun scripts/fetch-native.ts",
+    "leaderboard": "bun --aot apps/leaderboard/src/index.ts",
+    "test": "bun test --aot --timeout 60000 packages apps/leaderboard",
+    "fmt": "bun fmt --no-script \"**/*.{ts,tsx,css}\"",
+    "lint": "bun lint --no-script",
+    "check": "bun run --filter @jabuti/studio build && bun check --no-script .",
+    "fetch:native": "bun --aot scripts/fetch-native.ts",
     "build:native": "cargo build --release --manifest-path native/Cargo.toml",
-    "bench": "bun packages/server/src/features/bench/app/run.ts",
-    "bench:save": "bun packages/server/src/features/bench/app/run.ts --save"
+    "bench": "bun --aot packages/server/src/features/bench/app/run.ts",
+    "bench:save": "bun --aot packages/server/src/features/bench/app/run.ts --save"
   }
 }

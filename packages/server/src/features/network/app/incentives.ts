@@ -1,5 +1,10 @@
 // ---------- relay settings and admission ----------
-export interface RelaySettings { maxMbps: number; monthlyCapGB: number; maxCircuits: number; /** UTC hours [from, to) allowed; undefined = always */ hours?: [number, number] }
+export interface RelaySettings {
+  maxMbps: number;
+  monthlyCapGB: number;
+  maxCircuits: number;
+  /** UTC hours [from, to) allowed; undefined = always */ hours?: [number, number];
+}
 export const defaultSettings: RelaySettings = { maxMbps: 20, monthlyCapGB: 200, maxCircuits: 32 };
 
 export type Refusal = { code: 429 | 507 | 503; why: string };
@@ -12,15 +17,23 @@ export const admit = (s: RelaySettings, st: { circuits: number; monthBytes: numb
 };
 
 // ---------- selection ----------
-export interface Candidate { id: string; mbps: number; rttMs: number; load: number /* 0..1 */ }
+export interface Candidate {
+  id: string;
+  mbps: number;
+  rttMs: number;
+  load: number; /* 0..1 */
+}
 /** Weighted random choice (not argmax) over capacity, latency and low load, so one relay does not become a hot spot. Returns up to `n` distinct relays. */
 export const selectRelays = (c: Candidate[], n: number, r: () => number) => {
-  const w = (x: Candidate) => Math.sqrt(x.mbps) * (1 - Math.min(0.95, x.load)) / (1 + x.rttMs / 100);
-  const pool = [...c], out: Candidate[] = [];
+  const w = (x: Candidate) => (Math.sqrt(x.mbps) * (1 - Math.min(0.95, x.load))) / (1 + x.rttMs / 100);
+  const pool = [...c],
+    out: Candidate[] = [];
   while (out.length < n && pool.length) {
-    const ws = pool.map(w), t = ws.reduce((a, b) => a + b, 0);
+    const ws = pool.map(w),
+      t = ws.reduce((a, b) => a + b, 0);
     if (t <= 0) break;
-    let u = r() * t, i = 0;
+    let u = r() * t,
+      i = 0;
     for (; i < pool.length - 1 && (u -= ws[i]!) > 0; i++);
     out.push(pool.splice(i, 1)[0]!);
   }
@@ -36,7 +49,9 @@ export class FairQueue {
   constructor(private perCircuitRound = 64 * 1024) {}
   push(circuit: string, cls: Class, bytes: number, directPathExists = false) {
     if (cls === "bulk" && directPathExists) throw new Error("bulk transfers must use a direct or seeder path");
-    const l = this.q.get(circuit) ?? []; l.push({ cls, bytes }); this.q.set(circuit, l);
+    const l = this.q.get(circuit) ?? [];
+    l.push({ cls, bytes });
+    this.q.set(circuit, l);
   }
   /** One scheduling round: returns what was sent, in order. */
   round(budget: number) {
@@ -50,13 +65,18 @@ export class FairQueue {
         for (const [circuit, items] of this.q) {
           const i = items.findIndex((x) => x.cls === cls);
           if (share <= 0 || i < 0 || (used.get(circuit) ?? 0) >= this.perCircuitRound) continue;
-          const [it] = items.splice(i, 1); used.set(circuit, (used.get(circuit) ?? 0) + it!.bytes); share -= it!.bytes; moved = true; sent.push({ circuit, cls, bytes: it!.bytes });
+          const [it] = items.splice(i, 1);
+          used.set(circuit, (used.get(circuit) ?? 0) + it!.bytes);
+          share -= it!.bytes;
+          moved = true;
+          sent.push({ circuit, cls, bytes: it!.bytes });
         }
       }
       for (const [c, items] of this.q) if (!items.length) this.q.delete(c);
     }
     return sent;
   }
-  pending() { return [...this.q.values()].reduce((a, l) => a + l.length, 0); }
+  pending() {
+    return [...this.q.values()].reduce((a, l) => a + l.length, 0);
+  }
 }
-

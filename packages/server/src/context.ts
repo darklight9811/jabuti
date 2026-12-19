@@ -27,8 +27,18 @@ export const json = (x: unknown, status = 200) => Response.json(x, { status });
 /** JSON API. Also hosts the coordinator of the running job, so external workers can join the same port. */
 
 export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string; ckptPath: string }) => {
-  const st = { job: null as { c: Coordinator; http: ReturnType<typeof httpHandler>; ws: ReturnType<typeof wsRoutes>; procs: Bun.Subprocess[]; tokenizer: string; strategy: string } | null, joined: null as { url: string; key?: string; procs: Bun.Subprocess[] } | null, swarm: null as Swarm | null, seenPub: 0, server: undefined as Bun.Server<undefined> | undefined };
-  const root = dirname(ckptPath), baseDir = join(root, "base"), runsDir = join(root, "runs"), evalsDir = join(root, "evals"), dbPath = join(evalsDir, "results.json");
+  const st = {
+    job: null as { c: Coordinator; http: ReturnType<typeof httpHandler>; ws: ReturnType<typeof wsRoutes>; procs: Bun.Subprocess[]; tokenizer: string; strategy: string } | null,
+    joined: null as { url: string; key?: string; procs: Bun.Subprocess[] } | null,
+    swarm: null as Swarm | null,
+    seenPub: 0,
+    server: undefined as Bun.Server<undefined> | undefined,
+  };
+  const root = dirname(ckptPath),
+    baseDir = join(root, "base"),
+    runsDir = join(root, "runs"),
+    evalsDir = join(root, "evals"),
+    dbPath = join(evalsDir, "results.json");
   registerCuda(); // lists the NVIDIA GPU as a backend when there is one
   if (registerNative()) useBackend("native"); // and the Rust CPU kernels, when built: replies and evals run here, and plain JS takes seconds per token on a full window
   process.env.JABUTI_TOKENS ??= join(root, "token-cache"); // tokenized sources are cached here, and the worker processes spawned later inherit it
@@ -37,71 +47,190 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
   const kv = () => (sqlite ??= openDb(join(root, "jabuti.db")));
   const accounts = makeAuth(kv);
   /** Things the user should hear about (an import failed or finished). Kept in the database so they survive a restart; newest first, at most 100. */
-  type Notification = { id: string; level: "error" | "success" | "info"; title: string; detail?: string; to: string; /** the import job this is about, so the page can offer a retry */ job?: string; at: number; read: boolean };
-  const notifications = (): Notification[] => { try { return JSON.parse(kv().get("notifications") ?? "[]"); } catch { return []; } };
+  type Notification = {
+    id: string;
+    level: "error" | "success" | "info";
+    title: string;
+    detail?: string;
+    to: string;
+    /** the import job this is about, so the page can offer a retry */ job?: string;
+    at: number;
+    read: boolean;
+  };
+  const notifications = (): Notification[] => {
+    try {
+      return JSON.parse(kv().get("notifications") ?? "[]");
+    } catch {
+      return [];
+    }
+  };
   const saveNotifications = (l: Notification[]) => kv().set("notifications", JSON.stringify(l.slice(0, 100)));
-  const notify = (level: Notification["level"], title: string, to: string, detail?: string, job?: string) => saveNotifications([{ id: crypto.randomUUID().slice(0, 8), level, title, to, ...(detail ? { detail } : {}), ...(job ? { job } : {}), at: Date.now(), read: false }, ...notifications()]);
+  const notify = (level: Notification["level"], title: string, to: string, detail?: string, job?: string) =>
+    saveNotifications([{ id: crypto.randomUUID().slice(0, 8), level, title, to, ...(detail ? { detail } : {}), ...(job ? { job } : {}), at: Date.now(), read: false }, ...notifications()]);
   // Imports are in-memory jobs. Remember which ones are unfinished, so after a restart they show up as interrupted (and in the notifications) instead of vanishing.
   type OpenJob = Pick<HfJob, "id" | "kind" | "name" | "dataset" | "startedAt">;
-  const openJobs = (): OpenJob[] => { try { return JSON.parse(kv().get("jobs.open") ?? "[]"); } catch { return []; } };
-  const trackJob = (j: HfJob) => kv().set("jobs.open", JSON.stringify([...openJobs().filter((x) => x.id !== j.id), { id: j.id, kind: j.kind, name: j.name, dataset: j.dataset, startedAt: j.startedAt }]));
+  const openJobs = (): OpenJob[] => {
+    try {
+      return JSON.parse(kv().get("jobs.open") ?? "[]");
+    } catch {
+      return [];
+    }
+  };
+  const trackJob = (j: HfJob) =>
+    kv().set("jobs.open", JSON.stringify([...openJobs().filter((x) => x.id !== j.id), { id: j.id, kind: j.kind, name: j.name, dataset: j.dataset, startedAt: j.startedAt }]));
   const untrackJob = (id: string) => kv().set("jobs.open", JSON.stringify(openJobs().filter((x) => x.id !== id)));
   for (const j of openJobs()) {
-    hfJobs.set(j.id, { ...j, state: "failed", rows: 0, shards: 0, bytes: 0, filesDone: 0, filesTotal: 1, column: "", cancel: false, error: "The server stopped while this was running. Start it again." });
+    hfJobs.set(j.id, {
+      ...j,
+      state: "failed",
+      rows: 0,
+      shards: 0,
+      bytes: 0,
+      filesDone: 0,
+      filesTotal: 1,
+      column: "",
+      cancel: false,
+      error: "The server stopped while this was running. Start it again.",
+    });
     notify("error", `Import of "${j.name}" was interrupted`, j.kind === "model" ? "/models" : "/datasets", "The server stopped while it was running. Start it again.", j.id);
   }
   kv().set("jobs.open", "[]");
-  const pool = mcpPool(), MASK = "•••";
-  const mcpServers = (): McpServer[] => { try { return JSON.parse(kv().get("mcp.servers") ?? "[]"); } catch { return []; } };
+  const pool = mcpPool(),
+    MASK = "•••";
+  const mcpServers = (): McpServer[] => {
+    try {
+      return JSON.parse(kv().get("mcp.servers") ?? "[]");
+    } catch {
+      return [];
+    }
+  };
   const masked = (o?: Record<string, string>) => (o ? Object.fromEntries(Object.keys(o).map((k) => [k, MASK])) : undefined);
-  const keepSecrets = (now: Record<string, string> | undefined, was: Record<string, string> | undefined) => (now ? Object.fromEntries(Object.entries(now).map(([k, v]) => [k, v === MASK ? (was?.[k] ?? "") : String(v)])) : undefined);
+  const keepSecrets = (now: Record<string, string> | undefined, was: Record<string, string> | undefined) =>
+    now ? Object.fromEntries(Object.entries(now).map(([k, v]) => [k, v === MASK ? (was?.[k] ?? "") : String(v)])) : undefined;
   const openrouter = () => ({ apiKey: kv().get("openrouter.key") ?? "", model: kv().get("openrouter.model") ?? "" });
-  const govDir = join(root, "governance"), jsonOr = async <T,>(p: string, d: T): Promise<T> => ((await Bun.file(p).exists()) ? await Bun.file(p).json() : d);
-  const policyOf = () => jsonOr<Policy>(join(govDir, "policy.json"), defaultPolicy), requestsOf = () => jsonOr<DeletionRequest[]>(join(govDir, "requests.json"), []);
+  const govDir = join(root, "governance"),
+    jsonOr = async <T>(p: string, d: T): Promise<T> => ((await Bun.file(p).exists()) ? await Bun.file(p).json() : d);
+  const policyOf = () => jsonOr<Policy>(join(govDir, "policy.json"), defaultPolicy),
+    requestsOf = () => jsonOr<DeletionRequest[]>(join(govDir, "requests.json"), []);
   const manifestOf = (src: string) => jsonOr<Manifest | null>(join(govDir, "manifests", `${src}.json`), null);
-  const annPath = join(root, "annotations", "db.json"), withAnn = async (fn: (db: ann.Db) => unknown) => { const db = await ann.loadDb(annPath), r = await fn(db); await ann.saveDb(annPath, db); return r; };
-  const syncOpts = (b: any) => ({ ...(b.backend && b.backend !== "cpu" ? { backend: String(b.backend) } : {}), ...(+b.clip > 0 || b.secure ? { privacy: { clip: +b.clip || 1, ...(+b.noise > 0 ? { noise: +b.noise, expected: Math.max(1, +b.workers || +b.peers || 1) } : {}), ...(+b.maxEps > 0 ? { maxEpsilon: +b.maxEps } : {}), ...(b.secure ? { secure: true } : {}) } } : {}), ...(b.aggregator && b.aggregator !== "mean" ? { aggregator: String(b.aggregator) } : {}), ...(+b.replicas > 1 ? { replicas: +b.replicas } : {}), ...(b.codec && b.codec !== "f32" ? { codec: String(b.codec) } : {}), ...(+b.localSteps > 1 ? { diloco: { localSteps: +b.localSteps, outerLr: +b.outerLr || 0.7, outerMomentum: b.outerMomentum === undefined ? 0.9 : +b.outerMomentum } } : {}) });
-  const store = new ChunkStore(join(root, "chunks")), seed = chunkRoutes(store), refsPath = join(root, "chunks-refs.json"), peersPath = join(root, "peers.json");
+  const annPath = join(root, "annotations", "db.json"),
+    withAnn = async (fn: (db: ann.Db) => unknown) => {
+      const db = await ann.loadDb(annPath),
+        r = await fn(db);
+      await ann.saveDb(annPath, db);
+      return r;
+    };
+  const syncOpts = (b: any) => ({
+    ...(b.backend && b.backend !== "cpu" ? { backend: String(b.backend) } : {}),
+    ...(+b.clip > 0 || b.secure
+      ? {
+          privacy: {
+            clip: +b.clip || 1,
+            ...(+b.noise > 0 ? { noise: +b.noise, expected: Math.max(1, +b.workers || +b.peers || 1) } : {}),
+            ...(+b.maxEps > 0 ? { maxEpsilon: +b.maxEps } : {}),
+            ...(b.secure ? { secure: true } : {}),
+          },
+        }
+      : {}),
+    ...(b.aggregator && b.aggregator !== "mean" ? { aggregator: String(b.aggregator) } : {}),
+    ...(+b.replicas > 1 ? { replicas: +b.replicas } : {}),
+    ...(b.codec && b.codec !== "f32" ? { codec: String(b.codec) } : {}),
+    ...(+b.localSteps > 1 ? { diloco: { localSteps: +b.localSteps, outerLr: +b.outerLr || 0.7, outerMomentum: b.outerMomentum === undefined ? 0.9 : +b.outerMomentum } } : {}),
+  });
+  const store = new ChunkStore(join(root, "chunks")),
+    seed = chunkRoutes(store),
+    refsPath = join(root, "chunks-refs.json"),
+    peersPath = join(root, "peers.json");
   const downloads = new Map<string, { ref: string; status: string; done: number; total: number; bytes: number; fromPeer: Record<string, number>; error?: string }>();
   const registry = async (ref?: string, meta?: { name: string; kind: Kind }) => {
     const r = await jsonOr<Record<string, { name: string; kind: Kind }>>(refsPath, {});
-    if (ref && meta) { r[ref] = meta; await Bun.write(refsPath, JSON.stringify(r)); }
+    if (ref && meta) {
+      r[ref] = meta;
+      await Bun.write(refsPath, JSON.stringify(r));
+    }
     return r;
   };
   const self = () => `http://localhost:${st.server!.port}`;
   const GROUP_TEXT: Record<string, string> = { abc: "abcabcabc ", xyz: "xyzxyzxyz ", hello: "hello hello " };
-  const swarmState = () => st.swarm && ({
-    round: st.swarm.round, groups: st.swarm.o.groups.map((g) => g.name), history: st.swarm.history.slice(-300),
-    peers: [...st.swarm.peers.values()].map((p) => ({ id: p.id, group: p.group, loss: Number.isFinite(p.loss) ? p.loss : null, alive: p.alive, partner: p.partner })),
-    edges: st.swarm.edges, published: st.swarm.published,
-  });
+  const swarmState = () =>
+    st.swarm && {
+      round: st.swarm.round,
+      groups: st.swarm.o.groups.map((g) => g.name),
+      history: st.swarm.history.slice(-300),
+      peers: [...st.swarm.peers.values()].map((p) => ({ id: p.id, group: p.group, loss: Number.isFinite(p.loss) ? p.loss : null, alive: p.alive, partner: p.partner })),
+      edges: st.swarm.edges,
+      published: st.swarm.published,
+    };
   const perfPath = join(root, "perf", "runs.json");
   const perfLive = () => {
     if (!st.job) return null;
-    const c = st.job.c, elapsed = (Date.now() - c.startedAt) / 1000, workers = [...c.workerStats].map(([id, st]) => ({ ...st, id }) as Record<string, number | string>);
+    const c = st.job.c,
+      elapsed = (Date.now() - c.startedAt) / 1000,
+      workers = [...c.workerStats].map(([id, st]) => ({ ...st, id }) as Record<string, number | string>);
     const phases: Record<string, { sum: number }> = {};
     for (const w of workers) for (const [k, v] of Object.entries(w)) if (k !== "id" && k !== "tokens") (phases[k] ??= { sum: 0 }).sum += Number(v);
-    const snap = bench.snapshot(), tokens = workers.reduce((n, w) => n + Number(w.tokens ?? 0), 0), pushes = snap.counters["net.pushes"] ?? 0;
+    const snap = bench.snapshot(),
+      tokens = workers.reduce((n, w) => n + Number(w.tokens ?? 0), 0),
+      pushes = snap.counters["net.pushes"] ?? 0;
     return {
-      step: c.step, elapsed, tokensPerSec: tokens / Math.max(1e-9, elapsed), stepMs: c.step ? (elapsed * 1000) / c.step : 0,
-      workers, report: bottleneck(phases), coordinator: snap.phases, staleness: snap.stats.staleness ?? null, compression: snap.stats.compression ?? null,
-      bytes: { in: snap.counters["net.bytes.in"] ?? 0, out: snap.counters["net.bytes.out"] ?? 0 }, dropRate: pushes ? (snap.counters["net.dropped"] ?? 0) / pushes : 0, memory: snap.memory,
+      step: c.step,
+      elapsed,
+      tokensPerSec: tokens / Math.max(1e-9, elapsed),
+      stepMs: c.step ? (elapsed * 1000) / c.step : 0,
+      workers,
+      report: bottleneck(phases),
+      coordinator: snap.phases,
+      staleness: snap.stats.staleness ?? null,
+      compression: snap.stats.compression ?? null,
+      bytes: { in: snap.counters["net.bytes.in"] ?? 0, out: snap.counters["net.bytes.out"] ?? 0 },
+      dropRate: pushes ? (snap.counters["net.dropped"] ?? 0) / pushes : 0,
+      memory: snap.memory,
     };
   };
   const recordPerf = async (label: string) => {
     const p = perfLive();
     if (!p || !st.job) return;
     const runs = await jsonOr<unknown[]>(perfPath, []);
-    runs.push({ label, at: Date.now(), strategy: st.job.strategy, workers: p.workers.length, steps: p.step, tokensPerSec: p.tokensPerSec, stepMs: p.stepMs, verdict: p.report.verdict, share: p.report.share, dropRate: p.dropRate, bytes: p.bytes });
+    runs.push({
+      label,
+      at: Date.now(),
+      strategy: st.job.strategy,
+      workers: p.workers.length,
+      steps: p.step,
+      tokensPerSec: p.tokensPerSec,
+      stepMs: p.stepMs,
+      verdict: p.report.verdict,
+      share: p.report.share,
+      dropRate: p.dropRate,
+      bytes: p.bytes,
+    });
     await Bun.write(perfPath, JSON.stringify(runs.slice(-50)));
   };
-  const names = (d: string) => { try { return readdirSync(d).filter((f) => f.endsWith(".ckpt")).map((f) => f.slice(0, -5)); } catch { return []; } };
+  const names = (d: string) => {
+    try {
+      return readdirSync(d)
+        .filter((f) => f.endsWith(".ckpt"))
+        .map((f) => f.slice(0, -5));
+    } catch {
+      return [];
+    }
+  };
   const adaptersDir = join(root, "adapters");
-  const adapterNames = () => { try { return readdirSync(adaptersDir).filter((f) => f.endsWith(".adapter")).map((f) => ({ name: f.slice(0, -8), bytes: statSync(join(adaptersDir, f)).size })); } catch { return []; } };
+  const adapterNames = () => {
+    try {
+      return readdirSync(adaptersDir)
+        .filter((f) => f.endsWith(".adapter"))
+        .map((f) => ({ name: f.slice(0, -8), bytes: statSync(join(adaptersDir, f)).size }));
+    } catch {
+      return [];
+    }
+  };
   const ckptFile = (n: string) => (n === "latest" ? ckptPath : n.startsWith("base:") ? join(baseDir, `${n.slice(5)}.ckpt`) : join(runsDir, `${n.slice(4)}.ckpt`));
   const modelFor = async (name: string): Promise<{ model: GPT; tokenizer: string }> => {
     if (name?.startsWith("adapter:")) {
-      const p = join(adaptersDir, `${name.slice(8)}.adapter`), { head } = await readAdapter(p), base = await loadCheckpoint(ckptFile(String(head.base)));
+      const p = join(adaptersDir, `${name.slice(8)}.adapter`),
+        { head } = await readAdapter(p),
+        base = await loadCheckpoint(ckptFile(String(head.base)));
       return { model: await applyAdapter(p, base.model), tokenizer: String(head.tokenizer ?? "text/bytes") };
     }
     if (!existsSync(ckptFile(name || "latest"))) throw new Error(!name || name === "latest" ? "no trained model yet: train one first" : `the model ${name} no longer exists: choose another one`);
@@ -113,37 +242,71 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     if (!tasks.length) return 0;
     const m = await modelFor(name);
     await ensureTokenizers((await loadWorkspace(workspacePath)).tokenizers);
-    const tok = get(m.tokenizer), db = await loadDb(dbPath);
-    const hash = new Bun.CryptoHasher("sha256").update(await Bun.file(ckptFile(name || "latest")).bytes()).digest("hex").slice(0, 16); // results are tied to the exact weights
+    const tok = get(m.tokenizer),
+      db = await loadDb(dbPath);
+    const hash = new Bun.CryptoHasher("sha256")
+      .update(await Bun.file(ckptFile(name || "latest")).bytes())
+      .digest("hex")
+      .slice(0, 16); // results are tied to the exact weights
     for (const t of tasks) record(db, name, t.kind === "code" ? await runCodeTask(m.model, tok, t, Math.min(limit, 50), { heldout }) : runTask(m.model, tok, t, limit, { heldout }), hash);
     await saveDb(dbPath, db);
     return tasks.length;
   };
   /** Tokenize the mixture in a worker thread (checks the sources have enough text) and answer with its vocabulary size; the server stays responsive meanwhile. */
-  const probeVocab = (job: unknown) => new Promise<number>((resolve, reject) => {
-    const wk = new Worker(new URL("./features/datasets/io/probe-worker.ts", import.meta.url));
-    wk.onmessage = (e) => { wk.terminate(); e.data.error ? reject(new Error(e.data.error)) : resolve(e.data.vocab); };
-    wk.onerror = (e) => { wk.terminate(); reject(new Error(e.message)); };
-    wk.postMessage(job);
-  });
+  const probeVocab = (job: unknown) =>
+    new Promise<number>((resolve, reject) => {
+      const wk = new Worker(new URL("./features/datasets/io/probe-worker.ts", import.meta.url));
+      wk.onmessage = (e) => {
+        wk.terminate();
+        e.data.error ? reject(new Error(e.data.error)) : resolve(e.data.vocab);
+      };
+      wk.onerror = (e) => {
+        wk.terminate();
+        reject(new Error(e.message));
+      };
+      wk.postMessage(job);
+    });
   const stopped = new WeakSet<object>(); // worker processes we killed on purpose, so their exit is not reported as a crash
-  const killWorkers = () => st.job?.procs.forEach((p) => { stopped.add(p); p.kill(); });
+  const killWorkers = () =>
+    st.job?.procs.forEach((p) => {
+      stopped.add(p);
+      p.kill();
+    });
   /** Score a finished run or adapter on the eval tasks; the user hears about it either way. */
-  const autoEval = (name: string) => evalCkpt(name).then((n) => { if (n) notify("success", `Evaluation of ${name.split(":")[1]} finished`, "/evals", `${n} task(s) scored`); }, (e) => notify("error", `Evaluation of ${name.split(":")[1]} failed`, "/evals", String(e.message ?? e)));
+  const autoEval = (name: string) =>
+    evalCkpt(name).then(
+      (n) => {
+        if (n) notify("success", `Evaluation of ${name.split(":")[1]} finished`, "/evals", `${n} task(s) scored`);
+      },
+      (e) => notify("error", `Evaluation of ${name.split(":")[1]} failed`, "/evals", String(e.message ?? e)),
+    );
   /** `n` worker processes training for `url`; the user hears about one that dies while `done()` is still false. */
   const spawnWorkers = (n: number, url: string, flag: "--local" | "--join", label: string, done: () => boolean, key?: string) => {
     const env = { ...process.env, JABUTI_CHUNKS: join(root, "worker-chunks"), JABUTI_CACHE: join(root, "worker-cache"), ...(key ? { JABUTI_JOIN_KEY: key } : {}) }; // workers keep their own store: assets reach them over the network
     return Array.from({ length: n }, () => {
+      // not --aot: it re-checks the program on every start (2s against 0.2s), and a short run would end before all its workers joined
       const p = Bun.spawn([process.execPath, cli, "worker", "--url", url, flag], { stdout: "ignore", stderr: "pipe", env });
       const stderr = new Response(p.stderr).text(); // read as it comes (a full pipe would block the worker); it says why a worker died
-      void p.exited.then(async (code) => { if (!stopped.has(p) && !done() && code) notify("error", `A training worker stopped unexpectedly`, "/training", `${label} worker process exited with code ${code}: ${workerError(await stderr)}`); });
+      void p.exited.then(async (code) => {
+        if (!stopped.has(p) && !done() && code)
+          notify("error", `A training worker stopped unexpectedly`, "/training", `${label} worker process exited with code ${code}: ${workerError(await stderr)}`);
+      });
       return p;
     });
   };
-  const leaveJob = () => { st.joined?.procs.forEach((p) => { stopped.add(p); p.kill(); }); st.joined = null; };
+  const leaveJob = () => {
+    st.joined?.procs.forEach((p) => {
+      stopped.add(p);
+      p.kill();
+    });
+    st.joined = null;
+  };
   /** Lend this machine to a run hosted by another server. */
   const joinJob = async (b: any) => {
-    const raw = String(b.url ?? "").trim().replace(/\/+$/, ""), url = /^https?:\/\//.test(raw) ? raw : `http://${raw}`;
+    const raw = String(b.url ?? "")
+        .trim()
+        .replace(/\/+$/, ""),
+      url = /^https?:\/\//.test(raw) ? raw : `http://${raw}`;
     const key = String(b.key ?? "").trim() || process.env.JABUTI_JOIN_KEY; // never this server's own generated key: the host is someone else
     const res = await fetch(`${url}/job`, { headers: joinHeaders(key), signal: AbortSignal.timeout(10_000) }).catch(() => null);
     if (res?.status === 401) throw new Error(`${url} refused the join key: ask its owner for the current one`);
@@ -153,42 +316,76 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     st.joined = { url, key, procs: spawnWorkers(Math.min(16, Math.max(1, Math.floor(+b.workers) || 1)), url, "--join", `Joined run at ${url}:`, () => false, key) };
   };
   const startJob = async (b: any) => {
-    if (b.backend && !backends().some((x) => x.id === b.backend)) throw new Error(b.backend === "cuda" ? "no NVIDIA GPU with a CUDA driver was found on this machine" : b.backend === "native" || b.backend === "native-fp8" ? "the native kernels are not built (run `bun run build:native`)" : `unknown backend ${b.backend}`);
+    if (b.backend && !backends().some((x) => x.id === b.backend))
+      throw new Error(
+        b.backend === "cuda"
+          ? "no NVIDIA GPU with a CUDA driver was found on this machine"
+          : b.backend === "native" || b.backend === "native-fp8"
+            ? "the native kernels are not built (run `bun run build:native`)"
+            : `unknown backend ${b.backend}`,
+      );
     killWorkers();
     bench.reset();
-    const w = await loadWorkspace(workspacePath), mix = w.mixtures.find((m) => m.id === b.mixture);
+    const w = await loadWorkspace(workspacePath),
+      mix = w.mixtures.find((m) => m.id === b.mixture);
     if (!mix) throw new Error(`unknown mixture ${b.mixture}`);
     await ensureTokenizers(w.tokenizers);
-    const policy = await policyOf(), reqs = (await requestsOf()).filter((r) => r.status === "approved");
+    const policy = await policyOf(),
+      reqs = (await requestsOf()).filter((r) => r.status === "approved");
     const sampled = mix.entries.filter((e) => e.weight > 0 || (e.weightEnd ?? 0) > 0);
-    const bad = sampled.flatMap((e) => { const src = w.sources.find((x) => x.id === e.source)!; return checkSource(policy, src).map((m) => `${src.id}: ${m}`); });
+    const bad = sampled.flatMap((e) => {
+      const src = w.sources.find((x) => x.id === e.source)!;
+      return checkSource(policy, src).map((m) => `${src.id}: ${m}`);
+    });
     if (bad.length) throw new Error(`blocked by data policy: ${bad.join("; ")}`);
     // "clean the data": PII is redacted (or dropped) and repeated paragraphs removed even where a source does not ask, and the shared files are rewritten to match
-    w.sources = w.sources.map((x) => { const pii = x.pii ?? policy.pii; return { ...x, pii, exclude: reqs.filter((r) => r.source === x.id).map((r) => r.hash), ...(b.cleanData ? { pii: pii === "drop" ? pii : "redact" as const, dedup: true } : {}) }; });
-    const ctx = +b.ctx, probe = { vocab: await probeVocab({ sources: w.sources, mixture: mix, tokenizers: w.tokenizers, ctx, cache: process.env.JABUTI_TOKENS }) };
+    w.sources = w.sources.map((x) => {
+      const pii = x.pii ?? policy.pii;
+      return { ...x, pii, exclude: reqs.filter((r) => r.source === x.id).map((r) => r.hash), ...(b.cleanData ? { pii: pii === "drop" ? pii : ("redact" as const), dedup: true } : {}) };
+    });
+    const ctx = +b.ctx,
+      probe = { vocab: await probeVocab({ sources: w.sources, mixture: mix, tokenizers: w.tokenizers, ctx, cache: process.env.JABUTI_TOKENS }) };
     const base = b.init ? await loadCheckpoint(join(baseDir, `${b.init}.ckpt`)) : null;
     const rank = +b.rank || 0;
     if (rank && !base) throw new Error("LoRA needs a base model to adapt");
-    const model = base ? { ...base.model.cfg, ...(rank ? { lora: { rank, alpha: +b.alpha || rank * 2, targets: ["q", "v", "w1", "w2"] as ("q" | "v" | "w1" | "w2")[] } } : {}) } : { vocab: probe.vocab, ctx, dim: +b.dim, heads: +b.heads, layers: +b.layers };
+    const model = base
+      ? { ...base.model.cfg, ...(rank ? { lora: { rank, alpha: +b.alpha || rank * 2, targets: ["q", "v", "w1", "w2"] as ("q" | "v" | "w1" | "w2")[] } } : {}) }
+      : { vocab: probe.vocab, ctx, dim: +b.dim, heads: +b.heads, layers: +b.layers };
     // low memory: recompute blocks and single heads in backward, and run the batch one sequence at a time (slower, but long windows fit small GPUs and RAM)
-    const lean = !!b.lowMem, micro = Math.floor(+b.microBatch) || (lean ? 1 : 0);
+    const lean = !!b.lowMem,
+      micro = Math.floor(+b.microBatch) || (lean ? 1 : 0);
     const moe = !!(model as { moe?: unknown }).moe; // expert routing cannot be replayed block by block; heads, micro-batches and the loss slices still apply
     if (b.checkpointing || (lean && !moe)) Object.assign(model, { checkpoint: true });
     if (lean) Object.assign(model, { headCheckpoint: true, lossChunk: 1024 });
     if (micro) Object.assign(model, { microBatch: micro });
     if (b.safeMemory) Object.assign(model, { safeMemory: true, ...(b.greedyMemory ? { greedyMemory: true } : {}) }); // step down when a step does not fit, rather than assuming everything up front
     if (base && ctx > model.ctx) throw new Error(`window ${ctx} > base model ctx ${model.ctx}`);
-    const spec: JobConfig = { model, window: ctx, seed: 1, lr: +b.lr, steps: +b.steps, batch: +b.batch, sources: w.sources, mixture: mix, tokenizers: w.tokenizers, ...(rank ? { base: ckptFile(`base:${b.init}`) } : {}), ...syncOpts(b) };
+    const spec: JobConfig = {
+      model,
+      window: ctx,
+      seed: 1,
+      lr: +b.lr,
+      steps: +b.steps,
+      batch: +b.batch,
+      sources: w.sources,
+      mixture: mix,
+      tokenizers: w.tokenizers,
+      ...(rank ? { base: ckptFile(`base:${b.init}`) } : {}),
+      ...syncOpts(b),
+    };
     if (b.teacher) {
       const tp = ckptFile(`base:${b.teacher}`);
       if ((await loadCheckpoint(tp)).model.cfg.vocab !== model.vocab) throw new Error("teacher and student must share the vocabulary");
       spec.distill = { teacher: tp, alpha: Math.min(1, Math.max(0, b.alpha === undefined ? 0.5 : +b.alpha)), temp: +b.temp || 2 };
     }
     // inline text travels inside the job itself
-    if (b.cleanData) spec.sources = await Promise.all(spec.sources.map(async (x) => (x.kind === "inline" ? { ...x, text: (await Array.fromAsync(openSource(x).samples(), (s) => String(s.raw))).join("") } : x)));
-    const startedAt = Date.now(), usedSources = sampled.map((e) => e.source);
+    if (b.cleanData)
+      spec.sources = await Promise.all(spec.sources.map(async (x) => (x.kind === "inline" ? { ...x, text: (await Array.fromAsync(openSource(x).samples(), (s) => String(s.raw))).join("") } : x)));
+    const startedAt = Date.now(),
+      usedSources = sampled.map((e) => e.source);
     const c = new Coordinator(spec, b.strategy === "async" ? asynchronous() : sync(), base && !rank ? getWeights(base.model) : undefined, rank ? base!.model : undefined);
-    const tokenizer = mix.entries[0]!.tokenizer, label0 = mix.id;
+    const tokenizer = mix.entries[0]!.tokenizer,
+      label0 = mix.id;
     // every run can be joined from another machine: what it reads from this disk goes into the chunk store, so a joiner fetches it by hash.
     // Only when a joiner asks: hashing and copying gigabytes of data must not hold up the start of a run nobody joins.
     let sharing: Promise<void> | undefined;
@@ -199,13 +396,24 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
       if (spec.distill) share.teacher = await put(spec.distill.teacher, `${b.teacher}.ckpt`, "base");
       const putClean = async (x: Parameters<typeof cleanCopy>[0]) => {
         const dir = mkdtempSync(join(tmpdir(), "jabuti-clean-"));
-        try { await cleanCopy(x, dir); return await put(dir, x.id, "dataset"); } finally { rmSync(dir, { recursive: true, force: true }); }
+        try {
+          await cleanCopy(x, dir);
+          return await put(dir, x.id, "dataset");
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
       };
-      for (const x of w.sources) if ((x.kind === "folder" || x.kind === "parallel") && sampled.some((e) => e.source === x.id)) share.sources[x.id] = b.cleanData ? await putClean(x) : await put(x.path, x.id, "dataset");
+      for (const x of w.sources)
+        if ((x.kind === "folder" || x.kind === "parallel") && sampled.some((e) => e.source === x.id)) share.sources[x.id] = b.cleanData ? await putClean(x) : await put(x.path, x.id, "dataset");
       for (const t of w.tokenizers ?? []) if (sampled.some((e) => e.tokenizer === t.id)) share.tokenizers[t.id] = await put(t.dir, t.id, "file");
       spec.share = share;
     };
-    c.share = () => (sharing ??= publish().catch((e) => { sharing = undefined; notify("error", `Sharing the data of ${mix.id} failed`, "/training", String((e as Error).message ?? e)); throw e; }));
+    c.share = () =>
+      (sharing ??= publish().catch((e) => {
+        sharing = undefined;
+        notify("error", `Sharing the data of ${mix.id} failed`, "/training", String((e as Error).message ?? e));
+        throw e;
+      }));
     c.onStep = async () => {
       if (!c.done) return;
       const label = `${mix.id}${rank ? " (LoRA)" : ""}`;
@@ -217,7 +425,8 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
         await Bun.write(join(runsDir, `${id}.csv`), "step,loss\n" + c.history.map((h) => `${h.step},${h.loss}`).join("\n") + "\n");
         mkdirSync(join(govDir, "lineage"), { recursive: true });
         await Bun.write(join(govDir, "lineage", `${id}.json`), JSON.stringify({ run: id, startedAt, sources: usedSources }));
-        if (rank) { // adapters only: tiny file, base stays untouched
+        if (rank) {
+          // adapters only: tiny file, base stays untouched
           await saveAdapter(join(adaptersDir, `${id}.adapter`), c.model, { step: c.step, tokenizer, base: `base:${b.init}` });
           notify("success", `Training of ${label} finished`, "/training", `${c.step} steps, adapter ${id} saved`);
           await autoEval(`adapter:${id}`);
@@ -227,14 +436,72 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
         await saveCheckpoint(join(runsDir, `${id}.ckpt`), c.model, c.step, { tokenizer });
         notify("success", `Training of ${label} finished`, "/training", `${c.step} steps, run ${id} saved`);
         await autoEval(`run:${id}`);
-      } catch (e) { notify("error", `Saving the result of ${label} failed`, "/training", String((e as Error).message ?? e)); }
+      } catch (e) {
+        notify("error", `Saving the result of ${label} failed`, "/training", String((e as Error).message ?? e));
+      }
     };
     const procs = spawnWorkers(+b.workers, self(), "--local", label0, () => c.done, accounts.joinKey());
     st.job = { c, http: httpHandler(c), ws: wsRoutes(c), procs, tokenizer, strategy: b.strategy };
   };
-  return { accounts, trackJob, untrackJob, workspacePath, ckptPath, st, root, baseDir, runsDir, evalsDir, dbPath, sqlite, hfJobs, kv, notifications, saveNotifications, notify, stopped, pool, MASK, mcpServers, masked, keepSecrets, openrouter, govDir, jsonOr, policyOf, requestsOf, manifestOf, annPath, withAnn, syncOpts, store, seed, refsPath, peersPath, downloads, registry, self, GROUP_TEXT, swarmState, perfPath, perfLive, recordPerf, names, adaptersDir, adapterNames, ckptFile, modelFor, evalCkpt, killWorkers, startJob, joinJob, leaveJob };
+  return {
+    accounts,
+    trackJob,
+    untrackJob,
+    workspacePath,
+    ckptPath,
+    st,
+    root,
+    baseDir,
+    runsDir,
+    evalsDir,
+    dbPath,
+    sqlite,
+    hfJobs,
+    kv,
+    notifications,
+    saveNotifications,
+    notify,
+    stopped,
+    pool,
+    MASK,
+    mcpServers,
+    masked,
+    keepSecrets,
+    openrouter,
+    govDir,
+    jsonOr,
+    policyOf,
+    requestsOf,
+    manifestOf,
+    annPath,
+    withAnn,
+    syncOpts,
+    store,
+    seed,
+    refsPath,
+    peersPath,
+    downloads,
+    registry,
+    self,
+    GROUP_TEXT,
+    swarmState,
+    perfPath,
+    perfLive,
+    recordPerf,
+    names,
+    adaptersDir,
+    adapterNames,
+    ckptFile,
+    modelFor,
+    evalCkpt,
+    killWorkers,
+    startJob,
+    joinJob,
+    leaveJob,
+  };
 };
 /** The line of a dead worker's output that says what went wrong. */
-export const workerError = (stderr: string) => (stderr.match(/^.*(Error|error:|panic|out of memory).*$/m)?.[0] ?? stderr.trim().split("\n").at(-1) ?? "").trim().slice(0, 300) || "no error output (killed by the system? check free memory)";
+export const workerError = (stderr: string) =>
+  (stderr.match(/^.*(Error|error:|panic|out of memory).*$/m)?.[0] ?? stderr.trim().split("\n").at(-1) ?? "").trim().slice(0, 300) || "no error output (killed by the system? check free memory)";
 
 export type Ctx = ReturnType<typeof makeContext>;

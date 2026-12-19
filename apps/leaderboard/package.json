@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "bun src/index.ts",
-    "typecheck": "tsc --noEmit"
+    "start": "bun --aot src/index.ts",
+    "typecheck": "bun check --no-script"
   },
   "dependencies": {
     "@jabuti/server": "workspace:*"

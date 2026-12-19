@@ -2,7 +2,7 @@
 <!-- Link the issue: Closes #123 -->
 
 ## Checklist
-- [ ] `bun run typecheck`, `bun run test` pass
+- [ ] `bun run fmt --check`, `bun run lint`, `bun run check`, `bun run test` pass
 - [ ] Tests added or updated
 - [ ] Spans/benchmarks added for new work; `bun run bench` shows no regression
 - [ ] Studio UI shipped with any new capability (web-first)

@@ -13,7 +13,10 @@ export function PageHeader({ crumbs, title, description, children }: { crumbs: C
         <h1 className="text-3xl font-bold">{title}</h1>
         {description && <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">{description}</p>}
       </div>
-      <div className="flex flex-wrap items-center gap-2">{children}<DocsButton /></div>
+      <div className="flex flex-wrap items-center gap-2">
+        {children}
+        <DocsButton />
+      </div>
     </header>
   );
 }

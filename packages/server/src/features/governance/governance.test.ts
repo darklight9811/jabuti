@@ -7,7 +7,9 @@ test("PII: valid CPF/CNPJ/email/phone found, invalid check digits ignored", () =
   expect(redact(t)).toBe("CPF [CPF], falso 529.982.247-26, CNPJ [CNPJ], [EMAIL], tel [PHONE]");
 });
 
-async function* samples(o: Record<string, string>) { for (const [id, raw] of Object.entries(o)) yield { id, raw }; }
+async function* samples(o: Record<string, string>) {
+  for (const [id, raw] of Object.entries(o)) yield { id, raw };
+}
 
 test("manifest: tampering and drift are detected", async () => {
   const m = await buildManifest("s", "CC-BY-4.0", "gov.br", samples({ a: "one", b: "two" }));
@@ -25,11 +27,16 @@ test("allow-list", () => {
 });
 
 test("issue 17: manifests are hash-chained: each record names the one before it, and rewriting history breaks the chain", async () => {
-  const src = async (...t: string[]) => (async function* () { for (const [i, x] of t.entries()) yield { id: `s${i}`, raw: x }; })();
+  const src = async (...t: string[]) =>
+    (async function* () {
+      for (const [i, x] of t.entries()) yield { id: `s${i}`, raw: x };
+    })();
   const a = await buildManifest("wiki", "CC-BY", "pt.wikipedia.org", await src("um", "dois"));
   const b = await buildManifest("wiki", "CC-BY", "pt.wikipedia.org", await src("um", "dois", "tres"), a);
   const c = await buildManifest("wiki", "CC-BY", "pt.wikipedia.org", await src("um", "tres"), b);
-  expect(a.prev).toBe(""); expect(b.prev).toBe(a.id); expect(c.prev).toBe(b.id);
+  expect(a.prev).toBe("");
+  expect(b.prev).toBe(a.id);
+  expect(c.prev).toBe(b.id);
   expect(verifyChain([a, b, c])).toBe(true);
   expect(verifyChain([a, c])).toBe(false); // a record removed from the middle
   expect(verifyChain([a, { ...b, license: "proprietary" }, c])).toBe(false); // a record edited
@@ -38,7 +45,11 @@ test("issue 17: manifests are hash-chained: each record names the one before it,
 });
 
 test("issue 17: an approved deletion flags the runs that started before it and read that source", () => {
-  const runs = [{ run: "old", startedAt: 100, sources: ["wiki", "laws"] }, { run: "new", startedAt: 300, sources: ["wiki"] }, { run: "other", startedAt: 100, sources: ["laws"] }];
+  const runs = [
+    { run: "old", startedAt: 100, sources: ["wiki", "laws"] },
+    { run: "new", startedAt: 300, sources: ["wiki"] },
+    { run: "other", startedAt: 100, sources: ["laws"] },
+  ];
   const req = (o: object) => ({ id: "r1", source: "wiki", hash: "h", sampleId: "s", reason: "", status: "approved" as const, at: 150, approvedAt: 200, ...o });
   expect(flaggedRuns(runs, [req({})])).toEqual([{ run: "old", requests: ["r1"] }]); // "new" already excluded it, "other" never read wiki
   expect(flaggedRuns(runs, [req({ status: "pending", approvedAt: undefined })])).toEqual([]);

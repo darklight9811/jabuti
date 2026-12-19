@@ -14,10 +14,13 @@ export const nvmlFree = (): number | undefined => {
         nvmlDeviceGetHandleByIndex_v2: { args: ["u32", "ptr"], returns: "i32" },
         nvmlDeviceGetMemoryInfo: { args: ["u64", "ptr"], returns: "i32" },
       }).symbols;
-      const handle = new BigUint64Array(1), info = new BigUint64Array(3); // total, free, used
+      const handle = new BigUint64Array(1),
+        info = new BigUint64Array(3); // total, free, used
       if (n.nvmlInit_v2() !== 0 || n.nvmlDeviceGetHandleByIndex_v2(0, ptr(handle)) !== 0) throw new Error("no NVML device");
       read = () => (n.nvmlDeviceGetMemoryInfo(handle[0]!, ptr(info)) === 0 ? Number(info[1]) : NaN);
-    } catch { read = null; }
+    } catch {
+      read = null;
+    }
   }
   const free = read?.();
   return free === undefined || Number.isNaN(free) ? undefined : free;

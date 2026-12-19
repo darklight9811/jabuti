@@ -2,14 +2,18 @@ import { expect, test } from "bun:test";
 import { connectionAlive, NAT_PRESETS, simulateNet } from "./index.ts";
 
 test("determinism and speed: same seed gives identical results; 2,000 peers run in well under a second", () => {
-  const a = simulateNet({ peers: 2000, preset: "home broadband", seed: 7 }), t0 = performance.now(), b = simulateNet({ peers: 2000, preset: "home broadband", seed: 7 }), ms = performance.now() - t0;
+  const a = simulateNet({ peers: 2000, preset: "home broadband", seed: 7 }),
+    t0 = performance.now(),
+    b = simulateNet({ peers: 2000, preset: "home broadband", seed: 7 }),
+    ms = performance.now() - t0;
   expect(JSON.stringify(b)).toBe(JSON.stringify(a));
   expect(JSON.stringify(simulateNet({ peers: 2000, preset: "home broadband", seed: 8 }))).not.toBe(JSON.stringify(a));
   expect(ms).toBeLessThan(2000);
 });
 
 test("outcomes per NAT pair in the simulation follow the ladder (symmetric<->symmetric relays, cone<->cone punches, open is direct, UDP-blocked uses relay)", () => {
-  const r = simulateNet({ peers: 3000, preset: "hostile", seed: 3, attempts: 20000 }), m = r.matrix;
+  const r = simulateNet({ peers: 3000, preset: "hostile", seed: 3, attempts: 20000 }),
+    m = r.matrix;
   const k = (a: string, b: string) => m[[a, b].sort().join("|")]!;
   expect(k("symmetric", "symmetric").n).toBeGreaterThan(50);
   expect(k("symmetric", "symmetric").punched).toBe(0);
@@ -54,9 +58,14 @@ test("UDP mapping timeouts break idle connections and keepalives fix them", () =
 });
 
 test("calibration: punching success among two NATed peers is near the ~70% measured for libp2p DCUtR (tolerance 10 points)", () => {
-  const p = { ...NAT_PRESETS["home broadband"]!, nat: { ...NAT_PRESETS["home broadband"]!.nat, open: 0 }, portMap: 0, ipv6: 0, online: 1 }, r = simulateNet({ peers: 4000, preset: p, seed: 11, attempts: 40000 });
-  let n = 0, ok = 0;
-  for (const m of Object.values(r.matrix)) { n += m.n; ok += m.punched; }
+  const p = { ...NAT_PRESETS["home broadband"]!, nat: { ...NAT_PRESETS["home broadband"]!.nat, open: 0 }, portMap: 0, ipv6: 0, online: 1 },
+    r = simulateNet({ peers: 4000, preset: p, seed: 11, attempts: 40000 });
+  let n = 0,
+    ok = 0;
+  for (const m of Object.values(r.matrix)) {
+    n += m.n;
+    ok += m.punched;
+  }
   expect(Math.abs(ok / n - 0.7)).toBeLessThan(0.1); // documented in src/simulator/README.md: published figure is approximate, our mix is an assumption
 });
 

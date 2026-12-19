@@ -14,10 +14,36 @@ export function EfficiencyDialog({ open, ids, onClose }: { open: boolean; ids: s
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-3xl">
-        <DialogHeader><DialogTitle>Compare efficiency</DialogTitle><DialogDescription>Tokens per character of every text tokenizer on three snippets. Lower is better.</DialogDescription></DialogHeader>
-        <Field label="Portuguese"><Input {...f.bind("pt")} /></Field><Field label="English"><Input {...f.bind("en")} /></Field><Field label="Code"><Input {...f.bind("code")} /></Field>
-        <div className="flex items-center gap-3"><Button disabled={eff.isPending} onClick={() => eff.mutate({ ids, texts: { pt: f.v.pt, en: f.v.en, code: f.v.code } })}>Run</Button><Err m={eff} /></div>
-        {eff.data && <DataTable rows={eff.data.map((x) => ({ id: x.id, pt: x.tokensPerChar.pt?.toFixed(3), en: x.tokensPerChar.en?.toFixed(3), code: x.tokensPerChar.code?.toFixed(3) }))} cols={[["id", "tokenizer"], ["pt", "PT"], ["en", "EN"], ["code", "code"]]} />}
+        <DialogHeader>
+          <DialogTitle>Compare efficiency</DialogTitle>
+          <DialogDescription>Tokens per character of every text tokenizer on three snippets. Lower is better.</DialogDescription>
+        </DialogHeader>
+        <Field label="Portuguese">
+          <Input {...f.bind("pt")} />
+        </Field>
+        <Field label="English">
+          <Input {...f.bind("en")} />
+        </Field>
+        <Field label="Code">
+          <Input {...f.bind("code")} />
+        </Field>
+        <div className="flex items-center gap-3">
+          <Button disabled={eff.isPending} onClick={() => eff.mutate({ ids, texts: { pt: f.v.pt, en: f.v.en, code: f.v.code } })}>
+            Run
+          </Button>
+          <Err m={eff} />
+        </div>
+        {eff.data && (
+          <DataTable
+            rows={eff.data.map((x) => ({ id: x.id, pt: x.tokensPerChar.pt?.toFixed(3), en: x.tokensPerChar.en?.toFixed(3), code: x.tokensPerChar.code?.toFixed(3) }))}
+            cols={[
+              ["id", "tokenizer"],
+              ["pt", "PT"],
+              ["en", "EN"],
+              ["code", "code"],
+            ]}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

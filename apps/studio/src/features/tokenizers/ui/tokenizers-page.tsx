@@ -15,33 +15,79 @@ import { Tokenizer } from "@/features/workspace/domain/schemas";
 /** All tokenizers: try one, train a new one, compare efficiency, remove trained ones. */
 export function Tokenizers() {
   const list = useTokenizers();
-  const [trying, setTrying] = useState<Tok | null>(null), [training, setTraining] = useState(false), [comparing, setComparing] = useState(false);
+  const [trying, setTrying] = useState<Tok | null>(null),
+    [training, setTraining] = useState(false),
+    [comparing, setComparing] = useState(false);
   const del = useRemoveTokenizer();
   const textIds = list.data?.filter((t) => t.modality === "text").map((t) => t.id) ?? [];
   return (
     <div className="space-y-6">
-      <PageHeader crumbs={[{ label: "Tokenizers" }]} title="Tokenizers" description={"How text, images, audio and video are cut into the pieces the model reads. Fewer tokens per word is cheaper to train on."}>
+      <PageHeader
+        crumbs={[{ label: "Tokenizers" }]}
+        title="Tokenizers"
+        description={"How text, images, audio and video are cut into the pieces the model reads. Fewer tokens per word is cheaper to train on."}
+      >
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" onClick={() => setComparing(true)}><BarChart3 /> Compare efficiency</Button>
-          <Button onClick={() => setTraining(true)}><Plus /> New tokenizer</Button>
+          <Button variant="outline" onClick={() => setComparing(true)}>
+            <BarChart3 /> Compare efficiency
+          </Button>
+          <Button onClick={() => setTraining(true)}>
+            <Plus /> New tokenizer
+          </Button>
         </div>
       </PageHeader>
       {list.error && <p className="text-sm text-destructive">{list.error.message}</p>}
       {!!list.data?.length && (
         <Table>
-          <TableHeader><TableRow><TableHead>Tokenizer</TableHead><TableHead>Modality</TableHead><TableHead className="text-right">Vocab</TableHead><TableHead className="w-full">Origin</TableHead><TableHead /></TableRow></TableHeader>
-          <TableBody>{list.data.map((t) => (
-            <TableRow key={t.id}>
-              <TableCell className="font-mono font-medium whitespace-nowrap">{t.id}</TableCell>
-              <TableCell className="text-muted-foreground">{t.modality}</TableCell>
-              <TableCell className="text-right tabular-nums">{t.vocabSize.toLocaleString()}</TableCell>
-              <TableCell><div className="flex flex-wrap items-center gap-1"><Badge variant={t.custom ? "default" : "secondary"}>{t.custom ? "trained" : "built-in"}</Badge>{t.usedBy.map((m) => <Badge key={m} variant="outline">used by {m}</Badge>)}</div></TableCell>
-              <TableCell className="w-px"><div className="flex items-center justify-end gap-1">
-                {t.modality === "text" && <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setTrying(t)}><Play /> Try</Button>}
-                {t.custom && <Button size="sm" variant="ghost" className="h-7 px-2 text-destructive hover:bg-destructive/15" disabled={del.isPending || t.usedBy.length > 0} title={t.usedBy.length ? "In use by a mixture" : undefined} onClick={() => confirm(`Remove ${t.id}? Its files stay on disk.`) && del.mutate({ id: t.id })}><Trash2 /> Delete</Button>}
-              </div></TableCell>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Tokenizer</TableHead>
+              <TableHead>Modality</TableHead>
+              <TableHead className="text-right">Vocab</TableHead>
+              <TableHead className="w-full">Origin</TableHead>
+              <TableHead />
             </TableRow>
-          ))}</TableBody>
+          </TableHeader>
+          <TableBody>
+            {list.data.map((t) => (
+              <TableRow key={t.id}>
+                <TableCell className="font-mono font-medium whitespace-nowrap">{t.id}</TableCell>
+                <TableCell className="text-muted-foreground">{t.modality}</TableCell>
+                <TableCell className="text-right tabular-nums">{t.vocabSize.toLocaleString()}</TableCell>
+                <TableCell>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <Badge variant={t.custom ? "default" : "secondary"}>{t.custom ? "trained" : "built-in"}</Badge>
+                    {t.usedBy.map((m) => (
+                      <Badge key={m} variant="outline">
+                        used by {m}
+                      </Badge>
+                    ))}
+                  </div>
+                </TableCell>
+                <TableCell className="w-px">
+                  <div className="flex items-center justify-end gap-1">
+                    {t.modality === "text" && (
+                      <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setTrying(t)}>
+                        <Play /> Try
+                      </Button>
+                    )}
+                    {t.custom && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-destructive hover:bg-destructive/15"
+                        disabled={del.isPending || t.usedBy.length > 0}
+                        title={t.usedBy.length ? "In use by a mixture" : undefined}
+                        onClick={() => confirm(`Remove ${t.id}? Its files stay on disk.`) && del.mutate({ id: t.id })}
+                      >
+                        <Trash2 /> Delete
+                      </Button>
+                    )}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
         </Table>
       )}
       <Err m={del} />

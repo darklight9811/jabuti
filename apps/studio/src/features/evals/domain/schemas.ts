@@ -9,7 +9,10 @@ export type Ev = typeof Evals.infer;
 export type Task = Ev["tasks"][number];
 export type Row = Ev["results"][number];
 export const Report = type({
-  pass: "boolean", threshold: "number", regressions: "string[]", gap: "number | null",
+  pass: "boolean",
+  threshold: "number",
+  regressions: "string[]",
+  gap: "number | null",
   suites: { "[string]": { ckpt: "number | null", base: "number | null" } },
   rows: type({ task: "string", suite: "string", metric: "string", base: "number | null", score: "number | null", delta: "number | null", regressed: "boolean" }).array(),
 });

@@ -2,7 +2,15 @@ import { GPT } from "../../model/index.ts";
 import { backend, setBackend, useBackend } from "../../tensor/index.ts";
 import { AdamW, applyGrads, computeGrads } from "../../training/index.ts";
 
-export interface Shape { dim: number; layers: number; ctx: number; batch: number; vocab?: number; lowMem?: boolean; checkpointing?: boolean }
+export interface Shape {
+  dim: number;
+  layers: number;
+  ctx: number;
+  batch: number;
+  vocab?: number;
+  lowMem?: boolean;
+  checkpointing?: boolean;
+}
 
 /** Floating point work of one training step: weights (6 per parameter per token), attention scores and the output layer. */
 export const stepFlops = ({ dim: d, layers: L, ctx, batch, vocab = 4096 }: Shape) => batch * ctx * (72 * L * d * d + 12 * L * ctx * d + 6 * vocab * d);
@@ -13,19 +21,27 @@ const measured = new Map<string, number>(); // backend -> achieved GFLOPS on a p
 
 /** Run a few real steps of a small model on `id` and keep the throughput. GPUs get a bigger probe so launch overhead does not dominate. */
 const calibrate = (id: string) => {
-  const gpu = id.startsWith("cuda"), probe: Shape = gpu ? { dim: 128, layers: 4, ctx: 128, batch: 8 } : id.startsWith("native") ? { dim: 128, layers: 2, ctx: 64, batch: 4 } : { dim: 64, layers: 2, ctx: 64, batch: 2 };
+  const gpu = id.startsWith("cuda"),
+    probe: Shape = gpu ? { dim: 128, layers: 4, ctx: 128, batch: 8 } : id.startsWith("native") ? { dim: 128, layers: 2, ctx: 64, batch: 4 } : { dim: 64, layers: 2, ctx: 64, batch: 2 };
   const prev = backend();
   try {
     useBackend(id);
-    const m = new GPT({ vocab: 4096, ctx: probe.ctx, dim: probe.dim, heads: 4, layers: probe.layers }), opt = new AdamW({ lr: 1e-3 });
-    const T = probe.ctx, x = Int32Array.from({ length: probe.batch * T }, (_, i) => (i * 7) % 4096), b = { x, y: x.map((v) => (v + 1) % 4096), B: probe.batch, T };
+    const m = new GPT({ vocab: 4096, ctx: probe.ctx, dim: probe.dim, heads: 4, layers: probe.layers }),
+      opt = new AdamW({ lr: 1e-3 });
+    const T = probe.ctx,
+      x = Int32Array.from({ length: probe.batch * T }, (_, i) => (i * 7) % 4096),
+      b = { x, y: x.map((v) => (v + 1) % 4096), B: probe.batch, T };
     const step = () => applyGrads(m, opt, computeGrads(m, b).grads);
     step(); // warm up (kernel compilation, buffers)
-    const t = performance.now(); step(); step();
+    const t = performance.now();
+    step();
+    step();
     const gflops = (2 * stepFlops({ ...probe, vocab: 4096 })) / ((performance.now() - t) / 1000) / 1e9;
     measured.set(id, gflops);
     return gflops;
-  } finally { setBackend(prev); }
+  } finally {
+    setBackend(prev);
+  }
 };
 
 /** Estimated seconds per step for this shape on this backend. The first call per backend runs the probe (about a second, a few on the plain CPU). Large models run closer to peak than the probe, so this leans slow. */

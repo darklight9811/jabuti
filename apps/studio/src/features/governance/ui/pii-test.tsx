@@ -11,8 +11,19 @@ export function PiiTest() {
   return (
     <Panel title="Try the PII filter" note="See what would be found and masked in a piece of text.">
       <Textarea rows={3} {...f.bind("text")} />
-      <div className="flex items-center gap-3"><Button variant="outline" disabled={scan.isPending} onClick={() => scan.mutate({ text: f.v.text })}>Test filter</Button><Err m={scan} /></div>
-      {scan.data && <pre>{scan.data.findings.map((x) => `${x.kind}: ${x.text}`).join("\n") || "nothing found"}{"\n→ "}{scan.data.redacted}</pre>}
+      <div className="flex items-center gap-3">
+        <Button variant="outline" disabled={scan.isPending} onClick={() => scan.mutate({ text: f.v.text })}>
+          Test filter
+        </Button>
+        <Err m={scan} />
+      </div>
+      {scan.data && (
+        <pre>
+          {scan.data.findings.map((x) => `${x.kind}: ${x.text}`).join("\n") || "nothing found"}
+          {"\n→ "}
+          {scan.data.redacted}
+        </pre>
+      )}
     </Panel>
   );
 }

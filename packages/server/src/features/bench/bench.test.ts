@@ -5,10 +5,14 @@ import { bench, bottleneck, chromeTrace, matmulBench, regressions } from "./inde
 test("spans, counters, observations, trace export", async () => {
   bench.reset();
   expect(bench.span("a", () => 42)).toBe(42);
-  await bench.spanAsync("b", async () => { await Bun.sleep(5); });
+  await bench.spanAsync("b", async () => {
+    await Bun.sleep(5);
+  });
   bench.add("c", 7);
-  bench.count("tokens", 3); bench.count("tokens", 4);
-  bench.observe("staleness", 2); bench.observe("staleness", 4);
+  bench.count("tokens", 3);
+  bench.count("tokens", 4);
+  bench.observe("staleness", 2);
+  bench.observe("staleness", 4);
   const s = bench.snapshot();
   expect(s.phases.a!.n).toBe(1);
   expect(s.phases.b!.sum).toBeGreaterThanOrEqual(4);
@@ -38,19 +42,36 @@ test("matmul microbenchmark reports positive GFLOPS", () => {
 });
 
 test("spans disabled cost next to nothing (the overhead stated in the README)", () => {
-  const N = 300_000; let x = 0;
-  const f = () => ++x, per = (g: () => void) => { const t = performance.now(); g(); return ((performance.now() - t) / N) * 1e6; }; // ns per call
-  per(() => { for (let i = 0; i < N; i++) bench.span("a", f); }); // warm up
+  const N = 300_000;
+  let x = 0;
+  const f = () => ++x,
+    per = (g: () => void) => {
+      const t = performance.now();
+      g();
+      return ((performance.now() - t) / N) * 1e6;
+    }; // ns per call
+  per(() => {
+    for (let i = 0; i < N; i++) bench.span("a", f);
+  }); // warm up
   bench.enabled = false;
-  const off = Math.min(...[1, 2, 3].map(() => per(() => { for (let i = 0; i < N; i++) bench.span("a", f); })));
+  const off = Math.min(
+    ...[1, 2, 3].map(() =>
+      per(() => {
+        for (let i = 0; i < N; i++) bench.span("a", f);
+      }),
+    ),
+  );
   bench.enabled = true;
   bench.reset();
   expect(off).toBeLessThan(100); // measured: about 3 ns
 });
 
 test("step-time estimate: measured on this machine, grows with the model and with recomputation", () => {
-  const small = { dim: 32, layers: 1, ctx: 32, batch: 2 }, big = { dim: 64, layers: 4, ctx: 64, batch: 4 };
-  const a = estimateStep("cpu", small), b = estimateStep("cpu", big), c = estimateStep("cpu", { ...big, lowMem: true });
+  const small = { dim: 32, layers: 1, ctx: 32, batch: 2 },
+    big = { dim: 64, layers: 4, ctx: 64, batch: 4 };
+  const a = estimateStep("cpu", small),
+    b = estimateStep("cpu", big),
+    c = estimateStep("cpu", { ...big, lowMem: true });
   expect(a.gflops).toBeGreaterThan(0);
   expect(b.stepSeconds).toBeGreaterThan(a.stepSeconds * 4);
   expect(c.stepSeconds).toBeCloseTo(b.stepSeconds * 1.5, 6);

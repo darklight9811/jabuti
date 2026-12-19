@@ -146,7 +146,7 @@ Implement `Tokenizer` (`src/tokenizers/tokenizer.ts`), call `register()`; it app
 toy-scale models (fast only with the `native` or `cuda` backend); text/bytes is the only shipped tokenizer; modalities share one id space; workers load data from their own disk; gradients travel uncompressed.
 
 ## ✅ Testing
-`bun run test` and `bun run typecheck`, which CI runs on every PR. The Rust and GPU tests skip themselves when the library is not built or there is no GPU; run `bun run build:native` first to include the Rust ones.
+`bun run fmt` (formats; `--check` only reports), `bun run lint`, `bun run check` (types) and `bun run test`, which CI runs on every PR. Needs Bun 1.5: servers, scripts and tests run with `--aot`. The Rust and GPU tests skip themselves when the library is not built or there is no GPU; run `bun run build:native` first to include the Rust ones.
 
 ## 📈 Performance
 `bun run bench` (kernel GFLOPS, per-op ms, tokens/s, step ms) compares against `bench/baseline.json` (`bun run bench:save` to create it on your machine; baselines are hardware-specific so it is git-ignored). The studio's Performance section shows the per-worker breakdown (forward / backward / data / transfer / barrier wait), bottleneck verdict, bytes, staleness, drop rate, run history and a Perfetto trace download.

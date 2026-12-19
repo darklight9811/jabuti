@@ -10,13 +10,25 @@ export class GossipPeer {
   alive = true;
   /** who this peer last averaged with */
   partner = "";
-  constructor(readonly id: string, readonly group: string, readonly model: GPT, private data: { next(): Batch }, readonly lr: number) { this.opt = new AdamW({ lr }); }
+  constructor(
+    readonly id: string,
+    readonly group: string,
+    readonly model: GPT,
+    private data: { next(): Batch },
+    readonly lr: number,
+  ) {
+    this.opt = new AdamW({ lr });
+  }
 
   weights = () => getWeights(this.model, true);
   adopt = (w: Float32Array) => setWeights(this.model, w, true);
 
   train(localSteps = 1) {
-    for (let i = 0; i < localSteps; i++) { const r = computeGrads(this.model, this.data.next()); applyGrads(this.model, this.opt, r.grads, this.lr); this.loss = r.loss; }
+    for (let i = 0; i < localSteps; i++) {
+      const r = computeGrads(this.model, this.data.next());
+      applyGrads(this.model, this.opt, r.grads, this.lr);
+      this.loss = r.loss;
+    }
     return this.loss;
   }
 
@@ -24,7 +36,11 @@ export class GossipPeer {
   mix(theirs: Float32Array) {
     const w = this.weights();
     if (theirs.length !== w.length) throw new Error("weight size mismatch");
-    const r = vec(); if (r) { r.scale(w, 0.5); r.axpy(w, theirs, 0.5); } else for (let i = 0; i < w.length; i++) w[i] = (w[i]! + theirs[i]!) / 2;
+    const r = vec();
+    if (r) {
+      r.scale(w, 0.5);
+      r.axpy(w, theirs, 0.5);
+    } else for (let i = 0; i < w.length; i++) w[i] = (w[i]! + theirs[i]!) / 2;
     this.adopt(w);
     return w;
   }

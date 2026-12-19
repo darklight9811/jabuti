@@ -13,13 +13,22 @@ export const withLora = (base: GPT, lora: LoraConfig, seed = 1) => {
 export const mergeLora = (m: GPT) => {
   const { lora, ...cfg } = m.cfg;
   if (!lora) throw new Error("model has no adapters");
-  const out = new GPT(cfg, 1, false), by = new Map(m.params.map((p) => [p.name, p.t])), k = lora.alpha / lora.rank;
+  const out = new GPT(cfg, 1, false),
+    by = new Map(m.params.map((p) => [p.name, p.t])),
+    k = lora.alpha / lora.rank;
   copyBase(out, m);
   for (const { name, t } of out.params) {
-    const a = by.get(`${name}.A`), b = by.get(`${name}.B`);
+    const a = by.get(`${name}.A`),
+      b = by.get(`${name}.B`);
     if (!a || !b) continue;
-    const [R, C] = t.shape as [number, number], r = lora.rank;
-    for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) { let s = 0; for (let x = 0; x < r; x++) s += a.data[i * r + x]! * b.data[x * C + j]!; t.data[i * C + j]! += s * k; }
+    const [R, C] = t.shape as [number, number],
+      r = lora.rank;
+    for (let i = 0; i < R; i++)
+      for (let j = 0; j < C; j++) {
+        let s = 0;
+        for (let x = 0; x < r; x++) s += a.data[i * r + x]! * b.data[x * C + j]!;
+        t.data[i * C + j]! += s * k;
+      }
   }
   return out;
 };
@@ -30,13 +39,18 @@ export const saveAdapter = async (path: string, m: GPT, meta: Record<string, unk
 };
 
 export const readAdapter = async (path: string) => {
-  const buf = new Uint8Array(await Bun.file(path).arrayBuffer()), nl = buf.indexOf(10);
-  return { head: JSON.parse(new TextDecoder().decode(buf.subarray(0, nl))) as { cfg: import("../domain/gpt.ts").GPTConfig; step: number } & Record<string, unknown>, weights: new Float32Array(buf.slice(nl + 1).buffer) };
+  const buf = new Uint8Array(await Bun.file(path).arrayBuffer()),
+    nl = buf.indexOf(10);
+  return {
+    head: JSON.parse(new TextDecoder().decode(buf.subarray(0, nl))) as { cfg: import("../domain/gpt.ts").GPTConfig; step: number } & Record<string, unknown>,
+    weights: new Float32Array(buf.slice(nl + 1).buffer),
+  };
 };
 
 /** Rebuild base + adapter from a file. */
 export const applyAdapter = async (path: string, base: GPT) => {
-  const { head, weights } = await readAdapter(path), m = withLora(base, head.cfg.lora!);
+  const { head, weights } = await readAdapter(path),
+    m = withLora(base, head.cfg.lora!);
   setWeights(m, weights, true);
   return m;
 };

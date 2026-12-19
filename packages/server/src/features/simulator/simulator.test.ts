@@ -99,9 +99,13 @@ test("cost levers through a real job: checkpointing learns identically, bf16 hal
   expect(bf.history.at(-1)!.loss).toBeLessThan(bf.history[0]!.loss);
   const mixture = { id: "m", entries: [{ source: "t", weight: 1, weightEnd: 0.2, tokenizer: "text/bytes" }] };
   expect((await run({ mixture })).history.at(-1)!.loss).toBeLessThan(base.history[0]!.loss);
-  const { mkdtempSync } = await import("node:fs"), { tmpdir } = await import("node:os"), { join } = await import("node:path");
-  const { GPT } = await import("../model/index.ts"), { saveCheckpoint } = await import("../training/index.ts");
-  const dir = mkdtempSync(join(tmpdir(), "jabuti-kd-")), teacher = join(dir, "t.ckpt");
+  const { mkdtempSync } = await import("node:fs"),
+    { tmpdir } = await import("node:os"),
+    { join } = await import("node:path");
+  const { GPT } = await import("../model/index.ts"),
+    { saveCheckpoint } = await import("../training/index.ts");
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-kd-")),
+    teacher = join(dir, "t.ckpt");
   await saveCheckpoint(teacher, new GPT({ vocab: 256, ctx: 16, dim: 32, heads: 2, layers: 2 }, 7), 0);
   const kd = await run({ distill: { teacher, alpha: 0.3, temp: 2 } });
   expect(kd.steps).toBe(6);
@@ -109,7 +113,8 @@ test("cost levers through a real job: checkpointing learns identically, bf16 hal
 }, 90_000);
 
 test("issue 19: a distributed run with adapters sends far fewer bytes than the full model", async () => {
-  const model = { vocab: 256, ctx: 16, dim: 16, heads: 2, layers: 1 }, run = (m: object) => simulate({ job: demoJob({ steps: 8, model: m as typeof model }), peers: honest(2) });
+  const model = { vocab: 256, ctx: 16, dim: 16, heads: 2, layers: 1 },
+    run = (m: object) => simulate({ job: demoJob({ steps: 8, model: m as typeof model }), peers: honest(2) });
   const [full, lora] = [await run(model), await run({ ...model, lora: { rank: 2, alpha: 4, targets: ["q", "v"] } })];
   expect(lora.bytesPerStep).toBeLessThan(full.bytesPerStep / 10); // measured: 1.5 KB vs 61 KB per step, about 40x
   expect(lora.history.at(-1)!.loss).toBeLessThan(lora.history[0]!.loss);
@@ -125,7 +130,9 @@ test("issue 20: sync finishes without a worker that left (timeout), async finish
 
   // measured over 40 steps (loss 5.56 -> ...): clean 2.02; 1 of 4 flipped 2.05 (the mean keeps its direction and AdamW normalises its size); 2 of 4 flipped 5.79 (the sum cancels, nothing is learned); 1 of 4 random noise 3.12
   const run = (peers: ReturnType<typeof peer>[]) => simulate({ job: demoJob({ steps: 40 }), peers });
-  const clean = await run(honest(4)), flipped = await run([...honest(2), peer({ attack: "signflip" }), peer({ attack: "signflip" })]), noisy = await run([...honest(3), peer({ attack: "random" })]);
+  const clean = await run(honest(4)),
+    flipped = await run([...honest(2), peer({ attack: "signflip" }), peer({ attack: "signflip" })]),
+    noisy = await run([...honest(3), peer({ attack: "random" })]);
   expect(clean.history.at(-1)!.loss).toBeLessThan(clean.history[0]!.loss * 0.5);
   expect(flipped.history.at(-1)!.loss).toBeGreaterThan(clean.history.at(-1)!.loss * 2); // plain averaging has no defence: the baseline for robust aggregation
   expect(noisy.history.at(-1)!.loss).toBeGreaterThan(clean.history.at(-1)!.loss * 1.3);
@@ -135,7 +142,8 @@ test("DiLoCo + top-k: at least 50x fewer bytes than per-step sync for the same n
   const diloco = await simulate({ job: demoJob({ steps: 6, codec: "topk8:0.02", diloco: { localSteps: 8, outerLr: 0.7, outerMomentum: 0.9 } }), peers: honest(2) });
   const sent = (r: typeof perStep) => r.peers.reduce((n, p) => n + p.bytesOut, 0);
   expect(sent(perStep) / sent(diloco)).toBeGreaterThanOrEqual(50);
-  const first = diloco.history[0]!.loss, last = diloco.history.at(-1)!.loss;
+  const first = diloco.history[0]!.loss,
+    last = diloco.history.at(-1)!.loss;
   expect(last).toBeLessThan(first);
   expect(last).toBeLessThan(perStep.history.at(-1)!.loss * 1.5); // not as good per step, but the same ballpark
 }, 120_000);

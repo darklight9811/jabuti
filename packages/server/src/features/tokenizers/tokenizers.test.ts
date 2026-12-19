@@ -12,8 +12,12 @@ test("text/bytes round-trips and is discoverable by modality", () => {
 test("byte-level BPE applies merges by rank and round-trips any text", () => {
   const vocab: Record<string, number> = {};
   [...b2u.values()].forEach((c, i) => (vocab[c] = i));
-  vocab["he"] = 256; vocab["hel"] = 257;
-  const t = new BPE("t", vocab, [["h", "e"], ["he", "l"]]);
+  vocab["he"] = 256;
+  vocab["hel"] = 257;
+  const t = new BPE("t", vocab, [
+    ["h", "e"],
+    ["he", "l"],
+  ]);
   expect([...t.encode("hel")]).toEqual([257]);
   expect([...t.encode("he")]).toEqual([256]);
   const s = "olá, ação 🐢 hello";
@@ -40,7 +44,16 @@ const CODE = "function add(a, b) { return a + b; }\nconst result = items.map((it
 
 test("extending a base vocab keeps its ids, round-trips, helps PT-BR and does not hurt English or code", () => {
   const base = trainBPEWeighted("base", [{ texts: [EN] }, { texts: [CODE] }], 340);
-  const ext = trainBPEWeighted("ext", [{ texts: [EN], weight: 1 }, { texts: [CODE], weight: 1 }, { texts: [PT], weight: 2 }], 420, base);
+  const ext = trainBPEWeighted(
+    "ext",
+    [
+      { texts: [EN], weight: 1 },
+      { texts: [CODE], weight: 1 },
+      { texts: [PT], weight: 2 },
+    ],
+    420,
+    base,
+  );
   expect(ext.vocabSize).toBeGreaterThan(base.vocabSize);
   for (const [tok, id] of Object.entries(base.vocab)) expect(ext.vocab[tok]).toBe(id); // ids stable
   expect(ext.merges.slice(0, base.merges.length)).toEqual(base.merges);
@@ -53,7 +66,15 @@ test("extending a base vocab keeps its ids, round-trips, helps PT-BR and does no
 });
 
 test("weights shift which language the merges serve; a PT-heavy mix beats an EN-heavy one on PT", () => {
-  const mix = (w: number) => trainBPEWeighted("m", [{ texts: [PT], weight: w }, { texts: [EN], weight: 1 }], 330);
+  const mix = (w: number) =>
+    trainBPEWeighted(
+      "m",
+      [
+        { texts: [PT], weight: w },
+        { texts: [EN], weight: 1 },
+      ],
+      330,
+    );
   const ptText = "A informação e a educação chegam à população.";
   expect(efficiency(mix(8), { x: ptText }).x!).toBeLessThan(efficiency(mix(0.125), { x: ptText }).x!);
 });

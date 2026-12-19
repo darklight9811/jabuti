@@ -1,13 +1,56 @@
-import { add, attention, checkpoint, embedding, gatherRows, gelu, layerNorm, matmul, moeCombine, mul, reshape, scale, softmax, sum, tensor, Tensor, noGrad, topkGate, transpose, rng, randn } from "../../tensor/index.ts";
+import {
+  add,
+  attention,
+  checkpoint,
+  embedding,
+  gatherRows,
+  gelu,
+  layerNorm,
+  matmul,
+  moeCombine,
+  mul,
+  reshape,
+  scale,
+  softmax,
+  sum,
+  tensor,
+  Tensor,
+  noGrad,
+  topkGate,
+  transpose,
+  rng,
+  randn,
+} from "../../tensor/index.ts";
 
 export type LoraTarget = "q" | "k" | "v" | "o" | "w1" | "w2";
 /** Low-rank adapters on the chosen matrices: y = xW + (x A B) * alpha/rank. The base is frozen; only A and B train. */
-export interface LoraConfig { rank: number; alpha: number; targets: LoraTarget[] }
+export interface LoraConfig {
+  rank: number;
+  alpha: number;
+  targets: LoraTarget[];
+}
 /** Multi-head latent attention: keys and values are rebuilt per head from one shared `kvRank`-wide latent per token (`x*Wdkv`, then `c*Wuk_h`, `c*Wuv_h`), and queries optionally pass through a `qRank` bottleneck. Fewer parameters, and a decoder only has to keep the latent per token (`kvRank` floats per layer instead of `2*dim`). */
-export interface MlaConfig { kvRank: number; qRank?: number }
+export interface MlaConfig {
+  kvRank: number;
+  qRank?: number;
+}
 /** Mixture of experts: every block's feed-forward becomes `experts` feed-forwards of `hidden` (default 4*dim) units, and each token goes through its `topk` best by a learned router. `aux` weights the load-balancing loss (default 0.01). */
-export interface MoeConfig { experts: number; topk: number; hidden?: number; aux?: number }
-export interface GPTConfig { vocab: number; ctx: number; dim: number; heads: number; layers: number; lora?: LoraConfig; moe?: MoeConfig; mla?: MlaConfig; /** recompute each block in backward instead of storing its activations (less memory, ~1/3 more compute) */ checkpoint?: boolean;
+export interface MoeConfig {
+  experts: number;
+  topk: number;
+  hidden?: number;
+  aux?: number;
+}
+export interface GPTConfig {
+  vocab: number;
+  ctx: number;
+  dim: number;
+  heads: number;
+  layers: number;
+  lora?: LoraConfig;
+  moe?: MoeConfig;
+  mla?: MlaConfig;
+  /** recompute each block in backward instead of storing its activations (less memory, ~1/3 more compute) */ checkpoint?: boolean;
   /** with `checkpoint`: also recompute each attention head on its own, so only one head's [T,T] scores exist at a time (memory for long windows, a little more compute) */
   headCheckpoint?: boolean;
   /** training only: run the batch in slices of this many sequences and sum the gradients, so memory follows the slice, not the batch */
@@ -17,12 +60,30 @@ export interface GPTConfig { vocab: number; ctx: number; dim: number; heads: num
   /** with `safeMemory`: go back to the fastest settings as soon as other programs free GPU memory, without waiting for the periodic retry */
   greedyMemory?: boolean;
   /** training only: compute the loss over this many rows of logits at a time, recomputing each slice in backward, so [tokens, vocab] never exists whole */
-  lossChunk?: number }
+  lossChunk?: number;
+}
 /** What a decoder has already read: the keys and values of every head (`layer * heads + head`), and how many tokens they cover. */
-export interface KVCache { len: number; k: Float32Array[]; v: Float32Array[]; merged?: MergedHeads[] }
+export interface KVCache {
+  len: number;
+  k: Float32Array[];
+  v: Float32Array[];
+  merged?: MergedHeads[];
+}
 /** One block's head matrices side by side, so a decoding step does one matmul where it would do one per head. */
-interface MergedHeads { q: Tensor; k: Tensor; v: Tensor; o: Tensor; qb: Tensor; kb: Tensor; vb: Tensor }
-export interface Param { name: string; t: Tensor; adapter?: boolean }
+interface MergedHeads {
+  q: Tensor;
+  k: Tensor;
+  v: Tensor;
+  o: Tensor;
+  qb: Tensor;
+  kb: Tensor;
+  vb: Tensor;
+}
+export interface Param {
+  name: string;
+  t: Tensor;
+  adapter?: boolean;
+}
 
 /** GPT-style decoder. Heads are separate weight matrices (no permute op needed): outputs are summed, which equals concat + Wo. */
 export class GPT {
@@ -32,14 +93,21 @@ export class GPT {
   private p = new Map<string, Tensor>();
 
   /** `init: false` skips the random draw (zeros instead) for callers that overwrite every weight straight away: loading a checkpoint, importing GPT-2. */
-  constructor(public cfg: GPTConfig, seed = 1, init = true) {
-    const { vocab, ctx, dim, heads, layers } = cfg, hs = dim / heads, r = rng(seed);
+  constructor(
+    public cfg: GPTConfig,
+    seed = 1,
+    init = true,
+  ) {
+    const { vocab, ctx, dim, heads, layers } = cfg,
+      hs = dim / heads,
+      r = rng(seed);
     if (dim % heads) throw new Error("dim must be divisible by heads");
     if (cfg.moe && cfg.checkpoint) throw new Error("moe does not combine with activation checkpointing");
     const make = (name: string, shape: number[], std: number, fill?: number, adapter = false) => {
       const n = shape.reduce((a, b) => a * b, 1);
       const d = new Float32Array(n);
-      if (fill !== undefined) d.fill(fill); else if (init) for (let i = 0; i < n; i++) d[i] = randn(r) * std;
+      if (fill !== undefined) d.fill(fill);
+      else if (init) for (let i = 0; i < n; i++) d[i] = randn(r) * std;
       const t = new Tensor(d, shape, true);
       this.p.set(name, t);
       this.params.push({ name, t, adapter });
@@ -48,39 +116,53 @@ export class GPT {
     make("wpe", [ctx, dim], 0.02);
     const proj = 0.02 / Math.sqrt(2 * layers);
     for (let l = 0; l < layers; l++) {
-      make(`${l}.ln1.g`, [dim], 0, 1); make(`${l}.ln1.b`, [dim], 0, 0);
+      make(`${l}.ln1.g`, [dim], 0, 1);
+      make(`${l}.ln1.b`, [dim], 0, 0);
       if (cfg.mla) {
         const { kvRank, qRank } = cfg.mla;
         make(`${l}.dkv`, [dim, kvRank], 0.02);
         if (qRank) make(`${l}.dq`, [dim, qRank], 0.02);
         for (let h = 0; h < heads; h++) {
-          make(`${l}.${h}.q`, [qRank ?? dim, hs], 0.02); make(`${l}.${h}.uk`, [kvRank, hs], 0.02);
-          make(`${l}.${h}.uv`, [kvRank, hs], 0.02); make(`${l}.${h}.o`, [hs, dim], proj);
+          make(`${l}.${h}.q`, [qRank ?? dim, hs], 0.02);
+          make(`${l}.${h}.uk`, [kvRank, hs], 0.02);
+          make(`${l}.${h}.uv`, [kvRank, hs], 0.02);
+          make(`${l}.${h}.o`, [hs, dim], proj);
           make(`${l}.${h}.qb`, [hs], 0, 0);
         }
-      } else for (let h = 0; h < heads; h++) {
-        make(`${l}.${h}.q`, [dim, hs], 0.02); make(`${l}.${h}.k`, [dim, hs], 0.02);
-        make(`${l}.${h}.v`, [dim, hs], 0.02); make(`${l}.${h}.o`, [hs, dim], proj);
-        for (const b of ["qb", "kb", "vb"]) make(`${l}.${h}.${b}`, [hs], 0, 0); // zero-init; GPT-2 checkpoints carry them
-      }
+      } else
+        for (let h = 0; h < heads; h++) {
+          make(`${l}.${h}.q`, [dim, hs], 0.02);
+          make(`${l}.${h}.k`, [dim, hs], 0.02);
+          make(`${l}.${h}.v`, [dim, hs], 0.02);
+          make(`${l}.${h}.o`, [hs, dim], proj);
+          for (const b of ["qb", "kb", "vb"]) make(`${l}.${h}.${b}`, [hs], 0, 0); // zero-init; GPT-2 checkpoints carry them
+        }
       make(`${l}.bo`, [dim], 0, 0);
-      make(`${l}.ln2.g`, [dim], 0, 1); make(`${l}.ln2.b`, [dim], 0, 0);
+      make(`${l}.ln2.g`, [dim], 0, 1);
+      make(`${l}.ln2.b`, [dim], 0, 0);
       if (cfg.moe) {
         const H = cfg.moe.hidden ?? 4 * dim;
         make(`${l}.router`, [dim, cfg.moe.experts], 0.02);
         for (let e = 0; e < cfg.moe.experts; e++) {
-          make(`${l}.e${e}.w1`, [dim, H], 0.02); make(`${l}.e${e}.b1`, [H], 0, 0);
-          make(`${l}.e${e}.w2`, [H, dim], proj); make(`${l}.e${e}.b2`, [dim], 0, 0);
+          make(`${l}.e${e}.w1`, [dim, H], 0.02);
+          make(`${l}.e${e}.b1`, [H], 0, 0);
+          make(`${l}.e${e}.w2`, [H, dim], proj);
+          make(`${l}.e${e}.b2`, [dim], 0, 0);
         }
       } else {
-        make(`${l}.w1`, [dim, 4 * dim], 0.02); make(`${l}.b1`, [4 * dim], 0, 0);
-        make(`${l}.w2`, [4 * dim, dim], proj); make(`${l}.b2`, [dim], 0, 0);
+        make(`${l}.w1`, [dim, 4 * dim], 0.02);
+        make(`${l}.b1`, [4 * dim], 0, 0);
+        make(`${l}.w2`, [4 * dim, dim], proj);
+        make(`${l}.b2`, [dim], 0, 0);
       }
     }
-    make("lnf.g", [dim], 0, 1); make("lnf.b", [dim], 0, 0);
+    make("lnf.g", [dim], 0, 1);
+    make("lnf.b", [dim], 0, 0);
 
-    if (cfg.lora) { // adapters are appended after all base params, so base order never changes
-      const { rank, targets } = cfg.lora, base = [...this.params];
+    if (cfg.lora) {
+      // adapters are appended after all base params, so base order never changes
+      const { rank, targets } = cfg.lora,
+        base = [...this.params];
       for (const { name, t } of base) {
         if (!targets.includes(name.split(".").at(-1) as LoraTarget) || t.shape.length !== 2) continue;
         make(`${name}.A`, [t.shape[0]!, rank], 1 / Math.sqrt(t.shape[0]!), undefined, true);
@@ -91,30 +173,51 @@ export class GPT {
   }
 
   /** Parameters that receive gradients (everything, or only the adapters under LoRA). */
-  get trainable() { return this.params.filter((p) => p.t.requiresGrad); }
+  get trainable() {
+    return this.params.filter((p) => p.t.requiresGrad);
+  }
 
   private w = (n: string) => this.p.get(n)!;
 
   /** x·W, plus the low-rank path when `name` has an adapter. */
   private lin = (x: Tensor, name: string) => {
-    const y = matmul(x, this.w(name)), a = this.p.get(`${name}.A`);
+    const y = matmul(x, this.w(name)),
+      a = this.p.get(`${name}.A`);
     return a ? add(y, scale(matmul(matmul(x, a), this.w(`${name}.B`)), this.cfg.lora!.alpha / this.cfg.lora!.rank)) : y;
   };
 
   /** Routed feed-forward: each token runs through its top-k experts only (the matmuls see just the rows routed to them), outputs mixed by the gates. Also records the load-balancing loss. */
   private moeFfn(h: Tensor, l: number) {
-    const { experts: E, topk: K } = this.cfg.moe!, N = h.shape[0]!, w = this.w, lin = this.lin;
-    const logits = matmul(h, w(`${l}.router`)), { gates, idx } = topkGate(logits, K);
-    const rows: number[][] = Array.from({ length: E }, () => []), slots: number[][] = Array.from({ length: E }, () => []);
-    for (let t = 0; t < N; t++) for (let j = 0; j < K; j++) { const e = idx[t * K + j]!; rows[e]!.push(t); slots[e]!.push(j); }
-    const used = rows.flatMap((r, e) => (r.length ? [e] : [])), ys = used.map((e) => {
-      const xe = gatherRows(h, Int32Array.from(rows[e]!));
-      return add(lin(gelu(add(lin(xe, `${l}.e${e}.w1`), w(`${l}.e${e}.b1`))), `${l}.e${e}.w2`), w(`${l}.e${e}.b2`));
-    });
+    const { experts: E, topk: K } = this.cfg.moe!,
+      N = h.shape[0]!,
+      w = this.w,
+      lin = this.lin;
+    const logits = matmul(h, w(`${l}.router`)),
+      { gates, idx } = topkGate(logits, K);
+    const rows: number[][] = Array.from({ length: E }, () => []),
+      slots: number[][] = Array.from({ length: E }, () => []);
+    for (let t = 0; t < N; t++)
+      for (let j = 0; j < K; j++) {
+        const e = idx[t * K + j]!;
+        rows[e]!.push(t);
+        slots[e]!.push(j);
+      }
+    const used = rows.flatMap((r, e) => (r.length ? [e] : [])),
+      ys = used.map((e) => {
+        const xe = gatherRows(h, Int32Array.from(rows[e]!));
+        return add(lin(gelu(add(lin(xe, `${l}.e${e}.w1`), w(`${l}.e${e}.b1`))), `${l}.e${e}.w2`), w(`${l}.e${e}.b2`));
+      });
     // Switch-style balance: E * sum_e (share of routed slots sent to e) * (mean router probability of e); minimal when both are uniform
-    const f = Float32Array.from(rows, (r) => r.length / (N * K)), aux = scale(sum(mul(softmax(logits), tensor(f, [E]))), E / N);
+    const f = Float32Array.from(rows, (r) => r.length / (N * K)),
+      aux = scale(sum(mul(softmax(logits), tensor(f, [E]))), E / N);
     this.aux = this.aux ? add(this.aux, aux) : aux;
-    return moeCombine(gates, ys, used.map((e) => Int32Array.from(rows[e]!)), used.map((e) => Int32Array.from(slots[e]!)), N);
+    return moeCombine(
+      gates,
+      ys,
+      used.map((e) => Int32Array.from(rows[e]!)),
+      used.map((e) => Int32Array.from(slots[e]!)),
+      N,
+    );
   }
 
   /** One decoding step for a latent-attention model: the token at position `pos` goes in, the logits of the next token come out. `cache` keeps only the latent (`kvRank` floats per layer per token); scores and values are taken against it directly
@@ -122,16 +225,23 @@ export class GPT {
   stepMLA(id: number, pos: number, cache: Float32Array[]): Float32Array {
     const mla = this.cfg.mla;
     if (!mla) throw new Error("stepMLA needs a model with cfg.mla");
-    const { dim, heads, layers } = this.cfg, hs = dim / heads, w = this.w, lin = this.lin, r = mla.kvRank;
+    const { dim, heads, layers } = this.cfg,
+      hs = dim / heads,
+      w = this.w,
+      lin = this.lin,
+      r = mla.kvRank;
     let x = add(embedding(w("wte"), Int32Array.of(id)), embedding(w("wpe"), Int32Array.of(pos)));
     for (let l = 0; l < layers; l++) {
       const h = layerNorm(x, w(`${l}.ln1.g`), w(`${l}.ln1.b`));
       cache[l]!.set(lin(h, `${l}.dkv`).data, pos * r);
-      const C = new Tensor(cache[l]!.subarray(0, (pos + 1) * r), [pos + 1, r]), cq = mla.qRank ? lin(h, `${l}.dq`) : h;
+      const C = new Tensor(cache[l]!.subarray(0, (pos + 1) * r), [pos + 1, r]),
+        cq = mla.qRank ? lin(h, `${l}.dq`) : h;
       let att: Tensor | null = null;
       for (let i = 0; i < heads; i++) {
-        const q = add(lin(cq, `${l}.${i}.q`), w(`${l}.${i}.qb`)), qa = matmul(q, transpose(w(`${l}.${i}.uk`)));
-        const p = softmax(scale(matmul(qa, transpose(C)), 1 / Math.sqrt(hs))), o = lin(matmul(matmul(p, C), w(`${l}.${i}.uv`)), `${l}.${i}.o`);
+        const q = add(lin(cq, `${l}.${i}.q`), w(`${l}.${i}.qb`)),
+          qa = matmul(q, transpose(w(`${l}.${i}.uk`)));
+        const p = softmax(scale(matmul(qa, transpose(C)), 1 / Math.sqrt(hs))),
+          o = lin(matmul(matmul(p, C), w(`${l}.${i}.uv`)), `${l}.${i}.o`);
         att = att ? add(att, o) : o;
       }
       x = add(x, add(att!, w(`${l}.bo`)));
@@ -142,7 +252,8 @@ export class GPT {
   }
 
   newCache(): KVCache {
-    const { ctx, dim, heads, layers } = this.cfg, make = () => Array.from({ length: layers * heads }, () => new Float32Array(ctx * (dim / heads)));
+    const { ctx, dim, heads, layers } = this.cfg,
+      make = () => Array.from({ length: layers * heads }, () => new Float32Array(ctx * (dim / heads)));
     return { len: 0, k: make(), v: make() };
   }
 
@@ -159,30 +270,57 @@ export class GPT {
   }
 
   private mergeHeads(l: number): MergedHeads {
-    const { heads, mla } = this.cfg, of = (name: string) => Array.from({ length: heads }, (_, i) => this.p.get(`${l}.${i}.${name}`));
+    const { heads, mla } = this.cfg,
+      of = (name: string) => Array.from({ length: heads }, (_, i) => this.p.get(`${l}.${i}.${name}`));
     /** [rows, c] matrices (or [c] vectors) of every head -> [rows, heads*c]; heads without the parameter (MLA has no key or value bias) count as zeros */
     const columns = (name: string, c: number) => {
-      const ts = of(name), rows = ts[0]?.shape.length === 2 ? ts[0].shape[0]! : 1, out = new Float32Array(rows * heads * c);
-      ts.forEach((t, i) => { for (let r = 0; t && r < rows; r++) out.set(t.data.subarray(r * c, (r + 1) * c), (r * heads + i) * c); });
+      const ts = of(name),
+        rows = ts[0]?.shape.length === 2 ? ts[0].shape[0]! : 1,
+        out = new Float32Array(rows * heads * c);
+      ts.forEach((t, i) => {
+        for (let r = 0; t && r < rows; r++) out.set(t.data.subarray(r * c, (r + 1) * c), (r * heads + i) * c);
+      });
       return new Tensor(out, ts[0]?.shape.length === 2 ? [rows, heads * c] : [heads * c]);
     };
-    const hs = this.cfg.dim / heads, os = of("o") as Tensor[], o = new Float32Array(heads * os[0]!.size);
+    const hs = this.cfg.dim / heads,
+      os = of("o") as Tensor[],
+      o = new Float32Array(heads * os[0]!.size);
     os.forEach((t, i) => o.set(t.data, i * t.size)); // one above the other: [heads*hs, dim]
-    return { q: columns("q", hs), k: columns(mla ? "uk" : "k", hs), v: columns(mla ? "uv" : "v", hs), o: new Tensor(o, [heads * hs, this.cfg.dim]), qb: columns("qb", hs), kb: columns("kb", hs), vb: columns("vb", hs) };
+    return {
+      q: columns("q", hs),
+      k: columns(mla ? "uk" : "k", hs),
+      v: columns(mla ? "uv" : "v", hs),
+      o: new Tensor(o, [heads * hs, this.cfg.dim]),
+      qb: columns("qb", hs),
+      kb: columns("kb", hs),
+      vb: columns("vb", hs),
+    };
   }
 
   /** `hidden` for the one token that follows the cache, with each block's heads merged. */
   private decode(id: number, cache: KVCache): Tensor {
-    const { ctx, dim, heads, layers, mla } = this.cfg, hs = dim / heads, w = this.w, lin = this.lin, past = cache.len, sc = 1 / Math.sqrt(hs);
+    const { ctx, dim, heads, layers, mla } = this.cfg,
+      hs = dim / heads,
+      w = this.w,
+      lin = this.lin,
+      past = cache.len,
+      sc = 1 / Math.sqrt(hs);
     if (past >= ctx) throw new Error(`T=${past + 1} > ctx=${ctx}`);
     cache.merged ??= Array.from({ length: layers }, (_, l) => this.mergeHeads(l));
     this.aux = null;
     let x = add(embedding(w("wte"), Int32Array.of(id)), embedding(w("wpe"), Int32Array.of(past)));
     for (let l = 0; l < layers; l++) {
-      const h = layerNorm(x, w(`${l}.ln1.g`), w(`${l}.ln1.b`)), m = cache.merged[l]!, c = mla ? lin(h, `${l}.dkv`) : h;
-      const q = add(matmul(mla?.qRank ? lin(h, `${l}.dq`) : h, m.q), m.qb), k = add(matmul(c, m.k), m.kb), v = add(matmul(c, m.v), m.vb), a = new Float32Array(heads * hs);
+      const h = layerNorm(x, w(`${l}.ln1.g`), w(`${l}.ln1.b`)),
+        m = cache.merged[l]!,
+        c = mla ? lin(h, `${l}.dkv`) : h;
+      const q = add(matmul(mla?.qRank ? lin(h, `${l}.dq`) : h, m.q), m.qb),
+        k = add(matmul(c, m.k), m.kb),
+        v = add(matmul(c, m.v), m.vb),
+        a = new Float32Array(heads * hs);
       for (let i = 0; i < heads; i++) {
-        const K = cache.k[l * heads + i]!, V = cache.v[l * heads + i]!, seen = (b: Float32Array) => new Tensor(b.subarray(0, (past + 1) * hs), [past + 1, hs]);
+        const K = cache.k[l * heads + i]!,
+          V = cache.v[l * heads + i]!,
+          seen = (b: Float32Array) => new Tensor(b.subarray(0, (past + 1) * hs), [past + 1, hs]);
         K.set(k.data.subarray(i * hs, (i + 1) * hs), past * hs);
         V.set(v.data.subarray(i * hs, (i + 1) * hs), past * hs);
         const scores = reshape(matmul(seen(K), new Tensor(q.data.subarray(i * hs, (i + 1) * hs), [hs, 1])), [1, past + 1]); // K·q, so the keys are not copied to transpose them
@@ -207,7 +345,10 @@ export class GPT {
 
   /** Final-layer-normed states [B*T, dim], before the output head. */
   hidden(ids: Int32Array, B: number, T: number, cache?: KVCache): Tensor {
-    const { ctx, dim, heads, layers } = this.cfg, hs = dim / heads, w = this.w, lin = this.lin;
+    const { ctx, dim, heads, layers } = this.cfg,
+      hs = dim / heads,
+      w = this.w,
+      lin = this.lin;
     const past = cache?.len ?? 0;
     if (past + T > ctx) throw new Error(`T=${past + T} > ctx=${ctx}`);
     this.aux = null;
@@ -224,9 +365,13 @@ export class GPT {
         const k = reshape(mla ? lin(c!, `${l}.${i}.uk`) : add(lin(h, `${l}.${i}.k`), w(`${l}.${i}.kb`)), [B, T, hs]);
         const v = reshape(mla ? lin(c!, `${l}.${i}.uv`) : add(lin(h, `${l}.${i}.v`), w(`${l}.${i}.vb`)), [B, T, hs]);
         let a: Tensor;
-        if (cache) { cache.k[l * heads + i]!.set(k.data, past * hs); cache.v[l * heads + i]!.set(v.data, past * hs); }
+        if (cache) {
+          cache.k[l * heads + i]!.set(k.data, past * hs);
+          cache.v[l * heads + i]!.set(v.data, past * hs);
+        }
         if (!past) a = attention(q, k, v);
-        else { // one new token against everything cached: nothing to mask
+        else {
+          // one new token against everything cached: nothing to mask
           const seen = (c: Float32Array) => new Tensor(c.subarray(0, (past + 1) * hs), [past + 1, hs]);
           const scores = reshape(matmul(seen(cache!.k[l * heads + i]!), reshape(q, [hs, 1])), [1, past + 1]); // K·q, so the keys are not copied to transpose them
           a = matmul(softmax(scale(scores, 1 / Math.sqrt(hs))), seen(cache!.v[l * heads + i]!));

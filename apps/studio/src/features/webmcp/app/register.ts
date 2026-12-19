@@ -12,17 +12,25 @@ export const registerWebMcp = (navigate: (to: string) => void) => {
   const mc = modelContext();
   if (!mc?.registerTool) return () => {};
   const ctl = new AbortController();
-  const done = Promise.allSettled(TOOLS.map((t) => mc.registerTool({
-    name: t.name, description: t.description,
-    inputSchema: { type: "object", properties: t.props ?? {}, required: t.required ?? [] },
-    annotations: { readOnlyHint: !!t.read, consequentialHint: !!t.risky },
-    execute: async (input: Json = {}) => {
-      for (const k of t.required ?? []) if (input[k] == null || input[k] === "") throw new Error(`missing "${k}"`); // the browser does not check the schema
-      const r = await t.run(input, navigate);
-      if (!t.read) void queryClient.invalidateQueries(); // pages show what the agent changed
-      return out(r ?? "done");
-    },
-  }, { signal: ctl.signal })));
+  const done = Promise.allSettled(
+    TOOLS.map((t) =>
+      mc.registerTool(
+        {
+          name: t.name,
+          description: t.description,
+          inputSchema: { type: "object", properties: t.props ?? {}, required: t.required ?? [] },
+          annotations: { readOnlyHint: !!t.read, consequentialHint: !!t.risky },
+          execute: async (input: Json = {}) => {
+            for (const k of t.required ?? []) if (input[k] == null || input[k] === "") throw new Error(`missing "${k}"`); // the browser does not check the schema
+            const r = await t.run(input, navigate);
+            if (!t.read) void queryClient.invalidateQueries(); // pages show what the agent changed
+            return out(r ?? "done");
+          },
+        },
+        { signal: ctl.signal },
+      ),
+    ),
+  );
   mc.waitForToolsUntil?.(done);
   return () => ctl.abort();
 };

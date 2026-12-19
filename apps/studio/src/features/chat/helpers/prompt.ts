@@ -13,13 +13,25 @@ export const parseCall = (s: string) => {
   const m = /<tool>([\s\S]*?)<\/tool>/.exec(s);
   if (!m) return null;
   try {
-    const j = JSON.parse(m[1]!), [server, ...rest] = String(j.name).split("."), tool = rest.join(".");
+    const j = JSON.parse(m[1]!),
+      [server, ...rest] = String(j.name).split("."),
+      tool = rest.join(".");
     return server && tool ? { server, tool, args: (j.arguments ?? {}) as object, raw: m[0] } : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 };
 /** What the model is told about its tools, in the same plain-section style as the rest of the prompt. */
-export const toolBlock = (tools: { server: string; tool: McpToolT }[]) => !tools.length ? "" :
-  `### Ferramentas:\n${tools.slice(0, 12).map(({ server, tool }) => `- ${server}.${tool.name}(${Object.keys((tool.inputSchema as { properties?: object } | undefined)?.properties ?? {}).join(", ")}): ${(tool.description ?? "").replace(/\s+/g, " ").slice(0, 100)}`).join("\n")}\nPara usar uma ferramenta escreva <tool>{"name":"servidor.ferramenta","arguments":{}}</tool>\n\n`;
+export const toolBlock = (tools: { server: string; tool: McpToolT }[]) =>
+  !tools.length
+    ? ""
+    : `### Ferramentas:\n${tools
+        .slice(0, 12)
+        .map(
+          ({ server, tool }) =>
+            `- ${server}.${tool.name}(${Object.keys((tool.inputSchema as { properties?: object } | undefined)?.properties ?? {}).join(", ")}): ${(tool.description ?? "").replace(/\s+/g, " ").slice(0, 100)}`,
+        )
+        .join("\n")}\nPara usar uma ferramenta escreva <tool>{"name":"servidor.ferramenta","arguments":{}}</tool>\n\n`;
 const ctxBlock = (c: Ctx[] = []) => (c.length ? `### Contexto:\n${c.map((x, i) => `[${i + 1}] ${x.text.slice(0, 600)}`).join("\n")}\n\n` : "");
 
 /**
@@ -27,10 +39,16 @@ const ctxBlock = (c: Ctx[] = []) => (c.length ? `### Contexto:\n${c.map((x, i) =
  * The last message must be the user's: it gets the base prompt ("### Sistema:", right before the turn so a short context window never drops it), its context and the tools, and `tail` (what the model should continue) is appended.
  */
 export const partsOf = (msgs: Msg[], tools: string, tail: string, base = ""): Part[] => {
-  const ok = msgs.filter((m) => !m.error), last = ok.length - 1;
-  const parts = ok.flatMap((m, i): Part[] => m.role === "user"
-    ? [...(m.files ?? []).map((a) => ({ kind: a.kind, data: a.data })), { text: `${i === last ? (base ? `### Sistema:\n${base}\n\n` : "") + ctxBlock(m.context) + tools : ""}### Instrução:\n${m.text}\n\n${i === last ? "" : "### Resposta:\n"}` }]
-    : [{ text: `${m.text}\n\n` }]);
+  const ok = msgs.filter((m) => !m.error),
+    last = ok.length - 1;
+  const parts = ok.flatMap((m, i): Part[] =>
+    m.role === "user"
+      ? [
+          ...(m.files ?? []).map((a) => ({ kind: a.kind, data: a.data })),
+          { text: `${i === last ? (base ? `### Sistema:\n${base}\n\n` : "") + ctxBlock(m.context) + tools : ""}### Instrução:\n${m.text}\n\n${i === last ? "" : "### Resposta:\n"}` },
+        ]
+      : [{ text: `${m.text}\n\n` }],
+  );
   const t = parts.at(-1) as { text: string };
   t.text += tail;
   return parts;
@@ -38,8 +56,10 @@ export const partsOf = (msgs: Msg[], tools: string, tail: string, base = ""): Pa
 
 /** The name a model proposed, or "" when it is not a usable one (tiny models often write noise). */
 export const cleanTitle = (raw: string) => {
-  const t = clean(raw).split("\n")[0]!.replace(/^["'“”`#*\s-]+|["'“”`*\s.]+$/g, "").replace(/\s+/g, " ");
+  const t = clean(raw)
+    .split("\n")[0]!
+    .replace(/^["'“”`#*\s-]+|["'“”`*\s.]+$/g, "")
+    .replace(/\s+/g, " ");
   const letters = [...t].filter((c) => /[\p{L}\p{N} ]/u.test(c)).length;
   return t.length >= 3 && t.length <= 60 && letters / t.length >= 0.85 ? t : "";
 };
-

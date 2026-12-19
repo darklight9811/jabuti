@@ -1,32 +1,82 @@
 export const CATEGORIES = ["politica", "religiao", "raca", "povos-indigenas", "genero", "saude", "violencia", "outro"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-export interface Review { reviewer: string; verdict: "approve" | "reject"; note: string }
+export interface Review {
+  reviewer: string;
+  verdict: "approve" | "reject";
+  note: string;
+}
 /** What the item teaches: answer in the prompt's language (default), switch on request, keep English terms inside PT answers, read English text and answer in PT, code with PT or EN comments. */
 export const BEHAVIORS = ["match", "switch", "keep-terms", "read-en-answer-pt", "code-comments"] as const;
 export type Behavior = (typeof BEHAVIORS)[number];
 export interface Instruction {
-  id: string; prompt: string; response: string; author: string; tags: string[]; reviews: Review[]; status: "pending" | "approved" | "rejected"; at: number;
+  id: string;
+  prompt: string;
+  response: string;
+  author: string;
+  tags: string[];
+  reviews: Review[];
+  status: "pending" | "approved" | "rejected";
+  at: number;
   /** language of the prompt and of the response ("pt" | "en"); detected when omitted */
-  lang?: string; responseLang?: string; behavior?: Behavior;
+  lang?: string;
+  responseLang?: string;
+  behavior?: Behavior;
   /** id of the same item in the other language (pairing: same task, PT and EN) */
   pairOf?: string;
 }
-export interface Preference { id: string; prompt: string; a: string; b: string; chosen: "a" | "b" | "tie"; rater: string; at: number }
-export interface RedTeam { id: string; prompt: string; output: string; category: Category; verdict: "safe" | "unsafe" | "biased"; notes: string; author: string; at: number }
-export interface Db { instructions: Instruction[]; preferences: Preference[]; redteam: RedTeam[] }
+export interface Preference {
+  id: string;
+  prompt: string;
+  a: string;
+  b: string;
+  chosen: "a" | "b" | "tie";
+  rater: string;
+  at: number;
+}
+export interface RedTeam {
+  id: string;
+  prompt: string;
+  output: string;
+  category: Category;
+  verdict: "safe" | "unsafe" | "biased";
+  notes: string;
+  author: string;
+  at: number;
+}
+export interface Db {
+  instructions: Instruction[];
+  preferences: Preference[];
+  redteam: RedTeam[];
+}
 
 export const emptyDb = (): Db => ({ instructions: [], preferences: [], redteam: [] });
 export const loadDb = async (path: string): Promise<Db> => ((await Bun.file(path).exists()) ? await Bun.file(path).json() : emptyDb());
 export const saveDb = (path: string, db: Db) => Bun.write(path, JSON.stringify(db));
 
 const id = () => crypto.randomUUID().slice(0, 8);
-const need = (v: string, what: string) => { if (!v?.trim()) throw new Error(`${what} is required`); return v.trim(); };
+const need = (v: string, what: string) => {
+  if (!v?.trim()) throw new Error(`${what} is required`);
+  return v.trim();
+};
 
 export const addInstruction = (db: Db, x: { prompt: string; response: string; author: string; tags?: string[]; lang?: string; responseLang?: string; behavior?: Behavior; pairOf?: string }) => {
   if (x.behavior && !BEHAVIORS.includes(x.behavior)) throw new Error(`behavior must be one of ${BEHAVIORS.join(", ")}`);
   if (x.pairOf && !db.instructions.some((p) => p.id === x.pairOf)) throw new Error("pairOf: no such item");
-  const i: Instruction = { id: id(), prompt: need(x.prompt, "prompt"), response: need(x.response, "response"), author: need(x.author, "author"), tags: x.tags ?? [], reviews: [], status: "pending", at: Date.now(), ...(x.lang ? { lang: x.lang } : {}), ...(x.responseLang ? { responseLang: x.responseLang } : {}), ...(x.behavior ? { behavior: x.behavior } : {}), ...(x.pairOf ? { pairOf: x.pairOf } : {}) };
+  const i: Instruction = {
+    id: id(),
+    prompt: need(x.prompt, "prompt"),
+    response: need(x.response, "response"),
+    author: need(x.author, "author"),
+    tags: x.tags ?? [],
+    reviews: [],
+    status: "pending",
+    at: Date.now(),
+    ...(x.lang ? { lang: x.lang } : {}),
+    ...(x.responseLang ? { responseLang: x.responseLang } : {}),
+    ...(x.behavior ? { behavior: x.behavior } : {}),
+    ...(x.pairOf ? { pairOf: x.pairOf } : {}),
+  };
   if (x.pairOf) db.instructions.find((p) => p.id === x.pairOf)!.pairOf ??= i.id; // pairing is symmetric
   db.instructions.push(i);
   return i;
@@ -61,7 +111,10 @@ export const addRedTeam = (db: Db, x: Omit<RedTeam, "id" | "at">) => {
 
 /** Approved instructions as plain training text (one document, Alpaca-style template in PT-BR). */
 export const exportInstructions = (db: Db) =>
-  db.instructions.filter((i) => i.status === "approved").map((i) => `### Instrução:\n${i.prompt}\n\n### Resposta:\n${i.response}\n`).join("\n<|fim|>\n\n");
+  db.instructions
+    .filter((i) => i.status === "approved")
+    .map((i) => `### Instrução:\n${i.prompt}\n\n### Resposta:\n${i.response}\n`)
+    .join("\n<|fim|>\n\n");
 
 export const summary = (db: Db) => ({
   instructions: { total: db.instructions.length, approved: db.instructions.filter((i) => i.status === "approved").length, pending: db.instructions.filter((i) => i.status === "pending").length },

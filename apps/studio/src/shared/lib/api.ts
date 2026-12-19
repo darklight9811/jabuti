@@ -3,7 +3,11 @@ import { authHeaders, getServerUrl } from "./server-url";
 
 /** Call the model server (URL from onboarding) and validate the answer. A server `{error}` becomes a thrown Error. */
 export async function api<T extends type.Any>(schema: T, method: string, path: string, body?: unknown): Promise<T["infer"]> {
-  const res = await fetch(`${getServerUrl()}/api/${path}`, { method, headers: { ...authHeaders(), ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(`${getServerUrl()}/api/${path}`, {
+    method,
+    headers: { ...authHeaders(), ...(body === undefined ? {} : { "content-type": "application/json" }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   if (res.status === 401 && !path.startsWith("auth/")) window.dispatchEvent(new Event("jabuti-signed-out")); // the session ended: show the sign-in form
   const json = await res.json();
   if (json && typeof json === "object" && "error" in json) throw new Error(String(json.error));
@@ -17,7 +21,8 @@ export async function apiStream<T extends type.Any>(schema: T, path: string, bod
   const res = await fetch(`${getServerUrl()}/api/${path}`, { method: "POST", headers: { ...authHeaders(), "content-type": "application/json" }, body: JSON.stringify({ ...body, stream: true }) });
   if (res.status === 401) window.dispatchEvent(new Event("jabuti-signed-out"));
   const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
-  let buf = "", last: { text?: string; error?: string } = {};
+  let buf = "",
+    last: { text?: string; error?: string } = {};
   const read = (line: string) => {
     if (!line.trim()) return;
     last = JSON.parse(line);

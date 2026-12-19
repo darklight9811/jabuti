@@ -22,5 +22,7 @@ self.onmessage = async (e: MessageEvent) => {
     self.postMessage({ id, done: true });
   } catch (err) {
     self.postMessage({ id, error: (err as Error).message });
-  } finally { running.delete(id); }
+  } finally {
+    running.delete(id);
+  }
 };

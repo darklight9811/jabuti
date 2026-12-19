@@ -7,7 +7,9 @@ import type { Backend, Kernels } from "../domain/backend.ts";
  * `JABUTI_NATIVE` points at another copy of the library; `JABUTI_THREADS` sets the size of its thread pool (default: every logical core).
  */
 /** The Rust side trusts the sizes it is given and writes through raw pointers: a shape bug in TypeScript must stop here, not corrupt memory. */
-const fits = (what: string, a: Float32Array, n: number) => { if (a.length < n) throw new Error(`native ${what}: buffer holds ${a.length} floats, the shape needs ${n}`); };
+const fits = (what: string, a: Float32Array, n: number) => {
+  if (a.length < n) throw new Error(`native ${what}: buffer holds ${a.length} floats, the shape needs ${n}`);
+};
 
 const sym = {
   jb_matmul_batch: { args: ["ptr", "ptr", "ptr", "u32", "u32", "u32", "u32", "u32", "u32", "u32", "u32", "u32", "u32"], returns: "void" },
@@ -49,12 +51,23 @@ const sym = {
 const load = () => dlopen(libPath(), sym).symbols;
 
 /** Is the library built (and loadable)? */
-export const nativeAvailable = () => { try { return libBuilt() && !!load(); } catch { return false; } };
+export const nativeAvailable = () => {
+  try {
+    return libBuilt() && !!load();
+  } catch {
+    return false;
+  }
+};
 
 export const native = (): Backend => {
   const s = load();
   const kernels: Kernels = {
-    matmulBatch: (o, a, b, M, K, N, ta, tb, acc, batch, sa, sb, so) => (fits("matmul", o, (batch - 1) * so + M * N), fits("matmul a", a, (batch - 1) * sa + M * K), fits("matmul b", b, (batch - 1) * sb + K * N), s.jb_matmul_batch(o, a, b, M, K, N, +ta, +tb, +acc, batch, sa, sb, so)),
+    matmulBatch: (o, a, b, M, K, N, ta, tb, acc, batch, sa, sb, so) => (
+      fits("matmul", o, (batch - 1) * so + M * N),
+      fits("matmul a", a, (batch - 1) * sa + M * K),
+      fits("matmul b", b, (batch - 1) * sb + K * N),
+      s.jb_matmul_batch(o, a, b, M, K, N, +ta, +tb, +acc, batch, sa, sb, so)
+    ),
     add: (o, a, b) => s.jb_add(o, a, b, o.length, b.length),
     mul: (o, a, b) => s.jb_mul(o, a, b, o.length, b.length),
     scale: (o, a, k) => s.jb_scale(o, a, k, o.length),
@@ -64,7 +77,14 @@ export const native = (): Backend => {
     mulgb: (y, g, a) => s.jb_mulgb(y, g, a, g.length, y.length),
     sum: (a) => s.jb_sum(a, a.length),
     transpose: (o, a, batch, R, C, acc) => s.jb_transpose(o, a, batch, R, C, +acc),
-    attention: (o, lse, q, k, v, B, T, hs, sc) => (fits("attention", q, B * T * hs), fits("attention k", k, B * T * hs), fits("attention v", v, B * T * hs), fits("attention out", o, B * T * hs), fits("attention lse", lse, B * T), s.jb_attn(o, lse, q, k, v, B, T, hs, sc)),
+    attention: (o, lse, q, k, v, B, T, hs, sc) => (
+      fits("attention", q, B * T * hs),
+      fits("attention k", k, B * T * hs),
+      fits("attention v", v, B * T * hs),
+      fits("attention out", o, B * T * hs),
+      fits("attention lse", lse, B * T),
+      s.jb_attn(o, lse, q, k, v, B, T, hs, sc)
+    ),
     attentionBack: (dq, dk, dv, g, o, lse, q, k, v, B, T, hs, sc) => s.jb_attn_back(dq, dk, dv, g, o, lse, q, k, v, B, T, hs, sc),
     softmax: (o, a, D) => s.jb_softmax(o, a, a.length / D, D),
     softmaxBack: (y, g, o, D) => s.jb_softmax_back(y, g, o, y.length / D, D),
@@ -88,5 +108,9 @@ export const native = (): Backend => {
     xentBackW: (y, p, tg, w, V) => s.jb_xent_back_w(y, p, tg, w, tg.length, V),
     adamw: (w, g, m, v, o) => s.jb_adamw(w, g, m, v, w.length, o.lr, o.b1, o.b2, o.eps, o.wd, o.k, o.c1, o.c2),
   };
-  return { id: "native", kernels, matmul: (o, a, b, M, K, N, ta, tb, acc) => (fits("matmul", o, M * N), fits("matmul a", a, M * K), fits("matmul b", b, K * N), s.jb_matmul(o, a, b, M, K, N, +ta, +tb, +acc)) };
+  return {
+    id: "native",
+    kernels,
+    matmul: (o, a, b, M, K, N, ta, tb, acc) => (fits("matmul", o, M * N), fits("matmul a", a, M * K), fits("matmul b", b, K * N), s.jb_matmul(o, a, b, M, K, N, +ta, +tb, +acc)),
+  };
 };

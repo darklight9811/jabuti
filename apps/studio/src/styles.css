@@ -6,42 +6,97 @@
 
 /* Design tokens copied from yamiassu.com.br: deep navy, cyan primary, violet secondary, glowing cyan borders, 1rem radius. */
 :root {
-  --background: #02060f; --foreground: #e6f4ff;
-  --card: #081c2c; --card-foreground: #e6f4ff;
-  --primary: #14b8c4; --primary-foreground: #02060f;
-  --secondary: #7c5cff; --secondary-foreground: #f4f0ff;
-  --muted: #78c8ff14; --muted-foreground: #8fb1c9;
-  --accent: #3de8ff1f; --accent-foreground: #e6f4ff;
+  --background: #02060f;
+  --foreground: #e6f4ff;
+  --card: #081c2c;
+  --card-foreground: #e6f4ff;
+  --primary: #14b8c4;
+  --primary-foreground: #02060f;
+  --secondary: #7c5cff;
+  --secondary-foreground: #f4f0ff;
+  --muted: #78c8ff14;
+  --muted-foreground: #8fb1c9;
+  --accent: #3de8ff1f;
+  --accent-foreground: #e6f4ff;
   --destructive: oklch(65% .22 20);
-  --border: #3de8ff2e; --input: #3de8ff40; --ring: #3de8ff;
+  --border: #3de8ff2e;
+  --input: #3de8ff40;
+  --ring: #3de8ff;
   --radius: 1rem;
-  --glow: #3de8ff; --glow-2: #a78bfa; --glow-3: #34f5c5;
+  --glow: #3de8ff;
+  --glow-2: #a78bfa;
+  --glow-3: #34f5c5;
 }
 
 @theme inline {
-  --color-background: var(--background); --color-foreground: var(--foreground);
-  --color-card: var(--card); --color-card-foreground: var(--card-foreground);
-  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
-  --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
 @layer base {
-  * { @apply border-border outline-ring/50; }
-  body { @apply bg-background text-foreground; font: 14px Inter, system-ui, sans-serif; margin: 0; background-image: radial-gradient(60rem 40rem at 10% -10%, #3de8ff14, transparent 60%), radial-gradient(50rem 40rem at 100% 100%, #7c5cff14, transparent 60%); background-attachment: fixed; }
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font:
+      14px Inter,
+      system-ui,
+      sans-serif;
+    margin: 0;
+    background-image: radial-gradient(60rem 40rem at 10% -10%, #3de8ff14, transparent 60%), radial-gradient(50rem 40rem at 100% 100%, #7c5cff14, transparent 60%);
+    background-attachment: fixed;
+  }
   /* page titles use the site's cyan to violet gradient */
-  main h1 { background: linear-gradient(100deg, var(--glow-3), var(--glow) 40%, var(--glow-2)); -webkit-background-clip: text; background-clip: text; color: transparent; letter-spacing: -0.02em; font-weight: 700; width: fit-content; }
-  [data-slot="card"] { background: linear-gradient(160deg, #081c2cd9, #0a0e28d9); box-shadow: inset 0 0 24px #3de8ff0a; }
-  nav.border-r { background: #02060fcc; backdrop-filter: blur(8px); }
-  a { color: var(--primary); text-decoration: none; }
+  main h1 {
+    background: linear-gradient(100deg, var(--glow-3), var(--glow) 40%, var(--glow-2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    letter-spacing: -0.02em;
+    font-weight: 700;
+    width: fit-content;
+  }
+  [data-slot="card"] {
+    background: linear-gradient(160deg, #081c2cd9, #0a0e28d9);
+    box-shadow: inset 0 0 24px #3de8ff0a;
+  }
+  nav.border-r {
+    background: #02060fcc;
+    backdrop-filter: blur(8px);
+  }
+  a {
+    color: var(--primary);
+    text-decoration: none;
+  }
 }
 
 @layer base {
-  pre { @apply whitespace-pre-wrap rounded-md bg-background p-3 font-mono text-[13px]; }
-  code { @apply font-mono text-[13px]; }
-  label { @apply inline-flex items-center gap-1.5; }
+  pre {
+    @apply whitespace-pre-wrap rounded-md bg-background p-3 font-mono text-[13px];
+  }
+  code {
+    @apply font-mono text-[13px];
+  }
+  label {
+    @apply inline-flex items-center gap-1.5;
+  }
 }

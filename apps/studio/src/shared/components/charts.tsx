@@ -8,14 +8,31 @@ export type Series = { name: string; color: string; values: (number | null)[] };
 
 /** One or more lines over a shared x (step/round/peers). Nulls (NaN on the server) break nothing: they are skipped. */
 export function MultiLine({ series, label, xLabel = "step" }: { series: Series[]; label: string; xLabel?: string }) {
-  const definition = useMemo(() => defineChart({
-    marks: series.map((s) => lineY(s.values.flatMap((y, x) => (y == null ? [] : [{ x, y }])), { x: "x", y: "y", stroke: s.color })),
-    scales: { x: { scale: scaleLinear, axis: { label: xLabel } }, y: { scale: scaleLinear, nice: true, grid: true, axis: { label } } },
-  }), [series, label, xLabel]);
+  const definition = useMemo(
+    () =>
+      defineChart({
+        marks: series.map((s) =>
+          lineY(
+            s.values.flatMap((y, x) => (y == null ? [] : [{ x, y }])),
+            { x: "x", y: "y", stroke: s.color },
+          ),
+        ),
+        scales: { x: { scale: scaleLinear, axis: { label: xLabel } }, y: { scale: scaleLinear, nice: true, grid: true, axis: { label } } },
+      }),
+    [series, label, xLabel],
+  );
   const n = Math.max(0, ...series.map((s) => s.values.length));
-  return n < 2 ? <div className="text-sm text-muted-foreground">no data yet</div> : (
+  return n < 2 ? (
+    <div className="text-sm text-muted-foreground">no data yet</div>
+  ) : (
     <>
-      <div className="text-sm text-muted-foreground">{series.map((s) => <span key={s.name} style={{ color: s.color, marginRight: 10 }}>● {s.name}</span>)}</div>
+      <div className="text-sm text-muted-foreground">
+        {series.map((s) => (
+          <span key={s.name} style={{ color: s.color, marginRight: 10 }}>
+            ● {s.name}
+          </span>
+        ))}
+      </div>
       <Chart definition={definition} height={220} ariaLabel={label} />
     </>
   );
@@ -26,4 +43,3 @@ export const LineChart = ({ values, label }: { values: number[]; label: string }
   const series = useMemo(() => [{ name: label, color: palette[0]!, values }], [values, label]);
   return <MultiLine series={series} label={label} />;
 };
-

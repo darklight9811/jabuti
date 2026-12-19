@@ -1,7 +1,7 @@
-
 /** One simulated peer. Defaults are an ideal datacentre node. */
 export interface PeerProfile {
-  latencyMs: number; jitterMs: number;
+  latencyMs: number;
+  jitterMs: number;
   /** probability that a push is lost; the peer notices after timeoutMs and carries on with fresh weights */
   dropRate: number;
   /** link speed; Infinity = free transfer */

@@ -1,7 +1,12 @@
 import type { GPT } from "../../model/index.ts";
 import { rng } from "../../tensor/index.ts";
 
-export interface SampleOpts { n: number; temperature?: number; topK?: number; seed?: number }
+export interface SampleOpts {
+  n: number;
+  temperature?: number;
+  topK?: number;
+  seed?: number;
+}
 
 /** Tokens of an over-long text that are kept when `n` more are wanted: its end, leaving room for the reply. */
 export const room = (ctx: number, n: number) => ctx - Math.min(n, ctx >> 1);
@@ -9,13 +14,16 @@ export const room = (ctx: number, n: number) => ctx - Math.min(n, ctx >> 1);
 /** Autoregressive sampling over token ids (modality-agnostic), one token at a time. temperature 0 = greedy.
  *  Each token costs one step over the cached keys and values. Positions are learned, so a full window cannot slide: its end is read again from the start. */
 export function* sample(model: GPT, prompt: Int32Array, { n, temperature = 1, topK = 0, seed = 1 }: SampleOpts) {
-  const r = rng(seed), { ctx } = model.cfg, ids = [...prompt];
+  const r = rng(seed),
+    { ctx } = model.cfg,
+    ids = [...prompt];
   let cache = model.newCache();
   for (let i = 0; i < n; i++) {
     let logits: Float32Array;
     if (i && cache.len < ctx) logits = model.step(Int32Array.of(ids[ids.length - 1]!), cache);
     else {
-      const left = n - i, keep = ids.length + left - 1 <= ctx ? ids.length : room(ctx, left);
+      const left = n - i,
+        keep = ids.length + left - 1 <= ctx ? ids.length : room(ctx, left);
       cache = model.newCache();
       logits = model.step(Int32Array.from(ids.slice(-keep)), cache);
     }
@@ -45,7 +53,8 @@ export const best = (logits: Float32Array, k: number): number[] => {
 export const pick = (logits: Float32Array, temp: number, topK: number, r: () => number) => {
   if (temp <= 0) return logits.indexOf(Math.max(...logits));
   const idx = best(logits, topK);
-  const mx = logits[idx[0]!]!, p = idx.map((i) => Math.exp((logits[i]! - mx) / temp));
+  const mx = logits[idx[0]!]!,
+    p = idx.map((i) => Math.exp((logits[i]! - mx) / temp));
   let u = r() * p.reduce((a, b) => a + b, 0);
   for (let j = 0; j < idx.length; j++) if ((u -= p[j]!) <= 0) return idx[j]!;
   return idx[idx.length - 1]!;
@@ -53,9 +62,13 @@ export const pick = (logits: Float32Array, temp: number, topK: number, r: () => 
 
 /** `generate` for latent-attention models (`cfg.mla`) with a latent cache: each new token costs one step over the cached latents instead of a forward over the whole window. Same tokens as `generate` for the same seed; models without MLA, or runs longer than `ctx`, fall back to it. */
 export const generateCached = (model: GPT, prompt: Int32Array, o: SampleOpts) => {
-  const mla = model.cfg.mla, { ctx, layers } = model.cfg;
+  const mla = model.cfg.mla,
+    { ctx, layers } = model.cfg;
   if (!mla || prompt.length + o.n > ctx || !prompt.length) return generate(model, prompt, o);
-  const { temperature = 1, topK = 0, seed = 1 } = o, r = rng(seed), cache = Array.from({ length: layers }, () => new Float32Array(ctx * mla.kvRank)), out: number[] = [];
+  const { temperature = 1, topK = 0, seed = 1 } = o,
+    r = rng(seed),
+    cache = Array.from({ length: layers }, () => new Float32Array(ctx * mla.kvRank)),
+    out: number[] = [];
   let logits: Float32Array = new Float32Array(0);
   prompt.forEach((id, pos) => (logits = model.stepMLA(id, pos, cache)));
   for (let i = 0; i < o.n; i++) {

@@ -15,7 +15,9 @@ export const cleanCopy = async (c: Extract<SourceConfig, { kind: "folder" | "par
   const lines: string[] = [];
   for (const p of filterPairs(await loadPairs(c.path), { license: c.license, origin: c.origin }).kept) {
     if (pairTexts(p, c.direction).some((t) => c.exclude?.includes(sha256(t)))) continue;
-    const off = !c.pii || c.pii === "off", pt = off ? { n: 0, text: p.pt } : scanRedact(p.pt), en = off ? { n: 0, text: p.en } : scanRedact(p.en);
+    const off = !c.pii || c.pii === "off",
+      pt = off ? { n: 0, text: p.pt } : scanRedact(p.pt),
+      en = off ? { n: 0, text: p.en } : scanRedact(p.en);
     if (c.pii === "drop" && pt.n + en.n) continue;
     lines.push(JSON.stringify({ ...p, pt: pt.text, en: en.text }));
   }

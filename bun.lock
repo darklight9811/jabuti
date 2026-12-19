@@ -4,6 +4,9 @@
   "workspaces": {
     "": {
       "name": "jabuti",
+      "devDependencies": {
+        "@types/bun": "latest",
+      },
     },
     "apps/leaderboard": {
       "name": "@jabuti/leaderboard",

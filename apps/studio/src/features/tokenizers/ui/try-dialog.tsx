@@ -16,21 +16,42 @@ export function TryDialog({ tok, ids, onClose }: { tok: Tok | null; ids: string[
   const cmp = useCompareTokenizers();
   const max = Math.max(1, ...(cmp.data?.map((y) => y.tokens) ?? []));
   return (
-    <Dialog open={tok !== null} onOpenChange={(o) => { if (!o) { run.reset(); cmp.reset(); onClose(); } }}>
+    <Dialog
+      open={tok !== null}
+      onOpenChange={(o) => {
+        if (!o) {
+          run.reset();
+          cmp.reset();
+          onClose();
+        }
+      }}
+    >
       <DialogContent>
-        <DialogHeader><DialogTitle className="font-mono">{tok?.id}</DialogTitle><DialogDescription>See how this tokenizer cuts a piece of text.</DialogDescription></DialogHeader>
-        <Field label="Text"><Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} /></Field>
+        <DialogHeader>
+          <DialogTitle className="font-mono">{tok?.id}</DialogTitle>
+          <DialogDescription>See how this tokenizer cuts a piece of text.</DialogDescription>
+        </DialogHeader>
+        <Field label="Text">
+          <Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} />
+        </Field>
         <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={run.isPending} onClick={() => run.mutate()}>Tokenize</Button>
-          <Button variant="outline" onClick={() => cmp.mutate({ text, ids })}>Compare with all</Button>
-          {run.error && <span className="text-sm text-destructive">{run.error.message}</span>}<Err m={cmp} />
+          <Button disabled={run.isPending} onClick={() => run.mutate()}>
+            Tokenize
+          </Button>
+          <Button variant="outline" onClick={() => cmp.mutate({ text, ids })}>
+            Compare with all
+          </Button>
+          {run.error && <span className="text-sm text-destructive">{run.error.message}</span>}
+          <Err m={cmp} />
         </div>
         {run.data && <Pieces data={run.data} />}
         {cmp.data?.map((x) => (
           <div className="flex items-center gap-2 text-sm" key={x.id}>
             <span className="w-36 shrink-0 truncate font-mono">{x.id}</span>
             <div className="h-3.5 rounded-sm" style={{ width: `${(x.tokens / max) * 50}%`, background: palette[0] }} />
-            <span className="text-muted-foreground">{x.tokens} tokens · {x.tokensPerWord.toFixed(2)}/word</span>
+            <span className="text-muted-foreground">
+              {x.tokens} tokens · {x.tokensPerWord.toFixed(2)}/word
+            </span>
           </div>
         ))}
       </DialogContent>
