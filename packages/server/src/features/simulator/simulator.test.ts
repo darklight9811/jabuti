@@ -115,7 +115,8 @@ test("cost levers through a real job: checkpointing learns identically, bf16 hal
 
 test("issue 19: a distributed run with adapters sends far fewer bytes than the full model", async () => {
   const model = { vocab: 256, ctx: 16, dim: 16, heads: 2, layers: 1 },
-    run = (m: object) => simulate({ job: demoJob({ steps: 8, model: m as typeof model }), peers: honest(2) });
+    // 80 steps: over 8, an adapter on a random base moves the loss by less than CPUs differ in rounding
+    run = (m: object) => simulate({ job: demoJob({ steps: 80, model: m as typeof model }), peers: honest(2) });
   const [full, lora] = [await run(model), await run({ ...model, lora: { rank: 2, alpha: 4, targets: ["q", "v"] } })];
   expect(lora.bytesPerStep).toBeLessThan(full.bytesPerStep / 10); // measured: 1.5 KB vs 61 KB per step, about 40x
   expect(lora.history.at(-1)!.loss).toBeLessThan(lora.history[0]!.loss);
