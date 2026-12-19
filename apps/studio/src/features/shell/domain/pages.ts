@@ -47,7 +47,7 @@ export const PAGES: Page[] = [
   {
     to: "/chat",
     title: "Chat",
-    does: "A conversation with one of your models, kept in this browser. You can attach images and audio (for models trained on them), retry a reply, and press ↑ to reuse a message. The model names each chat. Three helpers sit under the message box: My data puts the best matching passages from your text datasets in front of the question; Think makes the model write its reasoning first; Tools lets it call MCP servers you added in Settings, or you can run a tool yourself and attach the result.",
+    does: "A conversation with one of your models, kept in this browser. You can attach images and audio (for models trained on them), retry a reply, and press ↑ to reuse a message. The model names each chat. Three helpers sit under the message box: Search puts the best matching passages from your text datasets in front of the question; Think makes the model write its reasoning first; Tools lets it call MCP servers you added in Settings.",
     affects:
       "It is the quickest way to feel what training changed. Models trained on approved annotation instructions answer best, because chat uses the same instruction format. Reasoning, tool calls and naming only work well on models trained on text in those formats.",
   },

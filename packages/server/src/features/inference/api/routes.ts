@@ -1,4 +1,4 @@
-import { room } from "../index.ts";
+import { fitTurns, room } from "../index.ts";
 import { generateOffThread } from "../app/off-thread.ts";
 import { ensureTokenizers, get } from "../../tokenizers/index.ts";
 import { loadWorkspace } from "../../datasets/index.ts";
@@ -25,13 +25,24 @@ export const routes =
         const pieces: Int32Array[] = Array.isArray(body.parts)
           ? body.parts.slice(0, 64).map((p: any) => (typeof p.text === "string" ? t.encode(p.text) : media(String(p.kind), p.data)))
           : [t.encode(body.prompt)];
-        const ids = new Int32Array(pieces.reduce((n, p) => n + p.length, 0));
-        pieces.reduce((o, p) => (ids.set(p, o), o + p.length), 0);
         const n = +body.n,
-          opts = { n, temperature: +body.temperature, topK: body.topK == null ? 40 : Math.max(0, Math.floor(+body.topK)), ...(body.seed != null && { seed: Math.floor(+body.seed) }) };
+          fit = fitTurns(
+            pieces,
+            pieces.map((_, i) => !!body.parts?.[i]?.turn),
+            model.cfg.ctx - n + 1,
+          );
+        const ids = new Int32Array(fit.pieces.reduce((n, p) => n + p.length, 0));
+        fit.pieces.reduce((o, p) => (ids.set(p, o), o + p.length), 0);
+        const opts = { n, temperature: +body.temperature, topK: body.topK == null ? 40 : Math.max(0, Math.floor(+body.topK)), ...(body.seed != null && { seed: Math.floor(+body.seed) }) };
         const t0 = performance.now(),
           { ctx } = model.cfg;
-        const reply = (out: Int32Array) => ({ text: t.decode(out), promptTokens: ids.length, ctx: ids.length + n - 1 > ctx ? room(ctx, n) : ctx, ms: Math.round(performance.now() - t0) });
+        const reply = (out: Int32Array) => ({
+          text: t.decode(out),
+          promptTokens: ids.length,
+          dropped: fit.dropped,
+          ctx: ids.length + n - 1 > ctx ? room(ctx, n) : ctx,
+          ms: Math.round(performance.now() - t0),
+        });
         if (!body.stream) return json(reply(await generateOffThread(model, ids, opts)));
         // one JSON object per line: the text so far after each token, then the whole answer with `done`
         const stop = new AbortController(),

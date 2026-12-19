@@ -226,7 +226,8 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                   {num("steps", "Steps")}
                   {num("batch", "Batch size")}
-                  {num("ctx", "Window (tokens)")}
+                  {num("ctx", "Window (tokens)", "Longer than the starting model's: training widens it.")}
+                  {num("span", "Local attention (tokens)", "0 looks at everything. A number makes long windows much faster: most layers look back that far.")}
                   {num("lr", "Learning rate")}
                   <Field label="Strategy">
                     <NativeSelect className="h-9" {...f.bind("strategy")}>

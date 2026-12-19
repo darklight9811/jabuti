@@ -7,14 +7,14 @@ export const PRESETS: { id: string; label: string; hint: string; heavy?: boolean
     id: "toy",
     label: "Toy",
     hint: "Basic talking: short answers and simple facts. About 7M parameters, a few hours on a laptop GPU",
-    set: { steps: "20000", batch: "32", ctx: "512", dim: "320", heads: "5", layers: "6", lr: "0.001" },
+    set: { steps: "20000", batch: "16", ctx: "1024", dim: "320", heads: "5", layers: "6", lr: "0.001" },
   },
   {
     id: "balanced",
     label: "Balanced",
-    hint: "Basic tasks, not very advanced. About 40M parameters, days on a 6 GB GPU: run it a level at a time",
+    hint: "Basic tasks with a 10,000-token window. About 40M parameters, weeks on a 6 GB GPU: run it a level at a time",
     heavy: true,
-    set: { steps: "150000", batch: "16", ctx: "1024", dim: "512", heads: "8", layers: "12", lr: "0.0006", checkpointing: true },
+    set: { steps: "120000", batch: "2", ctx: "10000", dim: "512", heads: "8", layers: "12", lr: "0.0006", checkpointing: true, rope: true, span: "1024", lowMem: true },
   },
   {
     id: "advanced",
@@ -37,6 +37,21 @@ export const PRESETS: { id: string; label: string; hint: string; heavy?: boolean
     set: { steps: "1000", batch: "4", ctx: "2048", lr: "0.0002", rank: "16", alpha: "32", checkpointing: true },
   },
 ];
-export const FORM_DEFAULTS = { steps: "20000", workers: "1", batch: "32", ctx: "512", dim: "320", heads: "5", layers: "6", lr: "0.001", rank: "0", alpha: "", checkpointing: false };
+export const FORM_DEFAULTS = {
+  steps: "20000",
+  workers: "1",
+  batch: "16",
+  ctx: "1024",
+  dim: "320",
+  heads: "5",
+  layers: "6",
+  lr: "0.001",
+  rank: "0",
+  alpha: "",
+  checkpointing: false,
+  rope: false,
+  span: "0",
+  lowMem: false,
+};
 /** The fastest backend this server offers: CUDA, then the Rust kernels, then whatever comes first. */
 export const bestBackend = (offered: string[] | undefined) => ["cuda", "native"].find((b) => offered?.includes(b)) ?? "cpu";

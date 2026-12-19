@@ -84,7 +84,7 @@ export function ChatSettings({
         </section>
         <section className="grid gap-2 rounded-lg border p-3">
           <label className="flex items-center gap-2 text-sm font-medium">
-            <input type="checkbox" className="size-4 accent-primary" checked={st.rag} onChange={(e) => set({ rag: e.target.checked })} /> Use my data (retrieval)
+            <input type="checkbox" className="size-4 accent-primary" checked={st.rag} onChange={(e) => set({ rag: e.target.checked })} /> Search my datasets
           </label>
           <p className="text-xs text-muted-foreground">Before answering, the best matching passages from your text datasets are put in front of your question, and listed under the answer.</p>
           <div className="grid gap-2 sm:grid-cols-[1fr_6rem]">
@@ -128,7 +128,7 @@ export function ChatSettings({
           </label>
           <p className="text-xs text-muted-foreground">
             The model is told its tools and may answer with &lt;tool&gt;{"{…}"}&lt;/tool&gt;. The call runs on the model server, the result goes back to the model, up to three times per reply. Models
-            must be trained on this format; for others use “Run a tool” under the message box.
+            must be trained on this format; others may ignore them or make up the result.
           </p>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             {tools?.length ? (

@@ -269,6 +269,12 @@ function RunCard({ job, title, action, note, children }: { job: typeof Job.infer
                   ["Average loss", num(job.stats.avg)],
                   ["Last 50 avg", num(job.stats.recent)],
                   ["First loss", num(job.stats.first)],
+                  ...(job.gpu && running
+                    ? [
+                        ["GPU usage", `${job.gpu.busy}%`],
+                        ["GPU memory", `${(job.gpu.used / 2 ** 30).toFixed(1)} / ${(job.gpu.total / 2 ** 30).toFixed(1)} GB`],
+                      ]
+                    : []),
                 ] as [string, string][]
               ).map(([k, v]) => (
                 <div key={k} className="rounded-md border px-3 py-2">

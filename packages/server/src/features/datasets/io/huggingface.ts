@@ -55,12 +55,17 @@ const toHit = (d: HubDataset): HfDataset => {
   return { id: d.id, license: tag("license:")[0] ?? "", downloads: d.downloads ?? 0, likes: d.likes ?? 0, gated: !!d.gated, languages: tag("language:"), url: `${HUB}/datasets/${d.id}` };
 };
 
+/** The "Most trained on" links of the board's front page, for a board that does not serve the list at /datasets. */
+const fromPage = (html: string) => [...html.matchAll(/[?&;]dataset=([\w.%-]+)[^"]*">🤗 [^<]*· (\d+)<\/a>/g)].map((m) => ({ id: decodeURIComponent(m[1]!), runs: Number(m[2]) }));
+
 /** The datasets jabuti users train on most, from the community leaderboard, with their Hub details. Empty when there is no leaderboard or it has none. */
 export const popularHf = async (board = process.env.JABUTI_STATS_URL ?? LEADERBOARD, get: Get = fetch) => {
   if (!board) return [];
   // one try with a short wait: the list is a nicety, and the page falls back to the Hub's own
-  const rows = (await get(`${board.replace(/\/+$/, "")}/datasets`, { signal: AbortSignal.timeout(5000) })
-    .then((r) => (r.ok ? r.json() : []))
+  const base = board.replace(/\/+$/, ""),
+    wait = () => ({ signal: AbortSignal.timeout(5000) });
+  const rows = (await get(`${base}/datasets`, wait())
+    .then(async (r) => (r.ok ? r.json() : fromPage(await (await get(`${base}/`, wait())).text())))
     .catch(() => [])) as { id: unknown; runs: number }[];
   const hits = await Promise.all(
     (Array.isArray(rows) ? rows : []).slice(0, 20).map(async (r) => {
