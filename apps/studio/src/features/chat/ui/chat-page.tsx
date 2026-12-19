@@ -186,7 +186,9 @@ export function ChatPage() {
       }
       const think = splitThink(r.text),
         text = clean(think.text.replace(/<tool>[\s\S]*?<\/tool>/g, "")),
-        why = [reasoning, think.reasoning].filter(Boolean).join("\n\n");
+        why = [reasoning, think.reasoning].filter(Boolean).join("\n\n"),
+        // a call nobody will run would otherwise leave a bare "…"
+        unrun = !text && !st.tools && !!parseCall(think.text);
       patch(id, (c) => ({
         ...c,
         msgs: [
@@ -195,6 +197,7 @@ export function ChatPage() {
             id: uid(),
             role: "assistant",
             text: text || "…",
+            ...(unrun ? { note: "The model asked for a tool. Turn on Tools under the message box to let it run." } : {}),
             at: Date.now(),
             ...(why ? { reasoning: why } : {}),
             ...(calls.length ? { calls } : {}),
