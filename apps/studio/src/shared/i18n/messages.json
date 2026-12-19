@@ -4238,5 +4238,13 @@
  "Summary cut from the messages": [
   "Resumo recortado das mensagens",
   "从消息中截取的摘要"
+ ],
+ "GPU usage": [
+  "Uso da GPU",
+  "GPU 使用率"
+ ],
+ "GPU memory": [
+  "Memória da GPU",
+  "GPU 显存"
  ]
 }

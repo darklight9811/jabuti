@@ -2,6 +2,7 @@ import { joinHeaders } from "../../auth/index.ts";
 import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { memoryMode } from "../app/step.ts";
+import { nvmlGpu } from "../../tensor/app/nvml.ts";
 import { quantizeCheckpoint } from "../index.ts";
 import { listPaused, removePaused } from "../io/paused.ts";
 import { get } from "../../tokenizers/index.ts";
@@ -174,6 +175,7 @@ export const routes =
             sinceStepMs: Date.now() - (st.job.c.history.at(-1)?.at ?? st.job.c.startedAt),
             tokenizer: st.job.tokenizer,
             level: st.job.level(),
+            gpu: nvmlGpu(), // this machine's first GPU, not the other workers'
             pauseAtLevelEnd: st.job.pauseAtLevelEnd,
             privacy: st.job.c.job.privacy ? { ...st.job.c.job.privacy, epsilon: st.job.c.accountant.epsilon, rounds: st.job.c.accountant.rounds, delta: st.job.c.accountant.delta } : null,
             port: st.server!.port,

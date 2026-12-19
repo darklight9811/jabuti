@@ -20,6 +20,7 @@ export const Job = type({
   },
   tokenizer: "string",
   "phase?": "string",
+  "gpu?": { busy: "number", used: "number", total: "number" },
   "stalled?": "boolean",
   "sinceStepMs?": "number",
   "port?": "number",
