@@ -246,7 +246,10 @@ ${
 }
 ${
   runs.length
-    ? `<h2>${t("Shared runs")}</h2>${table(["Loss", "Model", "Window", "Batch", "LR", "Steps", "Tokens", "Backend", "Workers", "Helpers", "Time", "Data", "Date"].map((h) => t(h)), top)}
+    ? `<h2>${t("Shared runs")}</h2>${table(
+        ["Loss", "Model", "Window", "Batch", "LR", "Steps", "Tokens", "Backend", "Workers", "Helpers", "Time", "Data", "Date"].map((h) => t(h)),
+        top,
+      )}
 <h2>${t("Which settings work best")}</h2><p>${t("Median final loss per value.")} ${picked ? "" : `${t("Runs train on different data: pick a dataset above for a fairer comparison.")} `}${t("Read small differences as noise.")}</p><div class="grid">${settings.join("")}</div>`
     : `<p>${t("No runs here yet.")}</p>`
 }

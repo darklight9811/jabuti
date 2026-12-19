@@ -423,7 +423,9 @@ export function ChatPage() {
                       <div className="rounded-2xl border border-destructive/50 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">{m.error}</div>
                     ) : (
                       !!m.text && (
-                        <div translate="no" className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${mine ? "bg-primary text-primary-foreground" : "border bg-card"}`}>{m.text}</div>
+                        <div translate="no" className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${mine ? "bg-primary text-primary-foreground" : "border bg-card"}`}>
+                          {m.text}
+                        </div>
                       )
                     )}
                     {!!m.context?.length && (
@@ -465,7 +467,9 @@ export function ChatPage() {
               <div className="flex items-center gap-3">
                 <Avatar />
                 {clean(partial) ? (
-                  <div translate="no" className="min-w-0 max-w-[85%] rounded-2xl border bg-card px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap">{clean(partial)}</div>
+                  <div translate="no" className="min-w-0 max-w-[85%] rounded-2xl border bg-card px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap">
+                    {clean(partial)}
+                  </div>
                 ) : (
                   <div className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-2.5 text-sm text-muted-foreground">
                     {dots}

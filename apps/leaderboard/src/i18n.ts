@@ -40,10 +40,19 @@ const WORDS: Record<string, [string, string]> = {
     "Treinos do zero que chegaram a uma perda baixa com o tokenizador {0}. Copie os ajustes como ponto de partida.",
     "使用 {0} 分词器从零训练并达到较低损失的记录。可直接复制其设置作为起点。",
   ],
-  "Runs from scratch that reached a low loss. Copy their settings as a starting point.": ["Treinos do zero que chegaram a uma perda baixa. Copie os ajustes como ponto de partida.", "从零训练并达到较低损失的记录。可直接复制其设置作为起点。"],
-  "No recipes yet. The first shared run helps everyone after it.": ["Nenhuma receita ainda. O primeiro treino compartilhado ajuda todos que vierem depois.", "还没有配方。第一次分享的训练会帮助之后的所有人。"],
+  "Runs from scratch that reached a low loss. Copy their settings as a starting point.": [
+    "Treinos do zero que chegaram a uma perda baixa. Copie os ajustes como ponto de partida.",
+    "从零训练并达到较低损失的记录。可直接复制其设置作为起点。",
+  ],
+  "No recipes yet. The first shared run helps everyone after it.": [
+    "Nenhuma receita ainda. O primeiro treino compartilhado ajuda todos que vierem depois.",
+    "还没有配方。第一次分享的训练会帮助之后的所有人。",
+  ],
   "Best settings so far": ["Melhores ajustes até agora", "目前最好的设置"],
-  "The value with the lowest median loss. Runs train on different data, so treat it as a hint.": ["O valor com a menor perda mediana. Os treinos usam dados diferentes, então é só uma pista.", "损失中位数最低的取值。各次训练数据不同，仅供参考。"],
+  "The value with the lowest median loss. Runs train on different data, so treat it as a hint.": [
+    "O valor com a menor perda mediana. Os treinos usam dados diferentes, então é só uma pista.",
+    "损失中位数最低的取值。各次训练数据不同，仅供参考。",
+  ],
   "Nothing to compare yet: it takes runs with different settings.": ["Nada para comparar ainda: são precisos treinos com ajustes diferentes.", "还无法比较：需要不同设置的训练。"],
   "Most trained on": ["Mais usados no treino", "训练最多的数据"],
   "Public Hugging Face datasets.": ["Conjuntos públicos do Hugging Face.", "公开的 Hugging Face 数据集。"],
@@ -65,8 +74,14 @@ const WORDS: Record<string, [string, string]> = {
   "With Git and Bun 1.5:": ["Com Git e Bun 1.5:", "需要 Git 和 Bun 1.5："],
   "first terminal": ["primeiro terminal", "第一个终端"],
   "second terminal": ["segundo terminal", "第二个终端"],
-  "Only model shape, settings, losses, duration and public dataset names are collected.": ["Só são coletados o formato do modelo, ajustes, perdas, duração e nomes de conjuntos públicos.", "仅收集模型结构、设置、损失、时长和公开数据集名称。"],
-  "Finished training runs, shared anonymously to help each other. Sorted by loss: lower is better.": ["Treinos concluídos, compartilhados anonimamente para ajudar uns aos outros. Ordenados pela perda: menor é melhor.", "已完成的训练，匿名分享以互相帮助。按损失排序：越低越好。"],
+  "Only model shape, settings, losses, duration and public dataset names are collected.": [
+    "Só são coletados o formato do modelo, ajustes, perdas, duração e nomes de conjuntos públicos.",
+    "仅收集模型结构、设置、损失、时长和公开数据集名称。",
+  ],
+  "Finished training runs, shared anonymously to help each other. Sorted by loss: lower is better.": [
+    "Treinos concluídos, compartilhados anonimamente para ajudar uns aos outros. Ordenados pela perda: menor é melhor.",
+    "已完成的训练，匿名分享以互相帮助。按损失排序：越低越好。",
+  ],
   Tokenizer: ["Tokenizador", "分词器"],
   "Starting point": ["Ponto de partida", "起点"],
   "From scratch": ["Do zero", "从零开始"],
@@ -77,7 +92,10 @@ const WORDS: Record<string, [string, string]> = {
   "Shared runs": ["Treinos compartilhados", "分享的训练"],
   "Which settings work best": ["Quais ajustes funcionam melhor", "哪些设置最有效"],
   "Median final loss per value.": ["Perda final mediana por valor.", "各取值的最终损失中位数。"],
-  "Runs train on different data: pick a dataset above for a fairer comparison.": ["Os treinos usam dados diferentes: escolha um conjunto acima para comparar de forma mais justa.", "各次训练数据不同：在上方选择数据集可更公平地比较。"],
+  "Runs train on different data: pick a dataset above for a fairer comparison.": [
+    "Os treinos usam dados diferentes: escolha um conjunto acima para comparar de forma mais justa.",
+    "各次训练数据不同：在上方选择数据集可更公平地比较。",
+  ],
   "Read small differences as noise.": ["Trate diferenças pequenas como ruído.", "微小差异视为噪声。"],
   "No runs here yet.": ["Nenhum treino aqui ainda.", "这里还没有训练记录。"],
   Runs: ["Treinos", "次数"],
@@ -102,8 +120,7 @@ export const HTML_LANG: Record<Lang, string> = { en: "en", pt: "pt-BR", zh: "zh-
 const known = (l: string | null | undefined): l is Lang => !!l && Object.hasOwn(LANGS, l);
 
 /** `?lang=` if the reader chose one, else the browser's first language that the pages have. */
-export const langOf = (q: URLSearchParams, accept: string | null) =>
-  [q.get("lang"), ...(accept ?? "").split(",").map((x) => x.trim().slice(0, 2).toLowerCase())].find(known) ?? "en";
+export const langOf = (q: URLSearchParams, accept: string | null) => [q.get("lang"), ...(accept ?? "").split(",").map((x) => x.trim().slice(0, 2).toLowerCase())].find(known) ?? "en";
 
 export const translator =
   (lang: Lang) =>
