@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Badge } from "@/shared/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { LineChart } from "@/shared/components/charts";
+import { CommunityLink } from "@/shared/components/community-link";
 import { mixtures } from "@/features/workspace/io/collections";
 import { useServerState } from "@/features/workspace/io/hooks";
 import { useDatasets } from "@/features/datasets/io/hooks";
@@ -99,6 +100,15 @@ export function Home() {
         <Stat to="/performance" title="Recorded runs" value={num(perf.data?.runs.length ?? 0)} sub="in the performance history" />
         <Stat to="/generate" title="Generate" value="Try a model" sub="write a prompt, read the continuation" />
       </section>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-primary">Train together, learn together</CardTitle>
+          <CardDescription>
+            See which settings worked in runs people shared anonymously: recipes to start from, training totals and the extra workers lent. Owners choose whether to share theirs in Settings.{" "}
+            <CommunityLink />
+          </CardDescription>
+        </CardHeader>
+      </Card>
       <h2 className="text-xs font-medium tracking-widest text-muted-foreground uppercase">Trends</h2>
       <div className="-mt-3 grid gap-4 lg:grid-cols-2">
         <Card>
