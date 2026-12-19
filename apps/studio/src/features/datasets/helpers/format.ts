@@ -30,3 +30,7 @@ export const hfLocalName = (id: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9_-]/g, "-")
     .slice(0, 60);
+
+/** Whether a dataset may be exported: what came from Hugging Face is not sent back (the server enforces it). */
+export const exportable = (d?: { kind: string; origin?: string | null }) =>
+  !!d && d.kind !== "huggingface" && !/^(huggingface:|https?:\/\/([\w-]+\.)?(huggingface\.co|hf\.co)\/)/i.test(d.origin ?? "");

@@ -139,12 +139,22 @@ export const collectRepo = (dir: string): GeneratedFile[] => {
   return out.map((f) => ({ ...f, text: f.text + readFileSync(join(dir, f.path), "utf8") }));
 };
 
+const GIT_URL = /^https?:\/\/[^\s]+$/i;
+const gitEnv = () => ({ ...process.env, GIT_TERMINAL_PROMPT: "0" });
+
+/** Throws unless the repository answers. */
+export const checkRepo = async (url: string) => {
+  if (!GIT_URL.test(url)) throw new Error("git URL must be http(s)");
+  const p = Bun.spawn(["git", "ls-remote", "--", url, "HEAD"], { stdout: "ignore", stderr: "pipe", env: gitEnv() });
+  if ((await p.exited) !== 0) throw new Error(`cannot read the repository: ${(await new Response(p.stderr).text()).trim().slice(0, 300)}`);
+};
+
 /** Shallow clone of a public repository (http(s) only, no other transport), then collectRepo. `cancelled` kills the clone and returns no files. */
 export const fromGit = async (url: string, o: { cancelled?: () => boolean } = {}) => {
-  if (!/^https?:\/\/[^\s]+$/i.test(url)) throw new Error("git URL must be http(s)");
+  if (!GIT_URL.test(url)) throw new Error("git URL must be http(s)");
   const dir = mkdtempSync(join(tmpdir(), "jabuti-git-"));
   try {
-    const p = Bun.spawn(["git", "clone", "--depth", "1", "--quiet", "--", url, dir], { stdout: "ignore", stderr: "pipe", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+    const p = Bun.spawn(["git", "clone", "--depth", "1", "--quiet", "--", url, dir], { stdout: "ignore", stderr: "pipe", env: gitEnv() });
     const watch = setInterval(() => {
       if (o.cancelled?.()) p.kill();
     }, 300);

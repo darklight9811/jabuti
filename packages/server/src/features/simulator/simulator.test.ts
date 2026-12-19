@@ -86,8 +86,9 @@ test("DP: noise is added, epsilon is reported and grows, and a budget stops trai
 test("a job can pick the compute backend; same learning, and the host process backend is restored", async () => {
   const { backend } = await import("../tensor/index.ts");
   const run = (b?: string) => simulate({ job: demoJob({ steps: 5, backend: b }), peers: honest(2) });
+  const host = backend().id; // not always "cpu": a test that started a server before this one picks the native kernels
   const [c, k] = [await run(), await run("blocked")];
-  expect(backend().id).toBe("cpu");
+  expect(backend().id).toBe(host);
   k.history.forEach((h, i) => expect(Math.abs(h.loss - c.history[i]!.loss)).toBeLessThan(1e-2));
 }, 60_000);
 

@@ -29,6 +29,7 @@ const tokensOf = async (c: SourceConfig, tok: Tokenizer<any>, seed: number): Pro
     return streamTokens(c, tok, seed);
   }
   const dir = process.env.JABUTI_TOKENS;
+  if (c.kind === "git") return inMemory(await tokenizeSource(c, tok)); // cloned anew each run: a cache would serve the old commit
   if (!dir) return inMemory(await tokenizeSource(c, tok));
   if (openSource(c).modality !== tok.modality) throw new Error(`source ${c.id} is ${c.modality}, tokenizer ${tok.id} is ${tok.modality}`);
   return cachedTokens(c, tok, dir);

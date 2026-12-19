@@ -6,6 +6,7 @@ export const Source = type({
   kind: "string",
   modality: "string",
   "path?": "string",
+  "url?": "string",
   "text?": "string",
   "license?": "string",
   "origin?": "string",

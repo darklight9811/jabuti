@@ -25,6 +25,7 @@ export function ImportPage() {
     gName: "",
     repo: "",
     gLic: "",
+    gStream: false,
     aName: "",
     ask: "",
     count: "10",
@@ -121,10 +122,10 @@ export function ImportPage() {
             icon={<GitBranch />}
             title="Git repository"
             m={git}
-            label="Clone"
+            label={f.v.gStream ? "Add" : "Clone"}
             ready={!!f.v.gName && !!f.v.repo.trim()}
             note="Public http(s) repository, shallow clone. Keeps source, docs and config files (up to 2000 files of 200 KB), each starting with its path; skips lockfiles, node_modules and binaries. Respect the repository's licence."
-            go={() => git.mutate({ name: f.v.gName, url: f.v.repo, license: f.v.gLic })}
+            go={() => git.mutate({ name: f.v.gName, url: f.v.repo, license: f.v.gLic, stream: f.v.gStream })}
           >
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Name">
@@ -137,6 +138,9 @@ export function ImportPage() {
             <Field label="Repository URL">
               <Input placeholder="https://github.com/owner/repo" {...f.bind("repo")} />
             </Field>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="size-4 accent-primary" {...f.check("gStream")} /> Fetch during training and tokenization instead of keeping a copy
+            </label>
           </Panel>
         </TabsContent>
         <TabsContent value="hf">
@@ -158,7 +162,7 @@ export function ImportPage() {
                 <Link to="/settings" className="underline">
                   Settings
                 </Link>{" "}
-                (OpenRouter tab).
+                (Keys tab).
               </p>
             )}
             <div className="grid gap-4 sm:grid-cols-2">

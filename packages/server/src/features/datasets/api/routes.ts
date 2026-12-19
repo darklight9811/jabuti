@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { addEntry, deleteEntry, describeSource, folderSource, fromGit, fromText, entryTotals, pageEntries, loadWorkspace, saveDataset, readEntry, saveWorkspace, scrape } from "../index.ts";
+import { addEntry, checkRepo, deleteEntry, describeSource, folderSource, fromGit, fromText, entryTotals, pageEntries, loadWorkspace, saveDataset, readEntry, saveWorkspace, scrape } from "../index.ts";
 import { PRESETS } from "../../bilingual/index.ts";
 import { generate } from "../../inference/index.ts";
 import { hfInfo, openParquet, runImport, searchHf, textColumn, type HfJob } from "../io/huggingface.ts";
@@ -255,6 +255,19 @@ export const routes =
         // generate a dataset: files under storage/datasets/<name>, registered as a folder source
         const kind = path.split("/").pop()!,
           name = String(body.name ?? "").trim();
+        if (kind === "git" && body.stream) {
+          // nothing is copied: only check now that the repository answers
+          const url = String(body.url ?? "").trim(),
+            w = await loadWorkspace(workspacePath);
+          const { source } = folderSource(name); // the same rules for names
+          if (w.sources.some((x) => x.id === source.id)) throw new Error(`a dataset named "${name}" already exists: pick another name`);
+          await checkRepo(url);
+          await saveWorkspace(workspacePath, {
+            ...w,
+            sources: [...w.sources, { id: name, kind: "git", modality: "text", url, license: String(body.license ?? "").trim() || undefined, origin: url }],
+          });
+          return json({ id: name, stream: true });
+        }
         const j = enqueue(
           c,
           kind as HfJob["kind"],

@@ -66,7 +66,7 @@ export const PAGES: Page[] = [
   {
     to: "/settings",
     title: "Settings",
-    does: "The model server connection, the data policy, the chat's base prompt (its personality and way of speaking), MCP servers, the name you annotate as, and whether WebMCP (the studio's features as tools for a browser agent) is active.",
+    does: "The model server connection, the data policy, the chat's base prompt (its personality and way of speaking), MCP servers, the OpenRouter and Hugging Face keys, the name you annotate as, and whether WebMCP (the studio's features as tools for a browser agent) is active.",
     affects: "The server URL decides which workspace the whole studio shows. The data policy limits what may be used for training.",
   },
 ];

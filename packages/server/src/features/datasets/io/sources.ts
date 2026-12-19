@@ -4,6 +4,7 @@ import { refDir } from "../../chunks/index.ts";
 import { filterPairs, loadPairs, pairTexts } from "../../bilingual/index.ts";
 import { scanRedact, sha256 } from "../../governance/index.ts";
 import { nearSeen } from "../helpers/near.ts";
+import { fromGit } from "../app/generate.ts";
 import { hfRows } from "./huggingface.ts";
 import type { DataSource, Sample, SourceConfig } from "../domain/source.ts";
 
@@ -80,6 +81,13 @@ export const openSource = (c: SourceConfig): DataSource => (
       if (c.kind === "inline") {
         const g = clean({ id: c.id, modality: "text", raw: c.text });
         if (g) yield g;
+        return;
+      }
+      if (c.kind === "git") {
+        for (const f of await fromGit(c.url)) {
+          const g = clean({ id: `${c.id}:${f.path}`, modality: "text", raw: f.text });
+          if (g) yield g;
+        }
         return;
       }
       if (c.kind === "huggingface") {

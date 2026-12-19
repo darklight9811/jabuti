@@ -4,7 +4,7 @@ import { asyncBufferFromUrl, parquetMetadataAsync, parquetReadObjects, parquetSc
 import { compressors } from "hyparquet-compressors";
 import { retrying } from "../helpers/retry.ts";
 
-/** Hugging Face's public APIs: the Hub lists datasets (metadata only), the datasets-server serves rows as JSON. No account or token is used, so gated and private datasets are out of reach. */
+/** Hugging Face's public APIs: the Hub lists datasets (metadata only), the datasets-server serves rows as JSON. Reading uses no account or token, so gated and private datasets are out of reach; exporting is `features/hub`. */
 const HUB = process.env.HF_HUB_URL ?? "https://huggingface.co",
   ROWS = process.env.HF_ROWS_URL ?? "https://datasets-server.huggingface.co";
 type Get = typeof fetch;

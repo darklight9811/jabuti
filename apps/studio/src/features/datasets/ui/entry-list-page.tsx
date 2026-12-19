@@ -11,9 +11,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/shared/ui/textarea";
 import { Err } from "@/shared/components/bits";
 import { ENTRIES_PAGE } from "@/features/datasets/io/query";
-import { useEntries, useEntryText, useCreateEntry, useDeleteEntry } from "@/features/datasets/io/hooks";
-import { entrySize } from "@/features/datasets/helpers/format";
+import { useDatasets, useEntries, useEntryText, useCreateEntry, useDeleteEntry } from "@/features/datasets/io/hooks";
+import { entrySize, exportable } from "@/features/datasets/helpers/format";
 import { ConfigButton } from "@/features/datasets/ui/source-config";
+import { ExportButton } from "@/features/hub/ui/export-dialog";
 import { Entry } from "@/features/workspace/domain/schemas";
 
 /** The entries (files) of one folder source as a table: create another one, view one in a dialog, delete one. */
@@ -28,6 +29,7 @@ export function EntryListPage({ id }: { id: string }) {
     [name, setName] = useState(""),
     [text, setText] = useState("");
   const view = useEntryText(id, viewing);
+  const dataset = useDatasets().data?.find((d) => d.id === id);
   const create = useCreateEntry(id),
     del = useDeleteEntry(id);
   const close = () => {
@@ -50,6 +52,7 @@ export function EntryListPage({ id }: { id: string }) {
           </Badge>
         )}
         <ConfigButton id={id} />
+        {exportable(dataset) && <ExportButton target={{ kind: "dataset", name: id }} />}
         <Button onClick={() => setCreating(true)}>
           <Plus /> New entry
         </Button>

@@ -1,10 +1,12 @@
+import { ExportDialog } from "@/features/hub/ui/export-dialog";
+import type { HubTarget } from "@/features/hub/io/query";
 import { Sharing } from "@/features/sharing/ui/sharing";
 import { ImportBase } from "@/features/models/ui/import-base";
 import { ImportAdapter } from "@/features/models/ui/import-adapter";
 import { Namer } from "@/features/models/ui/rename-dialog";
 import { Details } from "@/features/models/ui/model-details";
 import { useNavigate } from "@tanstack/react-router";
-import { Download, Eye, FolderInput, MessageSquare, MoreHorizontal, Pencil, Share2, Shrink, Trash2, Merge } from "lucide-react";
+import { Download, Eye, FolderInput, MessageSquare, MoreHorizontal, Pencil, Share2, Shrink, Trash2, Merge, Upload } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { CopyButton } from "@/shared/components/copy-button";
 import { PageHeader } from "@/features/shell/ui/page-header";
@@ -40,6 +42,7 @@ export function ModelsPage() {
     if (to && to !== m.name) ren.mutate({ kind: m.kind, name: m.name, to });
   };
   const share = usePublish();
+  const [exporting, setExporting] = useState<HubTarget | null>(null);
   const list = models.data ?? [],
     total = list.reduce((n, m) => n + m.bytes, 0),
     of = (k: Model["kind"]) => list.filter((m) => m.kind === k).length;
@@ -174,6 +177,11 @@ export function ModelsPage() {
                             >
                               <Download /> Export file
                             </DropdownMenuItem>
+                            {!(m.kind === "base" && m.origin?.startsWith("imported")) && (
+                              <DropdownMenuItem onSelect={() => setExporting({ kind: m.kind, name: m.name })}>
+                                <Upload /> Export to Hugging Face…
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuItem className="text-destructive" onSelect={() => remove(m)}>
                               <Trash2 /> Delete
                             </DropdownMenuItem>
@@ -194,6 +202,7 @@ export function ModelsPage() {
       <ImportBase open={dlg === "base"} onClose={() => setDlg(null)} />
       <ImportAdapter open={dlg === "adapter"} onClose={() => setDlg(null)} />
       <Namer target={namer} onClose={() => setNamer(null)} />
+      <ExportDialog target={exporting} onClose={() => setExporting(null)} />
       <Details m={viewing} onClose={() => setViewing(null)} />
     </div>
   );

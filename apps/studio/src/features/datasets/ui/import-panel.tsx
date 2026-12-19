@@ -51,7 +51,8 @@ export const Panel = ({
         </Button>
         {m.error && <span className="text-sm text-destructive">{m.error.message}</span>}
       </div>
-      {m.data && (
+      {m.data && "stream" in m.data && <p className="text-sm text-primary">Added. It is fetched each time it is read.</p>}
+      {m.data && !("stream" in m.data) && (
         <div className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
           <div className="flex items-center gap-2 text-primary">
             <Check className="size-4" />

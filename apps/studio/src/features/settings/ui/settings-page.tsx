@@ -1,5 +1,5 @@
 import { PageHeader } from "@/features/shell/ui/page-header";
-import { KeyRound, MessageSquare, Plug, Server, ShieldCheck, Sparkles, UserRound } from "lucide-react";
+import { CircleUser, KeyRound, MessageSquare, Plug, Server, ShieldCheck, UserRound } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Accounts } from "@/features/auth/ui/accounts";
 import { Annotator } from "@/features/settings/ui/annotator";
@@ -9,6 +9,7 @@ import { WebMcp } from "@/features/settings/ui/webmcp-panel";
 import { PiiTest } from "@/features/governance/ui/pii-test";
 import { Deletions } from "@/features/governance/ui/deletions";
 import { Policy } from "@/features/governance/ui/policy";
+import { HubKey } from "@/features/hub/ui/hub-key";
 import { OpenRouter } from "@/features/openrouter/ui/openrouter-panel";
 import { McpSettings } from "@/features/mcp/ui/mcp-settings";
 import { Chat } from "@/features/chat/domain/types";
@@ -25,7 +26,7 @@ export function Settings() {
             General
           </TabsTrigger>
           <TabsTrigger value="account">
-            <KeyRound />
+            <CircleUser />
             Account
           </TabsTrigger>
           <TabsTrigger value="policy">
@@ -40,9 +41,9 @@ export function Settings() {
             <UserRound />
             Annotator
           </TabsTrigger>
-          <TabsTrigger value="openrouter">
-            <Sparkles />
-            OpenRouter
+          <TabsTrigger value="keys">
+            <KeyRound />
+            Keys
           </TabsTrigger>
           <TabsTrigger value="mcp">
             <Plug />
@@ -67,8 +68,9 @@ export function Settings() {
         <TabsContent value="annotator">
           <Annotator />
         </TabsContent>
-        <TabsContent value="openrouter">
+        <TabsContent value="keys" className="grid gap-5">
           <OpenRouter />
+          <HubKey />
         </TabsContent>
         <TabsContent value="mcp">
           <McpSettings />

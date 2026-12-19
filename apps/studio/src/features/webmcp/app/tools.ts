@@ -71,7 +71,7 @@ export const TOOLS: Tool[] = [
   {
     name: "import_git_dataset",
     description: "Create a dataset from the text files of a git repository.",
-    props: { name: s("Dataset name"), url: s("Repository URL"), license: s("Licence, optional") },
+    props: { name: s("Dataset name"), url: s("Repository URL"), license: s("Licence, optional"), stream: { type: "boolean", description: "Fetch it each time it is read instead of keeping a copy" } },
     required: ["name", "url"],
     run: (x) => send("POST", "datasets/git", x),
   },
@@ -237,6 +237,14 @@ export const TOOLS: Tool[] = [
     },
     required: ["name"],
     run: (x) => send("POST", "tokenizer/train", x),
+  },
+  {
+    name: "export_to_huggingface",
+    description: "Upload a dataset, model or BPE tokenizer to a Hugging Face repository, private unless private is false. Needs a token saved in the studio.",
+    props: { kind: s("dataset, run, base, adapter or tokenizer"), name: s("Its name or id"), repo: s("name or owner/name, optional"), private: { type: "boolean", description: "Default true" } },
+    required: ["kind", "name"],
+    risky: true,
+    run: (x) => send("POST", "huggingface/export", x),
   },
   {
     name: "delete_tokenizer",
