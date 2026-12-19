@@ -20,7 +20,13 @@ import { useOpenRouterConfig } from "@/features/openrouter/io/hooks";
 
 const SOURCES = [
   { id: "hf", icon: Search, title: "Hugging Face", hint: "Public datasets, copied here or streamed while training", note: "Pick a dataset. Its licence decides what you may do with its text." },
-  { id: "scrape", icon: Globe, title: "Web pages", hint: "Follow the links of a site", note: "One start URL per line. It follows links on the same site up to the page limit. Check each site's terms and licence before training on it." },
+  {
+    id: "scrape",
+    icon: Globe,
+    title: "Web pages",
+    hint: "Follow the links of a site",
+    note: "One start URL per line. It follows links on the same site up to the page limit. Check each site's terms and licence before training on it.",
+  },
   { id: "text", icon: Type, title: "Raw text", hint: "Paste documents", note: "Paste text. Separate documents with a line containing only ---." },
   {
     id: "git",
@@ -29,7 +35,13 @@ const SOURCES = [
     hint: "Source, docs and config of a public repository",
     note: "Public http(s) repository, shallow clone. Keeps source, docs and config files (up to 2000 files of 200 KB), each starting with its path; skips lockfiles, node_modules and binaries.",
   },
-  { id: "ai", icon: Sparkles, title: "AI generated", hint: "A model on OpenRouter writes the documents", note: "A model writes one document per request from your instruction, each one different from the others. This uses your OpenRouter credit." },
+  {
+    id: "ai",
+    icon: Sparkles,
+    title: "AI generated",
+    hint: "A model on OpenRouter writes the documents",
+    note: "A model writes one document per request from your instruction, each one different from the others. This uses your OpenRouter credit.",
+  },
   {
     id: "folder",
     icon: FolderOpen,
@@ -94,7 +106,11 @@ export function ImportPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader crumbs={[{ label: "Entries", to: "/entries" }, { label: "Import" }]} title="Import" description="A new dataset in three steps: where the text comes from, what to take, and what to call it." />
+      <PageHeader
+        crumbs={[{ label: "Entries", to: "/entries" }, { label: "Import" }]}
+        title="Import"
+        description="A new dataset in three steps: where the text comes from, what to take, and what to call it."
+      />
 
       <ol className="flex flex-wrap gap-2 text-sm" aria-label="Steps">
         {steps.map((label, i) => (
@@ -262,14 +278,18 @@ export function ImportPage() {
                 )}
                 {run?.error && <span className="text-sm text-destructive">{run.error.message}</span>}
               </div>
-              {step === 2 && run?.data && ("stream" in run.data ? <p className="text-sm text-primary">Added. It is fetched each time it is read.</p> : (
-                <p className="text-sm text-primary">
-                  Started in the background. It keeps going if you leave this page.{" "}
-                  <Link to="/operations" className="underline">
-                    Follow it on Operations
-                  </Link>
-                </p>
-              ))}
+              {step === 2 &&
+                run?.data &&
+                ("stream" in run.data ? (
+                  <p className="text-sm text-primary">Added. It is fetched each time it is read.</p>
+                ) : (
+                  <p className="text-sm text-primary">
+                    Started in the background. It keeps going if you leave this page.{" "}
+                    <Link to="/operations" className="underline">
+                      Follow it on Operations
+                    </Link>
+                  </p>
+                ))}
               {step === 2 && folder && (
                 <p className="text-sm text-primary">
                   Added <b>{folder}</b>.{" "}
