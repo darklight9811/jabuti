@@ -4,7 +4,7 @@ import { nativeAvailable } from "./app/native.ts";
 
 test.skipIf(!nativeAvailable())("native matmul matches cpu for every transpose/accumulate combination, edge tiles, several k blocks and offset views", () => {
   const nat = useBackend("native"), r = rng(9);
-  for (const [M, K, N] of [[1, 1, 1], [3, 5, 7], [6, 16, 16], [7, 17, 33], [97, 300, 40], [130, 70, 1100]])
+  for (const [M, K, N] of [[1, 1, 1], [3, 5, 7], [6, 16, 16], [7, 17, 33], [97, 300, 40], [130, 70, 1100], [1, 256, 32], [1, 33, 257], [900, 32, 1], [5, 40, 1]])
     for (const ta of [false, true]) for (const tb of [false, true]) for (const acc of [false, true]) {
       const a = Float32Array.from({ length: M * K }, () => randn(r)), b = Float32Array.from({ length: K * N }, () => randn(r)), seed = Float32Array.from({ length: M * N + 3 }, () => randn(r));
       const x = seed.slice(), y = seed.slice();

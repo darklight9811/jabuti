@@ -177,6 +177,38 @@ unsafe fn row_block(o: Op, c: *mut f32, ic: usize, avx: bool, acc: bool) {
     });
 }
 
+/// One row times a matrix, or a matrix times one column: what a decoding step is made of. Copying the operands into panels costs more than these products.
+#[inline(always)]
+unsafe fn vector(c: *mut f32, o: Op, acc: bool) {
+    let len = |p: *const f32, n: usize| std::slice::from_raw_parts(p, n);
+    let c = std::slice::from_raw_parts_mut(c, o.m * o.n);
+    if !acc { c.fill(0.0); }
+    if o.m == 1 { // c[j] += a[k] * b[k][j], four rows of B per pass over c
+        let (a, row) = (len(o.a, o.k), |k: usize| len(o.b.add(k * o.n), o.n));
+        let mut k = 0;
+        while k + 4 <= o.k {
+            let (r0, r1, r2, r3) = (row(k), row(k + 1), row(k + 2), row(k + 3));
+            for j in 0..o.n { c[j] += a[k] * r0[j] + a[k + 1] * r1[j] + a[k + 2] * r2[j] + a[k + 3] * r3[j]; }
+            k += 4;
+        }
+        for k in k..o.k { for (c, &v) in c.iter_mut().zip(row(k)) { *c += a[k] * v; } }
+    } else { // c[i] += row i of A . b, sixteen lanes at a time (float sums are not vectorized on their own)
+        let b = len(o.b, o.k);
+        for (i, c) in c.iter_mut().enumerate() {
+            let (x, y) = (len(o.a.add(i * o.k), o.k).chunks_exact(16), b.chunks_exact(16));
+            let mut sum: f32 = x.remainder().iter().zip(y.remainder()).map(|(x, y)| x * y).sum();
+            let mut lanes = [0f32; 16];
+            for (x, y) in x.zip(y) { for l in 0..16 { lanes[l] += x[l] * y[l]; } }
+            sum += lanes.iter().sum::<f32>();
+            *c += sum;
+        }
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn vector_avx2(c: *mut f32, o: Op, acc: bool) { vector(c, o, acc) }
+
 unsafe fn gemm(c: *mut f32, o: Op, acc: bool) {
     if o.m == 0 || o.n == 0 { return; }
     if o.k == 0 {
@@ -184,11 +216,18 @@ unsafe fn gemm(c: *mut f32, o: Op, acc: bool) {
         return;
     }
     let avx = use_avx2();
+    let small = 2 * o.m * o.n * o.k < 4_000_000;
+    // row-major operands as they lie in memory: a lone row of B's columns (tb) or a transposed A would need strides
+    if small && ((o.m == 1 && !o.tb) || (o.n == 1 && !o.ta)) {
+        #[cfg(target_arch = "x86_64")]
+        if avx { return vector_avx2(c, o, acc); }
+        return vector(c, o, acc);
+    }
     let blocks = o.m.div_ceil(MC);
     let cp = P(c);
     let (a, b) = (P::new(o.a), P::new(o.b));
     let work = |blk: usize| { let o = Op { a: a.ptr(), b: b.ptr(), ..o }; row_block(o, cp.ptr(), blk * MC, avx, acc) };
-    if 2 * o.m * o.n * o.k < 4_000_000 || threads() == 1 { (0..blocks).for_each(work) } else { (0..blocks).into_par_iter().for_each(work) }
+    if small || threads() == 1 { (0..blocks).for_each(work) } else { (0..blocks).into_par_iter().for_each(work) }
 }
 
 /// out (+)= op(a) . op(b); op(a) is m x k (a stored k x m when `ta`), op(b) is k x n (b stored n x k when `tb`).
