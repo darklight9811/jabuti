@@ -94,9 +94,9 @@ unsafe fn dkv_body(a: A, lo: usize, hi: usize) {
                 dp[i_] = *pp * (dp[i_] - d) * a.scale;
             }
         }
-        sgemm(a.dk.0.add(base + j0 * hs), dp.as_ptr(), a.q.0.add(base + j0 * hs), kb, m, hs, true, false, true);
+        if !a.dk.0.is_null() { sgemm(a.dk.0.add(base + j0 * hs), dp.as_ptr(), a.q.0.add(base + j0 * hs), kb, m, hs, true, false, true); }
         // p still holds the (masked) probabilities: dv += P^T dout
-        sgemm(a.dv.0.add(base + j0 * hs), p.as_ptr(), a.g.0.add(base + j0 * hs), kb, m, hs, true, false, true);
+        if !a.dv.0.is_null() { sgemm(a.dv.0.add(base + j0 * hs), p.as_ptr(), a.g.0.add(base + j0 * hs), kb, m, hs, true, false, true); }
     }
 }
 
@@ -142,7 +142,7 @@ pub unsafe extern "C" fn jb_attn_back(dq_: Mf, dk_: Mf, dv_: Mf, g: Cf, out: Cf,
     ranges(batch * t, hs, move |lo, hi| dd(a, lo, hi));
     let blocks = batch * t.div_ceil(BQ);
     if !dq_.is_null() { ranges(blocks, BQ * t * hs, move |lo, hi| dq(a, lo, hi)); }
-    if !dk_.is_null() && !dv_.is_null() { ranges(blocks, BQ * t * hs, move |lo, hi| dkv(a, lo, hi)); }
+    if !dk_.is_null() || !dv_.is_null() { ranges(blocks, BQ * t * hs, move |lo, hi| dkv(a, lo, hi)); }
 }
 
 #[cfg(test)]
@@ -190,6 +190,14 @@ mod tests {
             let (ro, rq, rk, rv) = reference(&q, &k, &v, &g, b, t, hs, scale);
             let close = |x: &[f32], y: &[f32], what: &str| { let e = x.iter().zip(y).map(|(a, b)| (a - b).abs()).fold(0f32, f32::max); assert!(e < 2e-4, "{b}x{t}x{hs} {what}: {e}"); };
             close(&out, &ro, "out"); close(&dq, &rq, "dq"); close(&dk, &rk, "dk"); close(&dv, &rv, "dv");
+            // one gradient at a time: an adapter on keys or values alone asks for exactly that
+            let (mut only_k, mut only_v) = (vec![0f32; n], vec![0f32; n]);
+            unsafe {
+                let none = std::ptr::null_mut();
+                jb_attn_back(none, only_k.as_mut_ptr(), none, g.as_ptr(), out.as_ptr(), lse.as_ptr(), q.as_ptr(), k.as_ptr(), v.as_ptr(), b as u32, t as u32, hs as u32, scale);
+                jb_attn_back(none, none, only_v.as_mut_ptr(), g.as_ptr(), out.as_ptr(), lse.as_ptr(), q.as_ptr(), k.as_ptr(), v.as_ptr(), b as u32, t as u32, hs as u32, scale);
+            }
+            close(&only_k, &rk, "dk alone"); close(&only_v, &rv, "dv alone");
         }
     }
 }
