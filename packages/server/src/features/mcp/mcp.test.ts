@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { McpClient, mcpPool } from "./io/client.ts";
+import { startServer } from "../../server.ts";
 
 /** A throwaway MCP server over stdio: one tool, "echo". */
 const server = () => {
@@ -37,4 +38,29 @@ test("a server that cannot start fails clearly, and the pool reuses one connecti
   expect(pool.get(s)).toBe(pool.get(s));
   expect(pool.get({ ...s, args: [...s.args, "x"] })).not.toBe(pool.get(s));
   pool.closeAll();
+});
+
+test("the built-in server is on by default, knows the signed-in user, and can be switched off", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mcp-builtin-")),
+    s = startServer({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  let token = "";
+  const call = (m: string, p: string, b?: unknown) =>
+    fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined, headers: { "content-type": "application/json", authorization: `Bearer ${token}` } }).then(
+      (r) => r.json(),
+    ) as Promise<any>;
+  token = (await call("POST", "auth/register", { name: "ana@example.com", password: "password123" })).token;
+  expect((await call("GET", "mcp/tools"))[0].tools.map((t: any) => t.name)).toEqual(["time", "whoami"]);
+  expect(JSON.parse((await call("POST", "mcp/call", { server: "jabuti", tool: "whoami", displayName: "Ana" })).text)).toEqual({
+    name: "ana@example.com",
+    displayName: "Ana",
+    email: "ana@example.com",
+    role: "owner",
+  });
+  expect(Date.parse(JSON.parse((await call("POST", "mcp/call", { server: "jabuti", tool: "time" })).text).iso)).toBeGreaterThan(0);
+  const [own] = (await call("GET", "settings/mcp")).servers;
+  await call("PUT", "settings/mcp", { servers: [{ ...own, enabled: false }] });
+  expect((await call("GET", "settings/mcp")).servers).toEqual([{ ...own, enabled: false }]);
+  expect(await call("GET", "mcp/tools")).toEqual([]);
+  expect((await call("POST", "mcp/call", { server: "jabuti", tool: "time" })).error).toContain("disabled");
+  s.stop();
 });

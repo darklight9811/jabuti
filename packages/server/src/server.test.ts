@@ -606,6 +606,22 @@ test("studio tokenizer lab: weighted multi-source training, extending a base kee
     vocab: 340,
   });
   expect(b.vocab).toBeGreaterThan(a.vocab);
+  await call("PUT", "workspace", {
+    sources: [inl("en", "The quick brown fox jumps over the lazy dog. "), inl("pt", "A informação e a educação chegam à população. ")],
+    mixtures: [
+      {
+        id: "m",
+        entries: [
+          { source: "en", weight: 1, tokenizer: "text/bytes" },
+          { source: "pt", weight: 0, weightEnd: 2, tokenizer: "text/bytes" },
+        ],
+        targets: { pt: 0.75, en: 0.25 },
+      },
+    ],
+  });
+  const m = await call("POST", "tokenizer/train", { name: "frommix", mixture: "m", vocab: 340 });
+  expect(Object.keys(m.tokensPerChar.new).sort()).toEqual(["en", "pt"]);
+  expect((await call("POST", "tokenizer/train", { name: "x", mixture: "nope" })).error).toContain("unknown mixture");
   expect(b.tokensPerChar.new.pt).toBeLessThan(b.tokensPerChar.base.pt);
   const e = await call("POST", "tokenizer/efficiency", { ids: ["bpe/enonly", "bpe/both"], texts: { pt: "A educação da população.", en: "The lazy dog.", code: "x = 1" } });
   expect(e.length).toBe(2);

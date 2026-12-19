@@ -1,5 +1,6 @@
 import { dirname, join } from "node:path";
 import { loadWorkspace, openSource, saveWorkspace } from "../../datasets/index.ts";
+import { langOf } from "../../bilingual/index.ts";
 import { refused } from "../../evals/index.ts";
 import { BPE, compare, efficiency, ensureTokenizers, get, list, register, saveBPE, trainBPEWeighted, unregister } from "../index.ts";
 import { json, type Ctx } from "../../../context.ts";
@@ -29,7 +30,17 @@ export const routes =
       case "POST /api/tokenizer/train": {
         if (!/^[\w.-]+$/.test(body.name)) throw new Error("name: letters, digits, . _ -");
         const w = await loadWorkspace(workspacePath),
-          picks: { source: string; weight: number }[] = body.sources?.length ? body.sources : [{ source: body.source, weight: 1 }];
+          mix = body.mixture ? w.mixtures.find((m) => m.id === body.mixture) : undefined;
+        if (body.mixture && !mix) throw new Error(`unknown mixture ${body.mixture}`);
+        // a mixture means its text entries with any weight; a curriculum counts by its mean weight over training
+        const picks: { source: string; weight: number; lang?: string }[] = mix
+          ? mix.entries
+              .map((e) => ({ source: e.source, weight: (e.weight + (e.weightEnd ?? e.weight)) / 2, lang: e.lang }))
+              .filter((p) => p.weight > 0 && (w.sources.find((x) => x.id === p.source)?.modality ?? "text") === "text")
+          : body.sources?.length
+            ? body.sources
+            : [{ source: body.source, weight: 1 }];
+        if (!picks.length) throw new Error(`mixture ${body.mixture} has no weighted text source`);
         const corpora: { texts: string[]; weight: number }[] = [],
           sample: Record<string, string> = {};
         let n = 0;
@@ -43,8 +54,17 @@ export const routes =
             if ((c += (smp.raw as string).length) > 5e6) break;
           } // ponytail: 5M chars cap per source; stream if you need more
           corpora.push({ texts, weight: +p.weight || 1 });
+          if (mix?.targets) p.lang ??= cfg.kind === "parallel" ? "parallel" : langOf(texts.join("\n").slice(0, 4000));
           sample[p.source] = texts.join("\n").slice(0, 20000);
           n += c;
+        }
+        if (mix?.targets) {
+          // same split as the batcher: language by target share, then sources of that language by weight
+          const of = (l: string) => picks.filter((p) => p.lang === l).reduce((a, p) => a + p.weight, 0),
+            shares = picks.map((p) => ((mix.targets![p.lang!] ?? 0) * p.weight) / of(p.lang!));
+          if (shares.some((x) => x > 0)) {
+            corpora.forEach((x, i) => (x.weight = shares[i]!));
+          }
         }
         const baseTok = body.extend ? get(String(body.extend)) : undefined;
         if (baseTok && !(baseTok instanceof BPE)) throw new Error("extend needs a BPE tokenizer");
