@@ -1,3 +1,4 @@
+import { CommunityLink } from "@/shared/components/community-link";
 import { LogOut, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/shared/ui/button";
@@ -138,12 +139,15 @@ function ShareStats() {
   return (
     <Panel
       title="Community"
-      note="Anonymous: model shape, settings, losses, duration and public Hugging Face datasets of each finished run. Never your own data, names or files. Runs already sent stay there."
+      note="Anonymous: model shape, settings, losses, duration, helper count and public Hugging Face datasets of each finished run. Never your own data, names or files. Runs already sent stay there."
     >
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" className="accent-primary" checked={data?.share ?? false} disabled={!data || set.isPending} onChange={(e) => set.mutate({ shareStats: e.target.checked })} />
         Share finished training runs
       </label>
+      <p className="text-sm">
+        <CommunityLink>See what the community has learned</CommunityLink>
+      </p>
       <Err m={set.error ? set : { error }} />
     </Panel>
   );
