@@ -506,7 +506,19 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
       }
     };
     const procs = spawnWorkers(+b.workers, self(), "--local", label0, () => c.done, accounts.joinKey());
-    st.job = { c, http: httpHandler(c), ws: wsRoutes(c), procs, tokenizer, strategy: b.strategy, id, level: () => levelOf(c.step, (size ||= levelSteps(c.history)), spec.steps), pauseAtLevelEnd: false, pause, discard };
+    st.job = {
+      c,
+      http: httpHandler(c),
+      ws: wsRoutes(c),
+      procs,
+      tokenizer,
+      strategy: b.strategy,
+      id,
+      level: () => levelOf(c.step, (size ||= levelSteps(c.history)), spec.steps),
+      pauseAtLevelEnd: false,
+      pause,
+      discard,
+    };
   };
   const resumeJob = async (id: string) => {
     if (st.job && !st.job.c.done) throw new Error("a run is already in progress: pause or stop it first");

@@ -130,7 +130,13 @@ export function Training() {
                   <TableCell className="text-right whitespace-nowrap text-muted-foreground tabular-nums">{fileSize(r.bytes)}</TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">{new Date(r.savedAt).toLocaleString()}</TableCell>
                   <TableCell className="w-px whitespace-nowrap">
-                    <Button size="sm" className="h-7 px-2" disabled={running || resume.isPending} title={running ? "Pause the run in progress first" : undefined} onClick={() => resume.mutate({ id: r.id })}>
+                    <Button
+                      size="sm"
+                      className="h-7 px-2"
+                      disabled={running || resume.isPending}
+                      title={running ? "Pause the run in progress first" : undefined}
+                      onClick={() => resume.mutate({ id: r.id })}
+                    >
                       <Play /> Resume
                     </Button>
                     <Button

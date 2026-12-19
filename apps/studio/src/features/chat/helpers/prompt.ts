@@ -2,7 +2,11 @@ import type { Ctx, Msg, Part } from "../domain/types";
 import type { McpToolT } from "@/features/mcp/domain/schemas";
 
 /** A plain language model keeps writing: keep its own turn, cutting where it starts a new section. Some repeat the "### Resposta:" heading first. */
-export const clean = (s: string) => s.replace(/^\s*### Resposta:/, "").split(/<\|fim\|>|### (?:Instrução|Resposta|Raciocínio|Contexto|Ferramentas|Resultado|Sistema)/)[0]!.trim();
+export const clean = (s: string) =>
+  s
+    .replace(/^\s*### Resposta:/, "")
+    .split(/<\|fim\|>|### (?:Instrução|Resposta|Raciocínio|Contexto|Ferramentas|Resultado|Sistema)/)[0]!
+    .trim();
 /** `<think>…</think>` (models trained that way) is shown as reasoning, not as the answer. */
 export const splitThink = (s: string) => {
   const m = /<think>([\s\S]*?)(?:<\/think>|$)/.exec(s);

@@ -176,8 +176,8 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
                 {!v.init && params > 0 ? `, about ${(params / 1e6).toFixed(1)}M parameters` : ""} on the {v.backend} backend.
                 {est.data && (
                   <span className="block font-medium text-foreground">
-                    Estimated time: {duration(est.data.totalSeconds)} ({(est.data.stepSeconds * 1000).toFixed(est.data.stepSeconds < 1 ? 0 : 1)} ms per step), about {levelsFor(est.data.totalSeconds)}. A rough guide
-                    measured on this machine, off by up to 2x; large models usually run faster than the probe.
+                    Estimated time: {duration(est.data.totalSeconds)} ({(est.data.stepSeconds * 1000).toFixed(est.data.stepSeconds < 1 ? 0 : 1)} ms per step), about {levelsFor(est.data.totalSeconds)}.
+                    A rough guide measured on this machine, off by up to 2x; large models usually run faster than the probe.
                     <span className="block font-normal text-muted-foreground">Pause at any time (to work, game or sleep) and resume where you left off.</span>
                   </span>
                 )}

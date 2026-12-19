@@ -83,7 +83,11 @@ export function ChatPage() {
     ? (tools.data ?? []).filter((s) => !s.error && (!st.toolServers.length || st.toolServers.includes(s.server))).flatMap((s) => s.tools.map((tool) => ({ server: s.server, tool })))
     : [];
   // the saved choice can point to a model that was deleted since
-  const gone = !!data && st.model !== "latest" && !(st.model === "training" && data.training) && ![...data.runs.map((r) => `run:${r}`), ...data.bases.map((b) => `base:${b}`), ...data.adapters.map((a) => `adapter:${a.name}`)].includes(st.model);
+  const gone =
+    !!data &&
+    st.model !== "latest" &&
+    !(st.model === "training" && data.training) &&
+    ![...data.runs.map((r) => `run:${r}`), ...data.bases.map((b) => `base:${b}`), ...data.adapters.map((a) => `adapter:${a.name}`)].includes(st.model);
   const model = gone ? "latest" : st.model;
   const textSources = data?.workspace.sources.filter((s) => s.modality === "text") ?? [];
   const can = !!data && (!!data.training || data.runs.length + data.bases.length + data.adapters.length > 0);
