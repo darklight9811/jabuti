@@ -20,6 +20,7 @@ export const Job = type({
   },
   tokenizer: "string",
   "phase?": "string",
+  "gpu?": { busy: "number", used: "number", total: "number" },
   "stalled?": "boolean",
   "sinceStepMs?": "number",
   "port?": "number",
@@ -59,5 +60,7 @@ export const TrainForm = type({
   localSteps: "number.integer >= 1",
   codec: "string",
   checkpointing: "boolean",
+  "rope?": "boolean",
+  "span?": "number.integer >= 0",
 });
 export type TrainForm = typeof TrainForm.infer;

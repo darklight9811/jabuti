@@ -325,23 +325,33 @@ export const softCrossEntropy = (logits: Tensor, probs: Float32Array) => {
 };
 
 let maskT = 0,
+  maskSpan = 0,
   mask: Tensor | null = null;
-const causalMask = (T: number) => {
-  if (maskT !== T || !mask) {
+const causalMask = (T: number, span = 0) => {
+  if (maskT !== T || maskSpan !== span || !mask) {
     const d = new Float32Array(T * T);
-    for (let i = 0; i < T; i++) for (let j = i + 1; j < T; j++) d[i * T + j] = -1e9;
+    for (let i = 0; i < T; i++) {
+      for (let j = i + 1; j < T; j++) d[i * T + j] = -1e9;
+      for (let j = 0; span && j < i - span; j++) d[i * T + j] = -1e9;
+    }
     mask = new Tensor(d, [T, T]);
     maskT = T;
+    maskSpan = span;
   }
   return mask;
 };
 
 /** Causal attention of one head: q, k, v are [B, T, hs]. With the native kernels it is one fused op that never builds the [T, T] scores (O(T) memory, half the work); elsewhere it is the same thing from matmul, softmax and a mask. */
-export const attention = (q: Tensor, k: Tensor, v: Tensor) => {
+export const attention = (q: Tensor, k: Tensor, v: Tensor, span = 0) => {
   const [B, T, hs] = q.shape as [number, number, number],
     sc = 1 / Math.sqrt(hs),
     kn = backend().kernels;
-  if (!kn?.attention || !kn.attentionBack || onDev(q, k, v)) return matmul(softmax(add(scale(matmul(q, transpose(k)), sc), causalMask(T))), v);
+  const near = span > 0 && span < T - 1 ? span : 0,
+    d = onDev(q, k, v);
+  // short full windows keep the batched matmul route on the GPU: it is faster there and the table is small
+  if (d && (near || T > 1024)) return d.attention(q, k, v, sc, near);
+  // the native kernel has no local form: that case takes the matmul route, table and all
+  if (!kn?.attention || !kn.attentionBack || d || near) return matmul(softmax(add(scale(matmul(q, transpose(k)), sc), causalMask(T, near))), v);
   const out = new Float32Array(q.size),
     lse = new Float32Array(B * T);
   kn.attention(out, lse, q.data, k.data, v.data, B, T, hs, sc);

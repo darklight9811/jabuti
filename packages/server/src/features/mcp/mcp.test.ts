@@ -1,3 +1,4 @@
+import { searchWeb } from "./io/builtin.ts";
 import { expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -49,7 +50,7 @@ test("the built-in server is on by default, knows the signed-in user, and can be
       (r) => r.json(),
     ) as Promise<any>;
   token = (await call("POST", "auth/register", { name: "ana@example.com", password: "password123" })).token;
-  expect((await call("GET", "mcp/tools"))[0].tools.map((t: any) => t.name)).toEqual(["time", "whoami"]);
+  expect((await call("GET", "mcp/tools"))[0].tools.map((t: any) => t.name)).toEqual(["time", "whoami", "search"]);
   expect(JSON.parse((await call("POST", "mcp/call", { server: "jabuti", tool: "whoami", displayName: "Ana" })).text)).toEqual({
     name: "ana@example.com",
     displayName: "Ana",
@@ -63,4 +64,11 @@ test("the built-in server is on by default, knows the signed-in user, and can be
   expect(await call("GET", "mcp/tools")).toEqual([]);
   expect((await call("POST", "mcp/call", { server: "jabuti", tool: "time" })).error).toContain("disabled");
   s.stop();
+});
+
+test("web search: the first results, without adverts, and an error when there are none", async () => {
+  const hit = (href: string, title: string) => `<a class="result__a" href="${href}">${title}</a> <a class="result__snippet" href="x">A <b>short</b> snippet &amp; more</a>`;
+  const page = hit("//duckduckgo.com/y.js?ad=1", "Advert") + hit("//duckduckgo.com/l/?uddg=https%3A%2F%2Fa.org%2Fx&amp;rut=1", "Paris");
+  expect(await searchWeb("capital of france", async () => new Response(page))).toEqual({ text: "1. Paris\nA short snippet & more\nhttps://a.org/x", isError: false });
+  expect((await searchWeb("x", async () => new Response("<html>"))).isError).toBe(true);
 });

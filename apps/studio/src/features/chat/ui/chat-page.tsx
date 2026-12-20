@@ -1,7 +1,7 @@
 import { Logo } from "@/shared/components/logo";
 import { Link } from "@tanstack/react-router";
-import { ArrowUp, BookOpen, Brain, MessageSquare, Paperclip, PanelLeftClose, PanelLeftOpen, Pencil, Plug, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, Wrench, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowUp, BookOpen, Brain, Code2, MessageSquare, Paperclip, PanelLeftClose, PanelLeftOpen, Pencil, Plug, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, Wrench, X } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { CopyButton } from "@/shared/components/copy-button";
 import { DocsButton } from "@/features/shell/ui/docs-button";
 import { Resizer, useWidth } from "@/shared/components/resizer";
@@ -16,12 +16,14 @@ import { loadSettings, saveSettings, loadBase } from "@/features/chat/io/setting
 import { chatStore } from "@/features/chat/io/store";
 import { byGroup } from "@/features/chat/helpers/groups";
 import { attach } from "@/features/chat/helpers/media";
-import { clean, splitThink, parseCall, toolBlock, partsOf, cleanTitle } from "@/features/chat/helpers/prompt";
+import { clean, splitThink, parseCall, toolBlock, partsOf, cleanTitle, compactPrompt, summaryOf, usageOf } from "@/features/chat/helpers/prompt";
 import { Attachment } from "@/features/chat/ui/attachment";
 import { ChatSettings } from "@/features/chat/ui/chat-settings-dialog";
+import { ContextMenu } from "@/features/chat/ui/context-menu";
 import { Chip } from "@/features/chat/ui/chip";
+import { codeBlock, reply } from "@/features/chat/app/agent";
+import { Markdown } from "./markdown";
 import { Detail } from "@/features/chat/ui/detail";
-import { ToolRunner } from "@/features/chat/ui/tool-runner";
 import { useMcpServers, useMcpTools } from "@/features/mcp/io/hooks";
 import { callMcpTool } from "@/features/mcp/io/query";
 import { sources } from "@/features/workspace/io/collections";
@@ -41,10 +43,22 @@ const Avatar = () => (
   </div>
 );
 
+/** Where the chat was compacted, with the summary the model now reads in place of what is above. */
+const CompactMark = ({ c }: { c: NonNullable<Chat["compacted"]> }) => (
+  <div className="flex flex-col items-center gap-1 text-xs text-muted-foreground">
+    <div className="flex w-full items-center gap-3 before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">Chat compacted</div>
+    <Detail title={c.written ? "Summary written by the model" : "Summary cut from the messages"}>
+      <span translate="no" className="whitespace-pre-wrap">
+        {c.summary}
+      </span>
+    </Detail>
+  </div>
+);
+
 /** Talk to a model. Conversations are kept in this browser (IndexedDB). Helpers: your data (retrieval), reasoning, MCP tools. */
 export function ChatPage() {
   const { data } = useServerState();
-  const [st, setSt] = useState<Settings>(loadSettings),
+  const [st, setSt] = useState<Settings>(() => ({ ...loadSettings(), model: "latest" })), // the page opens on a new chat
     set = (p: Partial<Settings>) =>
       setSt((s) => {
         const n = { ...s, ...p };
@@ -59,10 +73,14 @@ export function ChatPage() {
     [q, setQ] = useState("");
   const [draft, setDraft] = useState(""),
     [files, setFiles] = useState<Att[]>([]),
-    [pending, setPending] = useState<Ctx[]>([]),
     [fileErr, setFileErr] = useState("");
   const [partial, setPartial] = useState(""); // the reply as it is being written
-  const [dlg, setDlg] = useState<"settings" | "tool" | null>(null);
+  const [dlg, setDlg] = useState<"settings" | null>(null);
+  /** Every new chat starts on the latest model; another can still be picked in Settings. */
+  const newChat = () => {
+    setActiveId(null);
+    set({ model: "latest" });
+  };
   const rail = useWidth("jabuti-chat-rail-w", 256, 200, 480),
     [hidden, setHidden] = useState(() => localStorage.getItem("jabuti-chat-rail") === "off");
   const toggleRail = () =>
@@ -78,10 +96,13 @@ export function ChatPage() {
 
   const servers = useMcpServers(),
     haveServers = !!servers.data?.servers.some((s) => s.enabled);
-  const tools = useMcpTools(haveServers && (st.tools || dlg !== null)); // connecting starts stdio servers, so only when needed
-  const toolList = st.tools
-    ? (tools.data ?? []).filter((s) => !s.error && (!st.toolServers.length || st.toolServers.includes(s.server))).flatMap((s) => s.tools.map((tool) => ({ server: s.server, tool })))
-    : [];
+  const tools = useMcpTools(haveServers && (st.tools || st.code || dlg !== null)); // connecting starts stdio servers, so only when needed
+  const toolList =
+    st.tools || st.code
+      ? (tools.data ?? []).filter((s) => !s.error && (!st.toolServers.length || st.toolServers.includes(s.server))).flatMap((s) => s.tools.map((tool) => ({ server: s.server, tool })))
+      : [];
+  /** What the model is told about its tools. */
+  const toolText = st.code && toolList.length ? codeBlock(toolList) : toolBlock(toolList);
   // the saved choice can point to a model that was deleted since
   const gone =
     !!data &&
@@ -146,6 +167,26 @@ export function ChatPage() {
     }
   };
 
+  /** Like /compact: the model sums up the messages before `upTo`, and from then on gets that summary instead of them. */
+  const compact = async (id: string, upTo: number, focus = "") => {
+    const c = ref.current.find((x) => x.id === id)!,
+      from = c.compacted?.upTo ?? 0;
+    if (upTo <= from) return;
+    setBusy("Compacting");
+    const older = c.msgs.slice(from, upTo),
+      before = c.compacted?.summary,
+      // about two characters a token, leaving room for the summary itself
+      r = await gen([{ text: compactPrompt(older, before, focus, Math.max(400, (c.usage?.ctx ?? 1024) * 2 - 300)) }], 100, 0.2);
+    patch(id, (x) => ({ ...x, compacted: { upTo, ...summaryOf(r.text, older, before) } }));
+  };
+  /** Compaction asked for by hand, from the menu or "/compact". */
+  const compactNow = (focus = "") => {
+    if (!active || busy) return;
+    void compact(active.id, active.msgs.length, focus)
+      .catch((e: Error) => patch(active.id, (c) => ({ ...c, msgs: [...c.msgs, { id: uid(), role: "assistant", text: "", at: Date.now(), error: e.message }] })))
+      .finally(() => setBusy(null));
+  };
+
   const ask = async (id: string) => {
     const get = () => ref.current.find((c) => c.id === id)!;
     setBusy("Thinking");
@@ -162,9 +203,14 @@ export function ChatPage() {
             msgs: c.msgs.map((m) => (m.id === u.id ? { ...m, context: [...(m.context ?? []), ...hits.map((h): Ctx => ({ kind: "data", label: `${h.source} / ${h.file}`, text: h.text }))] } : m)),
           }));
       }
-      const tb = toolBlock(toolList),
-        persona = loadBase(),
-        base = (tail: string) => partsOf(get().msgs, tb, tail, persona);
+      const persona = loadBase(),
+        base = (tail: string) => partsOf(get().msgs.slice(get().compacted?.upTo ?? 0), toolText, tail, persona, get().compacted?.summary),
+        measured = get().usage;
+      // past the chosen fill, everything before this message is compacted
+      if (measured && st.compact !== "off" && usageOf(get().msgs, get().compacted, persona, toolText, n, measured.ratio).total >= (measured.ctx * Number(st.compact)) / 100) {
+        await compact(id, get().msgs.length - 1);
+        setBusy("Thinking");
+      }
       let head = "### Resposta:\n",
         reasoning = "";
       if (st.think) {
@@ -174,27 +220,35 @@ export function ChatPage() {
         head = `### Raciocínio:\n${reasoning}\n\n### Resposta:\n`;
       }
       setBusy("Writing");
-      const calls: Call[] = [];
-      let r = await write(base(head), n);
-      for (let round = 0; round < 3 && st.tools; round++) {
-        // the model asks for a tool: run it, give the result back, let it continue
-        const call = parseCall(r.text);
-        if (!call) break;
-        setPartial("");
-        setBusy(`Using ${call.server}.${call.tool}`);
-        const res = await callMcpTool({ server: call.server, tool: call.tool, args: call.args }).catch((e: Error) => ({ text: e.message, isError: true }));
-        calls.push({ server: call.server, tool: call.tool, args: call.args, result: res.text, isError: res.isError });
-        head += `${call.raw}\n\n### Resultado:\n${res.text.slice(0, 800)}\n\n### Resposta:\n`;
-        setBusy("Writing");
-        r = await write(base(head), n);
-      }
-      const think = splitThink(r.text),
+      // TanStack AI runs the model and whatever it calls (MCP tools, or TypeScript in code mode), then lets it continue
+      let r = { text: "" } as Awaited<ReturnType<typeof gen>>,
+        chars = 0;
+      const { text: answer, used: calls } = await reply({
+        user: u.text,
+        tools: st.tools || st.code ? toolList : [],
+        code: st.code,
+        runTool: (call) => {
+          setPartial("");
+          setBusy(`Using ${call.server}.${call.tool}`);
+          return callMcpTool(call);
+        },
+        write: async (ran) => {
+          setBusy("Writing");
+          const parts = base(head + ran);
+          chars = parts.reduce((s, p) => s + ("text" in p ? p.text.length : 0), 0);
+          r = await write(parts, n);
+          return r.text;
+        },
+      });
+      const think = splitThink(answer),
         text = clean(think.text.replace(/<tool>[\s\S]*?<\/tool>/g, "")),
-        why = [reasoning, think.reasoning].filter(Boolean).join("\n\n"),
+        // a model never taught to reason just starts answering: showing that twice helps nobody
+        why = [reasoning, think.reasoning].filter((x) => x && !text.startsWith(x.slice(0, 40))).join("\n\n"),
         // a call nobody will run would otherwise leave a bare "…"
-        unrun = !text && !st.tools && !!parseCall(think.text);
+        unrun = !text && !st.tools && !st.code && !!parseCall(think.text);
       patch(id, (c) => ({
         ...c,
+        ...(r.promptTokens && chars ? { usage: { ratio: r.promptTokens / chars, ctx: r.ctx ?? c.usage?.ctx ?? 0 } } : {}),
         msgs: [
           ...c.msgs,
           {
@@ -205,6 +259,7 @@ export function ChatPage() {
             at: Date.now(),
             ...(why ? { reasoning: why } : {}),
             ...(calls.length ? { calls } : {}),
+            ...(r.dropped ? { note: "Older messages no longer fit this model's context window and were left out." } : {}),
             ...(r.ctx && r.promptTokens && r.promptTokens > r.ctx ? { note: `Only the last ${r.ctx} of ${r.promptTokens} prompt tokens fit this model's context window.` } : {}),
           },
         ],
@@ -220,9 +275,14 @@ export function ChatPage() {
   };
 
   const send = (override?: string) => {
-    const text = (override ?? draft).trim();
-    if ((!text && !files.length && !pending.length) || busy || !can) return;
-    const msg: Msg = { id: uid(), role: "user", text, at: Date.now(), ...(files.length ? { files } : {}), ...(pending.length ? { context: pending } : {}) };
+    const text = (override ?? draft).trim(),
+      command = /^\/compact(\s+[\s\S]*)?$/.exec(text);
+    if (command && !busy) {
+      setDraft("");
+      return compactNow(command[1]?.trim());
+    }
+    if ((!text && !files.length) || busy || !can) return;
+    const msg: Msg = { id: uid(), role: "user", text, at: Date.now(), ...(files.length ? { files } : {}) };
     let id = activeId;
     if (!id) {
       id = uid();
@@ -233,14 +293,14 @@ export function ChatPage() {
       setActiveId(id);
     } else patch(id, (c) => ({ ...c, msgs: [...c.msgs, msg] }));
     setFiles([]);
-    setPending([]);
     setDraft("");
     idx.current = -1;
     void ask(id);
   };
   const retry = () => {
     if (!active || busy) return;
-    if (last?.role === "assistant") patch(active.id, (c) => ({ ...c, msgs: c.msgs.slice(0, -1) }));
+    // a summary that covers the message being answered again cannot stay
+    if (last?.role === "assistant") patch(active.id, (c) => ({ ...c, msgs: c.msgs.slice(0, -1), compacted: (c.compacted?.upTo ?? 0) < c.msgs.length - 1 ? c.compacted : undefined }));
     void ask(active.id);
   };
   const add = async (list: FileList | File[]) => {
@@ -256,7 +316,7 @@ export function ChatPage() {
     ref.current = ref.current.filter((x) => x.id !== c.id);
     setChats(ref.current);
     void chatStore.del(c.id);
-    if (activeId === c.id) setActiveId(null);
+    if (activeId === c.id) newChat();
   };
   const rename = (c: Chat) => {
     const t = prompt("Rename this chat", c.title)?.trim();
@@ -287,7 +347,7 @@ export function ChatPage() {
         className={`${hidden ? "md:hidden" : "md:flex"} hidden shrink-0 flex-col gap-3 rounded-xl border bg-card/40 p-3 md:w-[var(--rail)]`}
         style={{ "--rail": `${rail.w}px` } as React.CSSProperties}
       >
-        <Button onClick={() => setActiveId(null)} disabled={!active}>
+        <Button onClick={newChat} disabled={!active}>
           <Plus /> New chat
         </Button>
         <div className="relative">
@@ -333,7 +393,7 @@ export function ChatPage() {
           >
             {hidden ? <PanelLeftOpen /> : <PanelLeftClose />}
           </Button>
-          <NativeSelect className="h-9 w-40 md:hidden" aria-label="Conversation" value={activeId ?? ""} onChange={(e) => setActiveId(e.target.value || null)}>
+          <NativeSelect className="h-9 w-40 md:hidden" aria-label="Conversation" value={activeId ?? ""} onChange={(e) => (e.target.value ? setActiveId(e.target.value) : newChat())}>
             <option value="">New chat</option>
             {chats.map((c) => (
               <option key={c.id} value={c.id}>
@@ -341,14 +401,15 @@ export function ChatPage() {
               </option>
             ))}
           </NativeSelect>
-          <div className="hidden min-w-0 flex-1 md:block">
-            <h1 className="truncate text-lg font-semibold">{active?.title ?? "New chat"}</h1>
+          <div className="hidden min-w-0 flex-1 overflow-hidden md:block">
+            <h1 className="block! truncate text-lg font-semibold">{active?.title ?? "New chat"}</h1>
             <p className="text-xs text-muted-foreground">
               {model === "latest" ? "latest run" : model === "training" ? "run in progress" : model}
               {loadBase() ? " · base prompt" : ""}
-              {st.rag ? " · my data" : ""}
+              {st.rag ? " · search" : ""}
               {st.think ? " · reasoning" : ""}
               {st.tools ? " · tools" : ""}
+              {st.code ? " · code" : ""}
             </p>
           </div>
           <div className="ml-auto flex items-center gap-1">
@@ -357,6 +418,16 @@ export function ChatPage() {
                 <Pencil /> <span className="hidden lg:inline">Rename</span>
               </Button>
             )}
+            <ContextMenu
+              use={usageOf(msgs, active?.compacted, loadBase(), toolText, Number(st.n) || 120, active?.usage?.ratio ?? 0)}
+              ctx={active?.usage?.ctx || undefined}
+              when={st.compact}
+              compacted={!!active?.compacted}
+              canCompact={!busy && can && msgs.length > (active?.compacted?.upTo ?? 0)}
+              onWhen={(v) => set({ compact: v })}
+              onCompact={() => compactNow()}
+              onUndo={() => active && patch(active.id, ({ compacted: _, ...c }) => c)}
+            />
             <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => setDlg("settings")}>
               <SlidersHorizontal /> <span className="hidden lg:inline">Settings</span>
             </Button>
@@ -365,7 +436,7 @@ export function ChatPage() {
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto [color-scheme:dark]">
-          <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-5 py-6">
+          <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-3 py-4">
             {!msgs.length && (
               <div className="m-auto grid justify-items-center gap-4 py-10 text-center">
                 <div className="grid size-16 place-items-center rounded-2xl bg-primary/15">
@@ -398,77 +469,97 @@ export function ChatPage() {
               </div>
             )}
             {msgs.map((m, i) => {
+              const mark = active?.compacted?.upTo === i + 1 && <CompactMark c={active.compacted} />;
               const mine = m.role === "user",
                 tail = i === msgs.length - 1;
               return (
-                <div key={m.id} className={`group flex gap-3 ${mine ? "justify-end" : ""}`}>
-                  {!mine && <Avatar />}
-                  <div className={`flex min-w-0 max-w-[85%] flex-col gap-2 ${mine ? "items-end" : "items-start"}`}>
-                    {m.files?.map((a, j) => (
-                      <Attachment key={j} a={a} />
-                    ))}
-                    {m.reasoning && <Detail title="Reasoning">{m.reasoning}</Detail>}
-                    {m.calls?.map((c, j) => (
-                      <Detail
-                        key={j}
-                        title={
-                          <span className="inline-flex items-center gap-1.5">
-                            <Wrench className="size-3.5" /> Used {c.server}.{c.tool}
-                            {c.isError && <span className="text-destructive"> (failed)</span>}
-                          </span>
-                        }
-                      >{`Arguments: ${JSON.stringify(c.args)}\n\n${c.result}`}</Detail>
-                    ))}
-                    {m.error ? (
-                      <div className="rounded-2xl border border-destructive/50 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">{m.error}</div>
-                    ) : (
-                      !!m.text && (
-                        <div translate="no" className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${mine ? "bg-primary text-primary-foreground" : "border bg-card"}`}>
-                          {m.text}
+                <Fragment key={m.id}>
+                  <div className={`group flex gap-3 ${mine ? "justify-end" : ""}`}>
+                    {!mine && <Avatar />}
+                    <div className={`flex min-w-0 max-w-[85%] flex-col gap-1 ${mine ? "items-end" : "items-start"} ${m.reasoning || m.calls?.length ? "flex-1" : ""}`}>
+                      {m.files?.map((a, j) => (
+                        <Attachment key={j} a={a} />
+                      ))}
+                      {(m.reasoning || !!m.calls?.length) && (
+                        <div className="flex w-full min-w-0 flex-col border-l-2 pl-2">
+                          {m.reasoning && (
+                            <Detail
+                              preview={m.reasoning}
+                              title={
+                                <span className="inline-flex items-center gap-1">
+                                  <Brain className="size-3" /> Reasoning
+                                </span>
+                              }
+                            >
+                              {m.reasoning}
+                            </Detail>
+                          )}
+                          {m.calls?.map((c, j) => (
+                            <Detail
+                              key={j}
+                              preview={c.result}
+                              title={
+                                <span className={`inline-flex items-center gap-1 ${c.isError ? "text-destructive" : ""}`}>
+                                  <Wrench className="size-3" /> {c.tool}
+                                  {c.isError && " ✕"}
+                                </span>
+                              }
+                            >{`${c.server}.${c.tool} ${JSON.stringify(c.args)}\n${c.result}`}</Detail>
+                          ))}
                         </div>
-                      )
-                    )}
-                    {!!m.context?.length && (
-                      <Detail
-                        title={
-                          <span className="inline-flex items-center gap-1.5">
-                            {m.context[0]!.kind === "data" ? <BookOpen className="size-3.5" /> : <Plug className="size-3.5" />}
-                            {m.context.length}{" "}
-                            {m.context[0]!.kind === "data" ? (m.context.length === 1 ? "passage" : "passages") + " from your data" : m.context.length === 1 ? "tool result" : "tool results"}
-                          </span>
-                        }
-                      >
-                        {m.context.map((c, j) => (
-                          <div key={j}>
-                            <div className="font-medium text-foreground">
-                              [{j + 1}] {c.label}
-                            </div>
-                            {c.text.slice(0, 400)}
-                            {c.text.length > 400 ? "…" : ""}
-                          </div>
-                        ))}
-                      </Detail>
-                    )}
-                    {m.note && <p className="text-xs text-muted-foreground">{m.note}</p>}
-                    <div className="flex items-center gap-1 text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                      <span>{new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-                      {!!m.text && <CopyButton text={m.text} />}
-                      {tail && !busy && can && (
-                        <Button size="sm" variant="ghost" className="h-7 px-2" onClick={retry}>
-                          <RotateCcw /> Retry
-                        </Button>
                       )}
+                      {m.error ? (
+                        <div className="rounded-2xl border border-destructive/50 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">{m.error}</div>
+                      ) : (
+                        !!m.text && (
+                          <div translate="no" className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${mine ? "bg-primary text-primary-foreground" : "border bg-card"}`}>
+                            <Markdown text={m.text} />
+                          </div>
+                        )
+                      )}
+                      {!!m.context?.length && (
+                        <Detail
+                          title={
+                            <span className="inline-flex items-center gap-1.5">
+                              {m.context[0]!.kind === "data" ? <BookOpen className="size-3" /> : <Plug className="size-3" />}
+                              {m.context.length}{" "}
+                              {m.context[0]!.kind === "data" ? (m.context.length === 1 ? "passage" : "passages") + " from your data" : m.context.length === 1 ? "tool result" : "tool results"}
+                            </span>
+                          }
+                        >
+                          {m.context.map((c, j) => (
+                            <div key={j}>
+                              <div className="font-medium text-foreground">
+                                [{j + 1}] {c.label}
+                              </div>
+                              {c.text.slice(0, 400)}
+                              {c.text.length > 400 ? "…" : ""}
+                            </div>
+                          ))}
+                        </Detail>
+                      )}
+                      {m.note && <p className="text-xs text-muted-foreground">{m.note}</p>}
+                      <div className="flex items-center gap-1 text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                        <span>{new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                        {!!m.text && <CopyButton text={m.text} />}
+                        {tail && !busy && can && (
+                          <Button size="sm" variant="ghost" className="h-7 px-2" onClick={retry}>
+                            <RotateCcw /> Retry
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
+                  {mark}
+                </Fragment>
               );
             })}
             {busy && (
               <div className="flex items-center gap-3">
                 <Avatar />
                 {clean(partial) ? (
-                  <div translate="no" className="min-w-0 max-w-[85%] rounded-2xl border bg-card px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap">
-                    {clean(partial)}
+                  <div translate="no" className="min-w-0 max-w-[85%] rounded-2xl border bg-card px-4 py-2.5 text-sm leading-relaxed">
+                    <Markdown text={clean(partial)} />
                   </div>
                 ) : (
                   <div className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-2.5 text-sm text-muted-foreground">
@@ -484,20 +575,12 @@ export function ChatPage() {
 
         <div className="mx-auto w-full max-w-3xl pt-2">
           <div className="rounded-2xl border bg-card shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring/40">
-            {(!!files.length || !!pending.length || fileErr) && (
+            {(!!files.length || fileErr) && (
               <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
                 {files.map((a, i) => (
                   <span key={i} className="flex items-center gap-1 rounded-full border bg-background py-0.5 pr-1 pl-3 text-xs">
                     {a.kind === "image" ? "🖼" : "🔊"} {a.name.slice(0, 24)}
                     <button aria-label="Remove" className="rounded-full p-1 hover:bg-accent" onClick={() => setFiles((p) => p.filter((_, j) => j !== i))}>
-                      <X className="size-3" />
-                    </button>
-                  </span>
-                ))}
-                {pending.map((c, i) => (
-                  <span key={i} className="flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 py-0.5 pr-1 pl-3 text-xs text-primary">
-                    <Plug className="size-3" /> {c.label}
-                    <button aria-label="Remove" className="rounded-full p-1 hover:bg-primary/20" onClick={() => setPending((p) => p.filter((_, j) => j !== i))}>
                       <X className="size-3" />
                     </button>
                   </span>
@@ -549,12 +632,12 @@ export function ChatPage() {
               </Button>
               <Chip
                 on={st.rag}
-                icon={<BookOpen />}
+                icon={<Search />}
                 disabled={!textSources.length}
                 title={textSources.length ? "Search my text datasets before answering" : "Add a text dataset first"}
                 onClick={() => set({ rag: !st.rag })}
               >
-                My data
+                Search
               </Chip>
               <Chip on={st.think} icon={<Brain />} title="Write reasoning before the answer" onClick={() => set({ think: !st.think })}>
                 Think
@@ -568,12 +651,10 @@ export function ChatPage() {
               >
                 Tools{st.tools && tools.isSuccess ? ` (${nTools})` : ""}
               </Chip>
-              {haveServers && (
-                <Button size="sm" variant="ghost" className="h-8 px-2 text-xs text-muted-foreground" onClick={() => setDlg("tool")}>
-                  <Plug /> Run a tool
-                </Button>
-              )}
-              <Button className="ml-auto size-9 rounded-full p-0" aria-label="Send" disabled={!can || !!busy || (!draft.trim() && !files.length && !pending.length)} onClick={() => send()}>
+              <Chip on={st.code} icon={<Code2 />} disabled={!haveServers} title="Let the model write and run TypeScript, in a sandbox in this page" onClick={() => set({ code: !st.code })}>
+                Code
+              </Chip>
+              <Button className="ml-auto size-9 rounded-full p-0" aria-label="Send" disabled={!can || !!busy || (!draft.trim() && !files.length)} onClick={() => send()}>
                 <ArrowUp />
               </Button>
             </div>
@@ -583,7 +664,6 @@ export function ChatPage() {
       </section>
 
       <ChatSettings open={dlg === "settings"} onClose={() => setDlg(null)} st={{ ...st, model }} set={set} state={data} tools={tools.data} />
-      <ToolRunner open={dlg === "tool"} onClose={() => setDlg(null)} tools={tools.data} onUse={(c) => setPending((p) => [...p, c])} />
     </div>
   );
 }

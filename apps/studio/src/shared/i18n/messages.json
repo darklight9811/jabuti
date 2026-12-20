@@ -591,10 +591,6 @@
   "· prompt base",
   "· 基础提示词"
  ],
- "· my data": [
-  "· meus dados",
-  "· 我的数据"
- ],
  "· reasoning": [
   "· raciocínio",
   "· 推理"
@@ -679,10 +675,6 @@
   "Anexar uma imagem ou um áudio",
   "附加图片或音频文件"
  ],
- "My data": [
-  "Meus dados",
-  "我的数据"
- ],
  "Search my text datasets before answering": [
   "Buscar nos meus conjuntos de texto antes de responder",
   "回答前先搜索我的文本数据集"
@@ -710,10 +702,6 @@
  "Add an MCP server in Settings": [
   "Adicione um servidor MCP em Configurações",
   "在设置中添加 MCP 服务器"
- ],
- "Run a tool": [
-  "Executar uma ferramenta",
-  "运行工具"
  ],
  "Send": [
   "Enviar",
@@ -759,10 +747,6 @@
   "Edite em Configurações → Conversa",
   "在 设置 → 对话 中编辑"
  ],
- "Use my data (retrieval)": [
-  "Usar meus dados (recuperação)",
-  "使用我的数据（检索）"
- ],
  "Before answering, the best matching passages from your text datasets are put in front of your question, and listed under the answer.": [
   "Antes de responder, os trechos mais relevantes dos seus conjuntos de texto são colocados antes da pergunta e listados abaixo da resposta.",
   "回答前，会把文本数据集中最匹配的段落放在问题之前，并在回答下方列出。"
@@ -791,10 +775,6 @@
   "Deixar o modelo usar ferramentas (MCP)",
   "允许模型使用工具（MCP）"
  ],
- "The model is told its tools and may answer with <tool>{…}</tool>. The call runs on the model server, the result goes back to the model, up to three times per reply. Models must be trained on this format; for others use “Run a tool” under the message box.": [
-  "O modelo é informado das ferramentas e pode responder com <tool>{…}</tool>. A chamada roda no servidor de modelos e o resultado volta ao modelo, até três vezes por resposta. Os modelos precisam ser treinados nesse formato; para os demais use “Executar uma ferramenta” abaixo da caixa de mensagem.",
-  "模型会获知可用工具，并可用 <tool>{…}</tool> 作答。调用在模型服务器上执行，结果返回给模型，每次回复最多三次。模型需用该格式训练过；其他模型请使用消息框下方的“运行工具”。"
- ],
  "unreachable": [
   "inacessível",
   "无法访问"
@@ -814,38 +794,6 @@
  "Done": [
   "Pronto",
   "完成"
- ],
- "Call a tool from one of your MCP servers yourself. Its result can ride along with your next message.": [
-  "Chame você mesmo uma ferramenta de um dos seus servidores MCP. O resultado pode ir junto na próxima mensagem.",
-  "自己调用某个 MCP 服务器的工具。结果可以随下一条消息一起发送。"
- ],
- "No tools available.": [
-  "Nenhuma ferramenta disponível.",
-  "没有可用工具。"
- ],
- "Tool": [
-  "Ferramenta",
-  "工具"
- ],
- "Arguments (JSON)": [
-  "Argumentos (JSON)",
-  "参数（JSON）"
- ],
- "Running…": [
-  "Executando…",
-  "运行中…"
- ],
- "Run": [
-  "Executar",
-  "运行"
- ],
- "(empty result)": [
-  "(resultado vazio)",
-  "（空结果）"
- ],
- "Use in next message": [
-  "Usar na próxima mensagem",
-  "用于下一条消息"
  ],
  "Entries": [
   "Entradas",
@@ -1124,7 +1072,7 @@
   "例如 portuguese、wikipedia、instructions"
  ],
  "Search": [
-  "Buscar",
+  "Pesquisar",
   "搜索"
  ],
  "Nothing found.": [
@@ -3059,10 +3007,6 @@
   "Diz o que mudar para treinar mais rápido: mais workers, outra estratégia ou outro backend.",
   "告诉你如何训练得更快：更多工作进程、不同策略或不同后端。"
  ],
- "A conversation with one of your models, kept in this browser. You can attach images and audio (for models trained on them), retry a reply, and press ↑ to reuse a message. The model names each chat. Three helpers sit under the message box: My data puts the best matching passages from your text datasets in front of the question; Think makes the model write its reasoning first; Tools lets it call MCP servers you added in Settings, or you can run a tool yourself and attach the result.": [
-  "Uma conversa com um dos seus modelos, guardada neste navegador. Anexe imagens e áudio (para modelos treinados com eles), repita uma resposta e aperte ↑ para reusar uma mensagem. O modelo dá nome a cada conversa. Três ajudantes ficam abaixo da caixa: Meus dados põe os melhores trechos dos seus conjuntos antes da pergunta; Pensar faz o modelo escrever o raciocínio primeiro; Ferramentas permite chamar servidores MCP adicionados em Configurações, ou você mesmo executa uma e anexa o resultado.",
-  "与你的某个模型对话，保存在本浏览器。可附加图片和音频（针对训练过这些的模型）、重试回复、按 ↑ 复用消息。模型为每个对话命名。消息框下有三项辅助：“我的数据”把数据集中最匹配的段落放在问题前；“思考”让模型先写推理；“工具”允许调用设置中添加的 MCP 服务器，也可自己运行工具并附上结果。"
- ],
  "It is the quickest way to feel what training changed. Models trained on approved annotation instructions answer best, because chat uses the same instruction format. Reasoning, tool calls and naming only work well on models trained on text in those formats.": [
   "É o jeito mais rápido de sentir o que o treino mudou. Modelos treinados com instruções aprovadas respondem melhor, pois a conversa usa o mesmo formato. Raciocínio, ferramentas e nomes só funcionam bem em modelos treinados com texto nesses formatos.",
   "这是感受训练效果最快的方式。用通过审核的指令训练的模型回答最好，因为对话使用相同的指令格式。推理、工具调用和命名仅在用相应格式训练过的模型上效果好。"
@@ -4134,5 +4078,173 @@
  "The model asked for a tool. Turn on Tools under the message box to let it run.": [
   "O modelo pediu uma ferramenta. Ligue Ferramentas abaixo da caixa de mensagem para que ela rode.",
   "模型请求使用工具。请在消息框下方开启“工具”以允许运行。"
+ ],
+ "The model is told its tools and may answer with <tool>{…}</tool>. The call runs on the model server, the result goes back to the model, up to three times per reply. Models must be trained on this format; others may ignore them or make up the result.": [
+  "O modelo é informado das ferramentas e pode responder com <tool>{…}</tool>. A chamada roda no servidor de modelos e o resultado volta ao modelo, até três vezes por resposta. Os modelos precisam ser treinados nesse formato; os demais podem ignorá-las ou inventar o resultado.",
+  "模型会获知可用工具，并可用 <tool>{…}</tool> 作答。调用在模型服务器上执行，结果返回给模型，每次回复最多三次。模型需用该格式训练过；其他模型可能忽略工具或编造结果。"
+ ],
+ "A conversation with one of your models, kept in this browser. You can attach images and audio (for models trained on them), retry a reply, and press ↑ to reuse a message. The model names each chat. Three helpers sit under the message box: Search puts the best matching passages from your text datasets in front of the question; Think makes the model write its reasoning first; Tools lets it call MCP servers you added in Settings.": [
+  "Uma conversa com um dos seus modelos, guardada neste navegador. Anexe imagens e áudio (para modelos treinados com eles), repita uma resposta e aperte ↑ para reusar uma mensagem. O modelo dá nome a cada conversa. Três ajudantes ficam abaixo da caixa: Pesquisar põe os melhores trechos dos seus conjuntos antes da pergunta; Pensar faz o modelo escrever o raciocínio primeiro; Ferramentas permite chamar servidores MCP adicionados em Configurações.",
+  "与你的某个模型对话，保存在本浏览器。可附加图片和音频（针对训练过这些的模型）、重试回复、按 ↑ 复用消息。模型为每个对话命名。消息框下有三项辅助：“搜索”把数据集中最匹配的段落放在问题前；“思考”让模型先写推理；“工具”允许调用设置中添加的 MCP 服务器。"
+ ],
+ "Search my datasets": [
+  "Pesquisar nos meus conjuntos",
+  "搜索我的数据集"
+ ],
+ "· search": [
+  "· pesquisa",
+  "· 搜索"
+ ],
+ "Older messages no longer fit this model's context window and were left out.": [
+  "As mensagens mais antigas não cabem mais na janela de contexto deste modelo e ficaram de fora.",
+  "较早的消息已超出该模型的上下文窗口，已被省略。"
+ ],
+ "· code": [
+  "· código",
+  "· 代码"
+ ],
+ "Let the model write and run TypeScript, in a sandbox in this page": [
+  "Deixar o modelo escrever e executar TypeScript, em um ambiente isolado nesta página",
+  "让模型在本页面的沙箱中编写并运行 TypeScript"
+ ],
+ "Longer than the starting model's: training widens it.": [
+  "Maior que a do modelo inicial: o treino a amplia.",
+  "超过起始模型的长度时，训练会扩展它。"
+ ],
+ "Local attention (tokens)": [
+  "Atenção local (tokens)",
+  "局部注意力（词元）"
+ ],
+ "0 looks at everything. A number makes long windows much faster: most layers look back that far.": [
+  "0 olha tudo. Um número deixa janelas longas bem mais rápidas: a maioria das camadas olha só essa distância.",
+  "0 表示查看全部。填写数字可让长窗口快很多：大多数层只回看这么远。"
+ ],
+ "Context window": [
+  "Janela de contexto",
+  "上下文窗口"
+ ],
+ "Context": [
+  "Contexto",
+  "上下文"
+ ],
+ "About {0} of {1} tokens": [
+  "Cerca de {0} de {1} tokens",
+  "约 {0} / {1} 个词元"
+ ],
+ "Send a message to measure it": [
+  "Envie uma mensagem para medir",
+  "发送一条消息即可测量"
+ ],
+ "Instructions": [
+  "Instruções",
+  "指令"
+ ],
+ "New message": [
+  "Nova mensagem",
+  "新消息"
+ ],
+ "Room for the reply": [
+  "Espaço para a resposta",
+  "回复预留"
+ ],
+ "Never": [
+  "Nunca",
+  "从不"
+ ],
+ "At 50% full": [
+  "Com 50% cheia",
+  "占用 50% 时"
+ ],
+ "At 75% full": [
+  "Com 75% cheia",
+  "占用 75% 时"
+ ],
+ "At 90% full": [
+  "Com 90% cheia",
+  "占用 90% 时"
+ ],
+ "Cannot reach your model server": [
+  "Não foi possível acessar seu servidor de modelos",
+  "无法连接到你的模型服务器"
+ ],
+ "It may not be running. In the jabuti folder, start it with:": [
+  "Ele pode não estar rodando. Na pasta do jabuti, inicie com:",
+  "它可能没有运行。在 jabuti 文件夹中用以下命令启动："
+ ],
+ "The address may be wrong: choose another server below.": [
+  "O endereço pode estar errado: escolha outro servidor abaixo.",
+  "地址可能有误：请在下方选择另一台服务器。"
+ ],
+ "It may not accept this page. Add this address to": [
+  "Ele pode não aceitar esta página. Adicione este endereço a",
+  "它可能不接受此页面。请将此地址添加到"
+ ],
+ "and restart it:": [
+  "e reinicie-o:",
+  "并重启服务器："
+ ],
+ "Try again": [
+  "Tentar de novo",
+  "重试"
+ ],
+ "Change server": [
+  "Trocar de servidor",
+  "更换服务器"
+ ],
+ "Retrying on its own": [
+  "Tentando sozinho",
+  "正在自动重试"
+ ],
+ "Technical details": [
+  "Detalhes técnicos",
+  "技术详情"
+ ],
+ "Summary": [
+  "Resumo",
+  "摘要"
+ ],
+ "Messages": [
+  "Mensagens",
+  "消息"
+ ],
+ "Auto-compact": [
+  "Compactar automaticamente",
+  "自动压缩"
+ ],
+ "A summary takes the place of the conversation so far. Your messages stay on screen. You can also type /compact, followed by what to keep.": [
+  "Um resumo toma o lugar da conversa até aqui. Suas mensagens continuam na tela. Você também pode digitar /compact, seguido do que manter.",
+  "用摘要代替此前的对话。你的消息仍显示在屏幕上。也可以输入 /compact，后面写上要保留的内容。"
+ ],
+ "Compact now": [
+  "Compactar agora",
+  "立即压缩"
+ ],
+ "Undo compaction": [
+  "Desfazer compactação",
+  "撤销压缩"
+ ],
+ "Compacting": [
+  "Compactando",
+  "正在压缩"
+ ],
+ "Chat compacted": [
+  "Conversa compactada",
+  "对话已压缩"
+ ],
+ "Summary written by the model": [
+  "Resumo escrito pelo modelo",
+  "由模型撰写的摘要"
+ ],
+ "Summary cut from the messages": [
+  "Resumo recortado das mensagens",
+  "从消息中截取的摘要"
+ ],
+ "GPU usage": [
+  "Uso da GPU",
+  "GPU 使用率"
+ ],
+ "GPU memory": [
+  "Memória da GPU",
+  "GPU 显存"
  ]
 }

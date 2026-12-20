@@ -16,7 +16,7 @@ import { openDb } from "./features/db/index.ts";
 import { report, summarize } from "./features/telemetry/index.ts";
 import { mcpPool, type McpServer } from "./features/mcp/io/client.ts";
 import { bench, bottleneck } from "./features/bench/index.ts";
-import { applyAdapter, getWeights, readAdapter, saveAdapter, type GPT } from "./features/model/index.ts";
+import { applyAdapter, getWeights, readAdapter, saveAdapter, type GPT, widen } from "./features/model/index.ts";
 import { ensureTokenizers, get } from "./features/tokenizers/index.ts";
 import { backends, registerCuda, registerNative, useBackend } from "./features/tensor/index.ts";
 import { loadCheckpoint, saveCheckpoint } from "./features/training/index.ts";
@@ -378,7 +378,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
       ? { ...resume.run.model }
       : base
         ? { ...base.model.cfg, ...(rank ? { lora: { rank, alpha: +b.alpha || rank * 2, targets: ["q", "v", "w1", "w2"] as ("q" | "v" | "w1" | "w2")[] } } : {}) }
-        : { vocab: probe.vocab, ctx, dim: +b.dim, heads: +b.heads, layers: +b.layers };
+        : { vocab: probe.vocab, ctx, dim: +b.dim, heads: +b.heads, layers: +b.layers, ...(b.rope ? { rope: true } : {}), ...(+b.span ? { span: +b.span } : {}) };
     // low memory: recompute blocks and single heads in backward, and run the batch one sequence at a time (slower, but long windows fit small GPUs and RAM)
     const lean = !!b.lowMem,
       micro = Math.floor(+b.microBatch) || (lean ? 1 : 0);
@@ -387,7 +387,12 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     if (lean) Object.assign(model, { headCheckpoint: true, lossChunk: 1024 });
     if (micro) Object.assign(model, { microBatch: micro });
     if (b.safeMemory) Object.assign(model, { safeMemory: true, ...(b.greedyMemory ? { greedyMemory: true } : {}) }); // step down when a step does not fit, rather than assuming everything up front
-    if (base && ctx > model.ctx) throw new Error(`window ${ctx} > base model ctx ${model.ctx}`);
+    if (base && ctx > model.ctx) {
+      // training on from a model at a longer window than it has; an adapter has to fit its base as it is
+      if (rank) throw new Error(`window ${ctx} > base model ctx ${model.ctx}: widen the base with a training run first`);
+      base.model = widen(base.model, ctx);
+      model.ctx = ctx;
+    }
     const spec: JobConfig = {
       model,
       window: ctx,

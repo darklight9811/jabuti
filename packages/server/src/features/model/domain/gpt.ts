@@ -47,6 +47,10 @@ export interface GPTConfig {
   dim: number;
   heads: number;
   layers: number;
+  /** rotary positions (RoPE) instead of a learned position table: nothing to learn per position, so `ctx` costs no parameters and a trained model's window can be raised later */
+  rope?: boolean;
+  /** local attention: a token looks back this many tokens at most, except in every fourth layer, which sees everything. Time then grows with the window instead of its square */
+  span?: number;
   lora?: LoraConfig;
   moe?: MoeConfig;
   mla?: MlaConfig;
@@ -113,7 +117,8 @@ export class GPT {
       this.params.push({ name, t, adapter });
     };
     make("wte", [vocab, dim], 0.02);
-    make("wpe", [ctx, dim], 0.02);
+    if (cfg.rope && (dim / heads) % 2) throw new Error("rope needs an even head width (dim / heads)");
+    if (!cfg.rope) make("wpe", [ctx, dim], 0.02);
     const proj = 0.02 / Math.sqrt(2 * layers);
     for (let l = 0; l < layers; l++) {
       make(`${l}.ln1.g`, [dim], 0, 1);
@@ -179,6 +184,40 @@ export class GPT {
 
   private w = (n: string) => this.p.get(n)!;
 
+  /** How far layer `l` looks back; 0 = everything. */
+  private spanOf = (l: number) => (this.cfg.span && (l + 1) % 4 ? this.cfg.span : 0);
+
+  /** Token vectors, plus the learned position vectors when the model has them (RoPE puts positions into the attention instead). */
+  private embed(ids: Int32Array, pos: () => Int32Array) {
+    const x = embedding(this.w("wte"), ids);
+    return this.cfg.rope ? x : add(x, embedding(this.w("wpe"), pos()));
+  }
+
+  private turn?: Tensor;
+  /** RoPE: turns each pair of q or k values by an angle that grows with the position, so their dot product depends on the distance between the two tokens. `x` is [rows, hs], row r at position `first + r % T`. */
+  private rotary(first: number, T: number, rows: number) {
+    const hs = this.cfg.dim / this.cfg.heads,
+      cos = new Float32Array(rows * hs),
+      sin = new Float32Array(rows * hs);
+    for (let r = 0; r < rows; r++)
+      for (let i = 0; i < hs; i += 2) {
+        const a = (first + (r % T)) / 10000 ** (i / hs);
+        cos[r * hs + i] = cos[r * hs + i + 1] = Math.cos(a);
+        sin[r * hs + i] = sin[r * hs + i + 1] = Math.sin(a);
+      }
+    if (!this.turn) {
+      const J = new Float32Array(hs * hs); // x·J = (-x1, x0, -x3, x2, …)
+      for (let i = 0; i < hs; i += 2) {
+        J[(i + 1) * hs + i] = -1;
+        J[i * hs + i + 1] = 1;
+      }
+      this.turn = new Tensor(J, [hs, hs]);
+    }
+    const c = new Tensor(cos, [rows, hs]),
+      s = new Tensor(sin, [rows, hs]);
+    return (x: Tensor) => add(mul(x, c), mul(matmul(x, this.turn!), s));
+  }
+
   /** x·W, plus the low-rank path when `name` has an adapter. */
   private lin = (x: Tensor, name: string) => {
     const y = matmul(x, this.w(name)),
@@ -224,13 +263,13 @@ export class GPT {
    *  by folding the key and value up-projections into the query and the output (`q*Wuk^T`, `(p*C)*Wuv`), so keys and values are never rebuilt. Same numbers as `forward`, one token at a time. */
   stepMLA(id: number, pos: number, cache: Float32Array[]): Float32Array {
     const mla = this.cfg.mla;
-    if (!mla) throw new Error("stepMLA needs a model with cfg.mla");
+    if (!mla || this.cfg.rope || this.cfg.span) throw new Error("stepMLA needs a model with cfg.mla, learned positions and no local attention");
     const { dim, heads, layers } = this.cfg,
       hs = dim / heads,
       w = this.w,
       lin = this.lin,
       r = mla.kvRank;
-    let x = add(embedding(w("wte"), Int32Array.of(id)), embedding(w("wpe"), Int32Array.of(pos)));
+    let x = this.embed(Int32Array.of(id), () => Int32Array.of(pos));
     for (let l = 0; l < layers; l++) {
       const h = layerNorm(x, w(`${l}.ln1.g`), w(`${l}.ln1.b`));
       cache[l]!.set(lin(h, `${l}.dkv`).data, pos * r);
@@ -308,22 +347,28 @@ export class GPT {
     if (past >= ctx) throw new Error(`T=${past + 1} > ctx=${ctx}`);
     cache.merged ??= Array.from({ length: layers }, (_, l) => this.mergeHeads(l));
     this.aux = null;
-    let x = add(embedding(w("wte"), Int32Array.of(id)), embedding(w("wpe"), Int32Array.of(past)));
+    let x = this.embed(Int32Array.of(id), () => Int32Array.of(past));
+    const turn = this.cfg.rope ? this.rotary(past, 1, heads) : null; // one row per head of the new token
     for (let l = 0; l < layers; l++) {
       const h = layerNorm(x, w(`${l}.ln1.g`), w(`${l}.ln1.b`)),
         m = cache.merged[l]!,
         c = mla ? lin(h, `${l}.dkv`) : h;
-      const q = add(matmul(mla?.qRank ? lin(h, `${l}.dq`) : h, m.q), m.qb),
-        k = add(matmul(c, m.k), m.kb),
-        v = add(matmul(c, m.v), m.vb),
+      let q = add(matmul(mla?.qRank ? lin(h, `${l}.dq`) : h, m.q), m.qb),
+        k = add(matmul(c, m.k), m.kb);
+      if (turn) {
+        q = reshape(turn(reshape(q, [heads, hs])), [1, heads * hs]);
+        k = reshape(turn(reshape(k, [heads, hs])), [1, heads * hs]);
+      }
+      const v = add(matmul(c, m.v), m.vb),
+        from = this.spanOf(l) ? Math.max(0, past - this.spanOf(l)) : 0,
         a = new Float32Array(heads * hs);
       for (let i = 0; i < heads; i++) {
         const K = cache.k[l * heads + i]!,
           V = cache.v[l * heads + i]!,
-          seen = (b: Float32Array) => new Tensor(b.subarray(0, (past + 1) * hs), [past + 1, hs]);
+          seen = (b: Float32Array) => new Tensor(b.subarray(from * hs, (past + 1) * hs), [past + 1 - from, hs]);
         K.set(k.data.subarray(i * hs, (i + 1) * hs), past * hs);
         V.set(v.data.subarray(i * hs, (i + 1) * hs), past * hs);
-        const scores = reshape(matmul(seen(K), new Tensor(q.data.subarray(i * hs, (i + 1) * hs), [hs, 1])), [1, past + 1]); // K·q, so the keys are not copied to transpose them
+        const scores = reshape(matmul(seen(K), new Tensor(q.data.subarray(i * hs, (i + 1) * hs), [hs, 1])), [1, past + 1 - from]); // K·q, so the keys are not copied to transpose them
         a.set(matmul(softmax(scale(scores, sc)), seen(V)).data, i * hs);
       }
       x = add(x, add(matmul(new Tensor(a, [1, heads * hs]), m.o), w(`${l}.bo`)));
@@ -352,8 +397,8 @@ export class GPT {
     const past = cache?.len ?? 0;
     if (past + T > ctx) throw new Error(`T=${past + T} > ctx=${ctx}`);
     this.aux = null;
-    const pos = new Int32Array(B * T).map((_, i) => past + (i % T));
-    let x = add(embedding(w("wte"), ids), embedding(w("wpe"), pos));
+    let x = this.embed(ids, () => new Int32Array(B * T).map((_, i) => past + (i % T)));
+    const turn = this.cfg.rope ? this.rotary(past, T, B * T) : null;
     const block = (l: number, x: Tensor) => {
       const h = layerNorm(x, w(`${l}.ln1.g`), w(`${l}.ln1.b`));
       let att: Tensor | null = null;
@@ -361,19 +406,21 @@ export class GPT {
       /** MLA's shared latent projections; a checkpointed head is replayed from `h` alone and cannot close over them, so it makes its own */
       const proj = (h: Tensor) => ({ c: mla ? lin(h, `${l}.dkv`) : null, cq: mla?.qRank ? lin(h, `${l}.dq`) : h });
       const head = (i: number, h: Tensor, { c, cq }: ReturnType<typeof proj>) => {
-        const q = reshape(add(lin(mla ? cq : h, `${l}.${i}.q`), w(`${l}.${i}.qb`)), [B, T, hs]);
-        const k = reshape(mla ? lin(c!, `${l}.${i}.uk`) : add(lin(h, `${l}.${i}.k`), w(`${l}.${i}.kb`)), [B, T, hs]);
+        const at = (x: Tensor) => reshape(turn ? turn(x) : x, [B, T, hs]);
+        const q = at(add(lin(mla ? cq : h, `${l}.${i}.q`), w(`${l}.${i}.qb`)));
+        const k = at(mla ? lin(c!, `${l}.${i}.uk`) : add(lin(h, `${l}.${i}.k`), w(`${l}.${i}.kb`)));
         const v = reshape(mla ? lin(c!, `${l}.${i}.uv`) : add(lin(h, `${l}.${i}.v`), w(`${l}.${i}.vb`)), [B, T, hs]);
         let a: Tensor;
         if (cache) {
           cache.k[l * heads + i]!.set(k.data, past * hs);
           cache.v[l * heads + i]!.set(v.data, past * hs);
         }
-        if (!past) a = attention(q, k, v);
+        if (!past) a = attention(q, k, v, this.spanOf(l));
         else {
           // one new token against everything cached: nothing to mask
-          const seen = (c: Float32Array) => new Tensor(c.subarray(0, (past + 1) * hs), [past + 1, hs]);
-          const scores = reshape(matmul(seen(cache!.k[l * heads + i]!), reshape(q, [hs, 1])), [1, past + 1]); // K·q, so the keys are not copied to transpose them
+          const from = this.spanOf(l) ? Math.max(0, past - this.spanOf(l)) : 0,
+            seen = (c: Float32Array) => new Tensor(c.subarray(from * hs, (past + 1) * hs), [past + 1 - from, hs]);
+          const scores = reshape(matmul(seen(cache!.k[l * heads + i]!), reshape(q, [hs, 1])), [1, past + 1 - from]); // K·q, so the keys are not copied to transpose them
           a = matmul(softmax(scale(scores, 1 / Math.sqrt(hs))), seen(cache!.v[l * heads + i]!));
         }
         return lin(reshape(a, [B * T, hs]), `${l}.${i}.o`);
@@ -392,3 +439,13 @@ export class GPT {
     return layerNorm(x, w("lnf.g"), w("lnf.b"));
   }
 }
+
+/** The same model reading a longer window, to be trained further at that length. RoPE and local attention need nothing new; learned positions start as copies of the ones already learned. */
+export const widen = (m: GPT, ctx: number) => {
+  const wide = new GPT({ ...m.cfg, ctx }, 1, false);
+  for (const { name, t } of wide.params) {
+    const from = m.params.find((p) => p.name === name)!.t.data;
+    for (let i = 0; i < t.data.length; i += from.length) t.data.set(from.subarray(0, Math.min(from.length, t.data.length - i)), i);
+  }
+  return wide;
+};

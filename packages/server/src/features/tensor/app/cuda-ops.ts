@@ -138,6 +138,31 @@ const defs: Record<string, [string, string]> = {
     div.rn.f32 %f1, %f1, %c1; div.rn.f32 %f2, %f2, %c2; sqrt.rn.f32 %f2, %f2; add.f32 %f2, %f2, %eps; div.rn.f32 %f1, %f1, %f2;
     ${ldg("%f3", "%w", "%i", "%d6")} fma.rn.f32 %f1, %wd, %f3, %f1; mul.f32 %f1, %f1, %lr; sub.f32 %f3, %f3, %f1; ${stg("%f3", "%w", "%i", "%d7")}`,
   ],
+  // attention, a warp per query row (`n` = rows * 32) over the W keys from position j0 on; row r sits at position i0 + r and sees [r - span, r]
+  asmax: [
+    "p:p n:u W:u i0:u j0:u span:u s:f",
+    `shr.u32 %r10, %i, 5; and.b32 %r11, %i, 31; mul.lo.u32 %r3, %r10, %W; add.u32 %r12, %i0, %r10;
+    sub.u32 %r13, %r12, %j0; add.u32 %r13, %r13, 1; min.u32 %r13, %r13, %W;
+    mov.u32 %r14, 0; setp.gt.u32 %q1, %r12, %span; @%q1 sub.u32 %r14, %r12, %span; setp.gt.u32 %q2, %r14, %j0; mov.u32 %r15, 0; @%q2 sub.u32 %r15, %r14, %j0;
+    add.u32 %r16, %r15, %r11; mov.f32 %f0, ${hex(-Infinity)}; mov.f32 %f2, 0f00000000;
+    ${loopS("%r4", "%r16", "%r13", `add.u32 %r5, %r3, %r4; ${ldg("%f1", "%p", "%r5")} mul.f32 %f1, %f1, %s; max.f32 %f0, %f0, %f1;`)}
+    ${[16, 8, 4, 2, 1].map((o) => `shfl.sync.bfly.b32 %f8, %f0, ${o}, 31, 0xffffffff; max.f32 %f0, %f0, %f8;`).join(" ")}
+    ${loopS("%r4", "%r16", "%r13", `add.u32 %r5, %r3, %r4; ${ldg("%f1", "%p", "%r5")} mul.f32 %f1, %f1, %s; sub.f32 %f1, %f1, %f0; mul.f32 %f1, %f1, ${LOG2E}; ex2.approx.f32 %f1, %f1; add.f32 %f2, %f2, %f1; ${stg("%f1", "%p", "%r5")}`)}
+    ${[16, 8, 4, 2, 1].map((o) => `shfl.sync.bfly.b32 %f8, %f2, ${o}, 31, 0xffffffff; add.f32 %f2, %f2, %f8;`).join(" ")}
+    rcp.rn.f32 %f3, %f2; mov.f32 %f9, 0f00000000;
+    ${loopS("%r4", "%r11", "%r15", `add.u32 %r5, %r3, %r4; ${stg("%f9", "%p", "%r5")}`)}
+    ${loopS("%r4", "%r16", "%r13", `add.u32 %r5, %r3, %r4; ${ldg("%f1", "%p", "%r5")} mul.f32 %f1, %f1, %f3; ${stg("%f1", "%p", "%r5")}`)}
+    add.u32 %r17, %r13, %r11;
+    ${loopS("%r4", "%r17", "%W", `add.u32 %r5, %r3, %r4; ${stg("%f9", "%p", "%r5")}`)}`,
+  ],
+  // d (= dout . v^T on the way in) becomes dscores: scale * p * (d - sum(p * d))
+  asmaxb: [
+    "d:p p:p n:u W:u s:f",
+    `shr.u32 %r10, %i, 5; and.b32 %r11, %i, 31; mul.lo.u32 %r3, %r10, %W; mov.f32 %f0, 0f00000000;
+    ${loopS("%r4", "%r11", "%W", `add.u32 %r5, %r3, %r4; ${ldg("%f1", "%d", "%r5")} ${ldg("%f2", "%p", "%r5", "%d2")} fma.rn.f32 %f0, %f1, %f2, %f0;`)}
+    ${[16, 8, 4, 2, 1].map((o) => `shfl.sync.bfly.b32 %f8, %f0, ${o}, 31, 0xffffffff; add.f32 %f0, %f0, %f8;`).join(" ")}
+    ${loopS("%r4", "%r11", "%W", `add.u32 %r5, %r3, %r4; ${ldg("%f1", "%d", "%r5")} ${ldg("%f2", "%p", "%r5", "%d2")} sub.f32 %f1, %f1, %f0; mul.f32 %f1, %f1, %f2; mul.f32 %f1, %f1, %s; ${stg("%f1", "%d", "%r5", "%d3")}`)}`,
+  ],
   xentb: [
     "y:p p:p tg:p gs:p n:u V:u invN:f",
     `div.u32 %r3, %i, %V; rem.u32 %r4, %i, %V; ${ad("%d0", "%tg", "%r3")} ld.global.u32 %r5, [%d0]; ${ldg("%f0", "%p", "%i", "%d2")}
@@ -494,6 +519,45 @@ export const makeOps = (c: any, fns: Record<string, bigint>, ck: (r: number, wha
         }
         if (ga) mm(ga.p, g.p, db.p, Mt, N, K, 0, 1, 1, batch, Mt * N, K * N, Mt * K);
         if (gb) mm(gb.p, da.p, g.p, K, Mt, N, 1, 0, 1, batch, Mt * K, Mt * N, K * N);
+      });
+    },
+    attention(q, k, v, scale, span) {
+      const [B, T, hs] = q.shape as [number, number, number],
+        dq = dev(q),
+        dk = dev(k),
+        dv = dev(v),
+        out = alloc(q.size * 4),
+        far = span || T,
+        STEP = 256; // query rows at a time: what exists at once is [STEP, window], never [T, T]
+      /** Runs `fn` on every block: its queries [i0, i0+R), the keys [j0, j0+W) they see, and their probabilities. */
+      const blocks = (fn: (o: { at0: number; atW: number; R: number; W: number; p: Dev }) => void) => {
+        for (let b = 0; b < B; b++)
+          for (let i0 = 0; i0 < T; i0 += STEP) {
+            const R = Math.min(STEP, T - i0),
+              j0 = Math.max(0, i0 - far),
+              W = i0 + R - j0,
+              o = { at0: (b * T + i0) * hs, atW: (b * T + j0) * hs, R, W, p: alloc(R * W * 4) };
+            mm(o.p.p, at(dq, o.at0), at(dk, o.atW), R, hs, W, 0, 1, 0);
+            run("asmax", [R, 1, 1], [32, 1], [o.p.p, R * 32, W, i0, j0, far, scale]);
+            fn(o);
+            release(o.p);
+          }
+      };
+      blocks(({ at0, atW, R, W, p }) => mm(at(out, at0), p.p, at(dv, atW), R, W, hs, 0, 0, 0));
+      return mk(out, q.shape, [q, k, v], (g) => {
+        const gq = q.requiresGrad ? gd(q) : null,
+          gk = k.requiresGrad ? gd(k) : null,
+          gv = v.requiresGrad ? gd(v) : null;
+        blocks(({ at0, atW, R, W, p }) => {
+          if (gv) mm(at(gv, atW), p.p, at(g, at0), W, R, hs, 1, 0, 1);
+          if (!gq && !gk) return;
+          const ds = alloc(R * W * 4);
+          mm(ds.p, at(g, at0), at(dv, atW), R, hs, W, 0, 1, 0);
+          run("asmaxb", [R, 1, 1], [32, 1], [ds.p, p.p, R * 32, W, scale]);
+          if (gq) mm(at(gq, at0), ds.p, at(dk, atW), R, W, hs, 0, 0, 1);
+          if (gk) mm(at(gk, atW), ds.p, at(dq, at0), W, R, hs, 1, 0, 1);
+          release(ds);
+        });
       });
     },
     softmax(a) {

@@ -5,6 +5,7 @@ test("popular datasets: the board's ids with the Hub's details, and nothing when
   const asked: string[] = [];
   const get = (async (url: string) => {
     asked.push(url);
+    if (url === "http://old/") return new Response('<a class="btn" href="/data?tokenizer=bpe&dataset=a%2Fb">🤗 a/b · 3</a>');
     if (url === "http://board/datasets")
       return Response.json([
         { id: "a/b", runs: 3 },
@@ -15,6 +16,8 @@ test("popular datasets: the board's ids with the Hub's details, and nothing when
     return Response.json({ error: "not found" }, { status: 404 });
   }) as unknown as typeof fetch;
   expect(await popularHf("http://board/", get)).toMatchObject([{ id: "a/b", runs: 3, license: "mit", languages: ["pt"] }]);
+  // a board without the list: read its front page
+  expect(await popularHf("http://old", get)).toMatchObject([{ id: "a/b", runs: 3 }]);
   expect(asked.some((u) => u.includes(".."))).toBe(false);
   expect(await popularHf("http://other", get)).toEqual([]);
   expect(await popularHf("", get)).toEqual([]);

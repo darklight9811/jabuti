@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { GPT } from "../model/index.ts";
 import { train } from "../training/index.ts";
-import { generate, room } from "./index.ts";
+import { fitTurns, generate, room } from "./index.ts";
 import { best, pick } from "./app/generate.ts";
 import { generateOffThread } from "./app/off-thread.ts";
 import { rng } from "../tensor/index.ts";
@@ -75,4 +75,12 @@ test("a step with merged heads gives the logits of a full forward pass", () => {
     const full = m.forward(ids, 1, ids.length).data.subarray((ids.length - 1) * 16);
     logits.forEach((x, i) => expect(x).toBeCloseTo(full[i]!, 4));
   }
+});
+
+test("a long conversation drops whole old turns, keeping the newest even when it alone is too big", () => {
+  const p = [3, 2, 3, 2, 9].map((n) => new Int32Array(n)),
+    turns = [true, false, true, false, true];
+  expect(fitTurns(p, turns, 100).dropped).toBe(0);
+  expect(fitTurns(p, turns, 15)).toEqual({ pieces: p.slice(2), dropped: 1 });
+  expect(fitTurns(p, turns, 4)).toEqual({ pieces: p.slice(4), dropped: 2 });
 });
