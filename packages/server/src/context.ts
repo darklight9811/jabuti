@@ -1,7 +1,7 @@
 import { cliCommand } from "./self.ts";
 import { addPath, chunkRoutes, ChunkStore, type Kind } from "./features/chunks/index.ts";
 import { joinHeaders, makeAuth } from "./features/auth/index.ts";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { cleanCopy, loadWorkspace, openSource } from "./features/datasets/index.ts";
@@ -483,6 +483,16 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
       const saved = ended && job?.pauseAtLevelEnd ? job.pause() : ended || Date.now() - savedAt > 600_000 ? persist() : null;
       saved?.catch((e) => notify("error", `Saving the progress of ${mix.id} failed`, "/training", String((e as Error).message ?? e)));
     };
+    // the weights with the lowest held-out loss, kept beside the final ones (and kept when the run is stopped)
+    c.onBest = () => {
+      const file = rank ? join(adaptersDir, `${id}-best.adapter`) : join(runsDir, `${id}-best.ckpt`),
+        tmp = `${file}.${c.step}.tmp`;
+      mkdirSync(rank ? adaptersDir : runsDir, { recursive: true });
+      // both read the weights before their first await, so these are the measured ones
+      (rank ? saveAdapter(tmp, c.model, { step: c.step, tokenizer, base: from }) : saveCheckpoint(tmp, c.model, c.step, { tokenizer }))
+        .then(() => renameSync(tmp, file))
+        .catch((e) => notify("error", `Saving the best model of ${mix.id} failed`, "/training", String((e as Error).message ?? e)));
+    };
     c.onStep = async () => {
       if (!c.done) return checkpoint();
       const label = `${mix.id}${rank ? " (LoRA)" : ""}`;
@@ -490,7 +500,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
         void report(accounts.sharesStats(), summarize(c, { tokenizer, strategy: b.strategy, resumed: !!base && !rank, local: procs.length })); // only when the owner opted in; not awaited
         await recordPerf(`${mix.id}${rank ? "+lora" : ""}`);
         mkdirSync(runsDir, { recursive: true }); // the loss curve next to the checkpoint, so it can be downloaded later: GET /api/run/loss?name=<id>
-        await Bun.write(join(runsDir, `${id}.csv`), "step,loss\n" + c.history.map((h) => `${h.step},${h.loss}`).join("\n") + "\n");
+        await Bun.write(join(runsDir, `${id}.csv`), "step,loss,validation\n" + c.history.map((h) => `${h.step},${h.loss},${h.val ?? ""}`).join("\n") + "\n");
         mkdirSync(join(govDir, "lineage"), { recursive: true });
         await Bun.write(join(govDir, "lineage", `${id}.json`), JSON.stringify({ run: id, startedAt, sources: usedSources }));
         if (rank) {

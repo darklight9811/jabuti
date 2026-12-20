@@ -40,10 +40,15 @@ export interface BatcherOpts {
   ctx: number;
   B: number;
   seed: number;
+  /** keep the last 5% of every large enough source out of training, as `validation` */
+  holdout?: boolean;
 }
 
+/** validation windows, shared out between the sources by weight */
+const VAL_WINDOWS = 8;
+
 /** Weighted sampling over a mixture; random windows of ctx+1 tokens. Different seeds = different shards (one per worker). */
-export const makeBatcher = async (sources: SourceConfig[], mix: Mixture, { ctx, B, seed }: BatcherOpts) => {
+export const makeBatcher = async (sources: SourceConfig[], mix: Mixture, { ctx, B, seed, holdout }: BatcherOpts) => {
   const entries = await Promise.all(
     mix.entries.map(async (e) => {
       const cfg = sources.find((s) => s.id === e.source);
@@ -66,6 +71,19 @@ export const makeBatcher = async (sources: SourceConfig[], mix: Mixture, { ctx, 
   );
   if (!(entries.reduce((n, e) => n + e.weight, 0) > 0 || entries.reduce((n, e) => n + e.end, 0) > 0)) throw new Error(`mixture ${mix.id} has no weight`);
   const r = rng(seed);
+  // a source under 20 windows long is too small to give any away
+  const held = (length: number) => (holdout && length >= 20 * (ctx + 1) ? Math.floor(length * 0.05) : 0);
+  /** fixed windows from the held-out tails: the same for every worker and after a resume, whatever the seed. Empty when no source can spare any. */
+  const weights = entries.reduce((n, e) => n + (held(e.tokens.length) ? e.weight : 0), 0);
+  const validation: Batch[] = entries.flatMap((e) => {
+    const h = held(e.tokens.length);
+    if (!h || !(e.weight > 0)) return [];
+    const n = Math.max(1, Math.round((VAL_WINDOWS * e.weight) / weights));
+    return Array.from({ length: n }, (_, i) => {
+      const w = e.tokens.read(e.tokens.length - h + Math.floor((i * Math.max(0, h - ctx - 1)) / Math.max(1, n - 1)), ctx + 1).slice();
+      return { x: w.subarray(0, ctx), y: w.subarray(1, ctx + 1), B: 1, T: ctx };
+    });
+  });
   // ponytail: modalities share one id space; vocab = max over tokenizers. Offset per tokenizer if ids must not collide.
   const vocab = Math.max(...entries.map((e) => e.vocab));
   /** progress 0..1 through training moves every entry's weight toward its weightEnd (curriculum); omitted = start weights */
@@ -93,7 +111,7 @@ export const makeBatcher = async (sources: SourceConfig[], mix: Mixture, { ctx, 
           e = entries.find((_, i) => ws[i]! > 0 && (u -= ws[i]!) <= 0) ?? entries.find((_, i) => ws[i]! > 0)!;
         }
         counts[e.lang] = (counts[e.lang] ?? 0) + 1;
-        const s = Math.floor(r() * (e.tokens.length - ctx));
+        const s = Math.floor(r() * (e.tokens.length - held(e.tokens.length) - ctx));
         const w = e.tokens.read(s, ctx + 1);
         x.set(w.subarray(0, ctx), b * ctx);
         y.set(w.subarray(1, ctx + 1), b * ctx);
@@ -105,5 +123,5 @@ export const makeBatcher = async (sources: SourceConfig[], mix: Mixture, { ctx, 
     const n = Object.values(counts).reduce((a, b) => a + b, 0) || 1;
     return Object.fromEntries(Object.entries(counts).map(([l, c]) => [l, c / n]));
   };
-  return { next, vocab, tokens: entries.map((e) => e.tokens.length), realized };
+  return { next, validation, vocab, tokens: entries.map((e) => e.tokens.length), realized };
 };

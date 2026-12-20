@@ -1,6 +1,6 @@
 import { type GPT, getGrads, setGrads } from "../../model/index.ts";
 import { bench } from "../../bench/index.ts";
-import { add, backend, checkpoint, crossEntropy, scale, softCrossEntropy, type Tensor } from "../../tensor/index.ts";
+import { add, backend, checkpoint, crossEntropy, noGrad, scale, softCrossEntropy, type Tensor } from "../../tensor/index.ts";
 import type { Batch } from "../domain/batch.ts";
 import type { AdamW, NesterovSGD } from "../helpers/optimizer.ts";
 
@@ -47,6 +47,38 @@ const chunkedLoss = (model: GPT, b: Batch, kd: Distill | undefined, rows: number
   }
   return total!;
 };
+
+/** Mean loss over `batches` without learning from them, a slice of logits at a time. */
+export const evalLoss = (model: GPT, batches: Batch[]) =>
+  noGrad(() => {
+    let sum = 0,
+      tokens = 0;
+    const dev = model.cfg.moe ? undefined : backend().dev; // on the device like a training step: the host path copies every operand both ways
+    for (const b of batches) {
+      dev?.begin(model.params.map((p) => p.t));
+      try {
+        const h = model.hidden(b.x, b.B, b.T),
+          N = b.B * b.T,
+          rows = model.cfg.lossChunk || 1024;
+        for (let s = 0; s < N; s += rows) {
+          const e = Math.min(N, s + rows);
+          sum +=
+            crossEntropy(
+              model.logitsRows(
+                h,
+                Int32Array.from({ length: e - s }, (_, i) => s + i),
+              ),
+              b.y.subarray(s, e),
+            ).data[0]! *
+            (e - s);
+        }
+        tokens += N;
+      } finally {
+        dev?.end(); // per batch, so one batch's activations are all that exist at once
+      }
+    }
+    return sum / tokens;
+  });
 
 /** Forward + backward on one batch. Workers call this and ship the flat grads.
  *  With `cfg.microBatch` the batch runs in slices and the slices' gradients are averaged (same result as one pass, much less memory). */

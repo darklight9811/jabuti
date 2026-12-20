@@ -12,7 +12,7 @@ export interface Snapshot {
   weights: Float32Array;
   adam?: AdamSnapshot;
   outer?: Float32Array;
-  history: { step: number; loss: number; at: number }[];
+  history: { step: number; loss: number; at: number; val?: number }[];
   zs: number[];
 }
 
@@ -21,7 +21,12 @@ export class Coordinator implements Hub {
   step = 0;
   readonly workers = new Map<string, number>();
   readonly model: GPT;
-  readonly history: { step: number; loss: number; at: number }[] = [];
+  readonly history: { step: number; loss: number; at: number; val?: number }[] = [];
+  /** the weights right now have the lowest held-out loss so far */
+  onBest?: () => void;
+  private bestVal = Infinity;
+  /** held-out loss waiting for its step to be recorded */
+  private val?: { step: number; loss: number };
   onStep?: (step: number, loss: number) => void;
   /** publishes the job's data for workers on other machines and fills `job.share`; set by the server that hosts the run */
   share?: () => Promise<void>;
@@ -89,6 +94,7 @@ export class Coordinator implements Hub {
     if (s.outer) this.outer?.load(s.outer);
     this.step = s.step;
     this.history.push(...s.history);
+    for (const h of s.history) if (h.val !== undefined) this.bestVal = Math.min(this.bestVal, h.val);
     for (const z of s.zs) this.accountant.add(z);
   }
 
@@ -108,6 +114,16 @@ export class Coordinator implements Hub {
   async push(worker: string, step: number, loss: number, payload: Payload, stats?: WorkerStats): Promise<Update> {
     this.workers.set(worker, Date.now());
     if (stats) this.workerStats.set(worker, stats);
+    const val = stats?.["val.loss"];
+    // several workers report the same step: the first one counts
+    if (val !== undefined && Number.isFinite(val) && !this.done && this.val?.step !== stats!["val.step"]) {
+      this.val = { step: stats!["val.step"]!, loss: val };
+      const recorded = this.history[this.val.step];
+      if (recorded) recorded.val = val; // async: the step moved on while this worker computed
+      // the weights are only the measured ones while the step has not moved; untrained weights are not worth keeping
+      if (this.val.step === this.step && this.step > 0 && val < this.bestVal) this.onBest?.();
+      this.bestVal = Math.min(this.bestVal, val);
+    }
     let waitMs = 0;
     if (!this.done) {
       const secure = payload.codec.startsWith("secagg") || payload.codec === "sitout";
@@ -133,7 +149,7 @@ export class Coordinator implements Hub {
     else applyGrads(this.model, this.opt, grads, lrAt(this.step, this.job.steps, this.job.lr));
     const loss = this.losses.reduce((a, b) => a + b, 0) / Math.max(1, this.losses.length);
     this.losses = [];
-    this.history.push({ step: this.step, loss, at: Date.now() });
+    this.history.push({ step: this.step, loss, at: Date.now(), ...(this.val?.step === this.step ? { val: this.val.loss } : {}) });
     this.step++;
     const p = this.job.privacy;
     if (p?.noise && p.clip) {

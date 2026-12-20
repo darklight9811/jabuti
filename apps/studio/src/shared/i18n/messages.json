@@ -1,4 +1,16 @@
 {
+ "Best validation": [
+  "Melhor validação",
+  "最佳验证"
+ ],
+ "validation": [
+  "validação",
+  "验证"
+ ],
+ "Validation loss": [
+  "Perda de validação",
+  "验证损失"
+ ],
  "latest run": [
   "último treino",
   "最近一次训练"

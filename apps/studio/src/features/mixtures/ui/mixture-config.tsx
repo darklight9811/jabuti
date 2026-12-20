@@ -152,7 +152,7 @@ export function MixtureForm({ m }: { m: Mixture }) {
             onClick={() => {
               const s = srcs.find((x) => x.id === f.v.add)!;
               edit((d) => {
-                d.entries.push({ source: s.id, weight: 1, tokenizer: tokenizerFor(s.modality, toks) });
+                d.entries.push({ source: s.id, weight: 1, tokenizer: tokenizerFor(s.modality, toks, d.entries) });
               });
               f.set((p) => ({ ...p, add: "" }));
             }}

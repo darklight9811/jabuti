@@ -170,7 +170,7 @@ export function Home() {
         </CardHeader>
         {j && j.history.length > 1 && (
           <CardContent>
-            <LineChart values={j.history} label="loss" />
+            <LineChart values={j.history} at={j.at} label="loss" />
           </CardContent>
         )}
       </Card>

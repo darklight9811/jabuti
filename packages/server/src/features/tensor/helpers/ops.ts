@@ -348,8 +348,8 @@ export const attention = (q: Tensor, k: Tensor, v: Tensor, span = 0) => {
     kn = backend().kernels;
   const near = span > 0 && span < T - 1 ? span : 0,
     d = onDev(q, k, v);
-  // short full windows keep the batched matmul route on the GPU: it is faster there and the table is small
-  if (d && (near || T > 1024)) return d.attention(q, k, v, sc, near);
+  // short full windows keep the batched matmul route on the GPU: the table is small. Longer ones run out of memory or slow down on it (its softmax is one thread per row)
+  if (d && (near || T > 512)) return d.attention(q, k, v, sc, near);
   // the native kernel has no local form: that case takes the matmul route, table and all
   if (!kn?.attention || !kn.attentionBack || d || near) return matmul(softmax(add(scale(matmul(q, transpose(k)), sc), causalMask(T, near))), v);
   const out = new Float32Array(q.size),
