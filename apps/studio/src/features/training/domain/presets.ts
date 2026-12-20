@@ -7,7 +7,7 @@ export const PRESETS: { id: string; label: string; hint: string; heavy?: boolean
     id: "toy",
     label: "Toy",
     hint: "Basic talking: short answers and simple facts. About 7M parameters, a few hours on a laptop GPU",
-    set: { steps: "20000", batch: "16", ctx: "1024", dim: "320", heads: "5", layers: "6", lr: "0.001" },
+    set: { steps: "20000", batch: "16", ctx: "1024", dim: "320", heads: "5", layers: "6", lr: "0.001", rope: true },
   },
   {
     id: "balanced",

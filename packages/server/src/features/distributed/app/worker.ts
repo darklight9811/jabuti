@@ -5,7 +5,7 @@ import { backend, useBackend } from "../../tensor/index.ts";
 import { copyBase, getWeights, GPT, setWeights } from "../../model/index.ts";
 import { loadCheckpoint } from "../../training/index.ts";
 import { ensureTokenizers } from "../../tokenizers/index.ts";
-import { AdamW, applyGrads, computeGrads, type Distill } from "../../training/index.ts";
+import { AdamW, applyGrads, computeGrads, evalLoss, type Distill } from "../../training/index.ts";
 import { vec } from "../../native/vec.ts";
 import { Compressor } from "../helpers/codecs.ts";
 import { localize } from "./share.ts";
@@ -49,7 +49,7 @@ export const runWorker = async (link: Link, onStep?: (step: number, loss: number
     kd = { teacher: t, alpha: job.distill.alpha, temp: job.distill.temp };
   }
   await ensureTokenizers(job.tokenizers);
-  const data = await makeBatcher(job.sources, job.mixture, { ctx: job.window ?? job.model.ctx, B: job.batch, seed: job.seed * 1000 + shard });
+  const data = await makeBatcher(job.sources, job.mixture, { ctx: job.window ?? job.model.ctx, B: job.batch, seed: job.seed * 1000 + shard, holdout: true });
   let u = update,
     steps = 0;
   // memory safe mode: keep the GPU from spilling into system RAM. Before the first step the coordinator has not yet allocated its optimizer (4 floats per parameter) on the same GPU.
@@ -58,6 +58,14 @@ export const runWorker = async (link: Link, onStep?: (step: number, loss: number
     inner = job.diloco ? new AdamW({ lr: job.lr }) : null;
   while (!u.done) {
     if (gpu) gpu.reserve = 256 * 2 ** 20 + (u.step === 0 ? u.weights.length * 16 : 0);
+    // the held-out loss of the shared weights, about 100 times over a run
+    let val: Record<string, number> = {};
+    if (data.validation.length && (u.step % Math.max(10, Math.ceil(job.steps / 100)) === 0 || u.step === job.steps - 1))
+      try {
+        val = { "val.step": u.step, "val.loss": evalLoss(model, data.validation) };
+      } catch (e) {
+        console.error(`validation skipped at step ${u.step}: ${(e as Error).message}`); // a measurement must not end the run
+      }
     let loss: number, out: Float32Array;
     if (inner) {
       // local steps: drift away from the shared weights, then send how far we moved
@@ -66,6 +74,7 @@ export const runWorker = async (link: Link, onStep?: (step: number, loss: number
       for (let h = 0; h < job.diloco!.localSteps; h++) {
         const r = computeGrads(model, data.next(u.step / job.steps), kd);
         loss = r.loss;
+        // constant on purpose: warming up or decaying either rate here gave a higher loss than this with outer momentum 0.9 (measured in the simulator)
         applyGrads(model, inner, r.grads, job.lr);
       }
       out = getWeights(model, true);
@@ -90,6 +99,7 @@ export const runWorker = async (link: Link, onStep?: (step: number, loss: number
     const t = performance.now();
     u = await link.push(worker, u.step, loss, payload, {
       ...workerStats(),
+      ...val,
       ...(job.model.safeMemory ? { "mem.micro": model.cfg.microBatch ?? 0, "mem.blocks": +!!model.cfg.checkpoint, "mem.heads": +!!model.cfg.headCheckpoint } : {}),
     });
     const wait = u.waitMs ?? 0; // barrier wait on the coordinator = idle; the rest of the round trip = transfer

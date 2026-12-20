@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
 import { Input } from "@/shared/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Err } from "@/shared/components/bits";
-import { LineChart } from "@/shared/components/charts";
+import { MultiLine, palette } from "@/shared/components/charts";
 import { Job } from "@/features/training/domain/schemas";
 import { getServerUrl } from "@/shared/lib/server-url";
 import { LossReport } from "@/features/training/ui/loss-report";
@@ -269,6 +269,12 @@ function RunCard({ job, title, action, note, children }: { job: typeof Job.infer
                   ["Average loss", num(job.stats.avg)],
                   ["Last 50 avg", num(job.stats.recent)],
                   ["First loss", num(job.stats.first)],
+                  ...(job.stats.bestVal === undefined
+                    ? []
+                    : [
+                        ["Validation loss", num(job.stats.val!)],
+                        ["Best validation", `${num(job.stats.bestVal)} (step ${job.stats.bestValStep})`],
+                      ]),
                   ...(job.gpu && running
                     ? [
                         ["GPU usage", `${job.gpu.busy}%`],
@@ -283,7 +289,11 @@ function RunCard({ job, title, action, note, children }: { job: typeof Job.infer
                 </div>
               ))}
             </div>
-            <LineChart values={job.history} label="loss" />
+            <MultiLine
+              label="loss"
+              at={job.at}
+              series={[{ name: "loss", color: palette[0]!, values: job.history }, ...(job.stats.bestVal === undefined ? [] : [{ name: "validation", color: palette[3]!, values: job.val ?? [] }])]}
+            />
           </>
         )}
         {children}

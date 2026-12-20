@@ -7,8 +7,13 @@ export const Job = type({
   workers: "number",
   strategy: "string",
   history: "number[]",
+  "val?": "(number | null)[]",
+  "at?": "number[]",
   stats: {
     elapsedMs: "number",
+    "val?": "number",
+    "bestVal?": "number",
+    "bestValStep?": "number",
     first: "number | null",
     last: "number | null",
     min: "number | null",

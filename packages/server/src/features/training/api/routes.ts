@@ -17,17 +17,35 @@ export const thin = (v: number[], max = 400) => {
   return out;
 };
 
+/** The held-out losses on the points of `thin(losses)`: null where nothing was measured. */
+export const thinVal = (h: { val?: number }[], max = 400) => {
+  const k = Math.max(1, Math.ceil(h.length / max)),
+    out = Array<number | null>(
+      thin(
+        h.map(() => 0),
+        max,
+      ).length,
+    ).fill(null);
+  h.forEach((x, i) => {
+    if (x.val !== undefined) out[Math.min(out.length - 1, Math.floor(i / k))] = x.val;
+  });
+  return out;
+};
+
 /** Numbers about the run so far, from the full history (the chart only gets a thinned copy). */
-export const runStats = (h: { step: number; loss: number; at: number }[], startedAt: number, steps: number, done: boolean, now = Date.now()) => {
+export const runStats = (h: { step: number; loss: number; at: number; val?: number }[], startedAt: number, steps: number, done: boolean, now = Date.now()) => {
   if (!h.length) return { elapsedMs: now - startedAt, first: null, last: null, min: null, minStep: null, avg: null, recent: null, stepsPerSec: null, etaMs: null };
   const losses = h.map((x) => x.loss),
     mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
   let m = 0;
   for (let i = 1; i < losses.length; i++) if (losses[i]! < losses[m]!) m = i;
+  const measured = h.filter((x) => x.val !== undefined),
+    best = measured.length ? measured.reduce((a, b) => (b.val! < a.val! ? b : a)) : null;
   const end = done ? h.at(-1)!.at : now,
     elapsedMs = end - startedAt,
     stepsPerSec = h.length / Math.max(1e-3, elapsedMs / 1000);
   return {
+    ...(best ? { val: measured.at(-1)!.val!, bestVal: best.val!, bestValStep: best.step } : {}),
     elapsedMs,
     first: losses[0]!,
     last: losses.at(-1)!,
@@ -85,7 +103,7 @@ export const routes =
       case "GET /api/run/loss": {
         // step,loss of a finished run as a CSV file
         const name = String(q.get("name") ?? ""),
-          file = join(runsDir, `${name}.csv`);
+          file = join(runsDir, `${name.replace(/-best$/, "")}.csv`); // the best weights of a run share its curve
         if (!/^[\w.-]+$/.test(name) || !existsSync(file)) throw new Error("no loss file for this run");
         return new Response(Bun.file(file), { headers: { "content-type": "text/csv", "content-disposition": `attachment; filename="${name}-loss.csv"` } });
       }
@@ -163,6 +181,8 @@ export const routes =
             workers: st.job.c.workers.size,
             strategy: st.job.strategy,
             history: thin(st.job.c.history.map((h) => h.loss)),
+            val: thinVal(st.job.c.history),
+            at: thin(st.job.c.history.map((h) => h.step)), // the step of each point above: a long run is thinned
             stats: runStats(st.job.c.history, st.job.c.startedAt, st.job.c.job.steps, st.job.c.done),
             ...runPhase({
               done: st.job.c.done,

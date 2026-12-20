@@ -28,6 +28,7 @@ test("api: edit workspace, train with 2 local worker processes, generate", async
     j = await call("GET", "job");
   }
   expect(j.done).toBe(true);
+  expect(j.at).toEqual(j.history.map((_: number, i: number) => i)); // short run: every step is a point
   let notes: any;
   for (let i = 0; i < 50 && !notes?.items.some((x: any) => x.title === "Training of m finished"); i++) {
     await Bun.sleep(100);
@@ -37,10 +38,11 @@ test("api: edit workspace, train with 2 local worker processes, generate", async
   const runs = await call("GET", "runs"),
     csv = await fetch(`${url}/api/run/loss?name=${runs[0].name}`);
   expect(csv.headers.get("content-disposition")).toContain("-loss.csv");
+  expect((await fetch(`${url}/api/run/loss?name=${runs[0].name}-best`)).status).toBe(200);
   const lines = (await csv.text()).trim().split("\n");
-  expect(lines[0]).toBe("step,loss");
+  expect(lines[0]).toBe("step,loss,validation");
   expect(lines.length).toBeGreaterThan(8); // one row per step
-  expect(lines.slice(1).every((l) => /^\d+,[\d.e+-]+$/.test(l))).toBe(true);
+  expect(lines.slice(1).every((l) => /^\d+,[\d.e+-]+,[\d.e+-]*$/.test(l))).toBe(true);
   expect((await call("POST", "generate", { prompt: "ab", n: 5, temperature: 0.5 })).text.length).toBeGreaterThan(0);
   s.stop();
 }, 30_000);
@@ -716,7 +718,7 @@ test("api: pause a run, resume it, then continue the finished model", async () =
   await until((j) => j.done);
   for (let i = 0; i < 100 && !(await call("GET", "runs")).length; i++) await Bun.sleep(100);
   const runs = await call("GET", "runs");
-  expect(runs.map((r: any) => r.name)).toEqual([paused.id]);
+  expect(runs.map((r: any) => r.name).filter((n: string) => !n.endsWith("-best"))).toEqual([paused.id]);
   expect(await call("GET", "paused")).toEqual([]);
   expect(await call("POST", "train", { ...body, steps: 3, init: `run:${paused.id}` })).toEqual({ ok: true });
   await until((j) => j.done);
