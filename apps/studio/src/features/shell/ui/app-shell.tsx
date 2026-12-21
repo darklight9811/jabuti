@@ -1,3 +1,4 @@
+import { Dialogs } from "@/shared/components/dialogs";
 import { WebMcpBridge } from "@/features/webmcp/ui/bridge";
 import { queryClient } from "@/shared/lib/query";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -35,6 +36,7 @@ export function AppShell() {
   }, [path]);
   return (
     <QueryClientProvider client={queryClient}>
+      <Dialogs />
       {!getServerUrl() ? (
         <main className="p-6">
           <Onboarding />
@@ -70,7 +72,7 @@ export function AppShell() {
               />
             )}
             <main style={themeVars(theme)} className={`${menu ? "hidden md:block" : ""} min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-8 md:py-6`}>
-              <div key={path} className="animate-in duration-300 fade-in-0 slide-in-from-bottom-1 motion-reduce:animate-none">
+              <div key={path} className="h-full animate-in duration-300 fade-in-0 slide-in-from-bottom-1 motion-reduce:animate-none">
                 <Outlet />
               </div>
             </main>

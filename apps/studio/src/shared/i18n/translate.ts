@@ -62,11 +62,3 @@ export const translator = (l: Lang) => {
 };
 
 export const t = translator(lang);
-
-// confirm() and prompt() do not go through JSX
-if (typeof window !== "undefined" && lang !== "en") {
-  const ask = window.confirm.bind(window),
-    input = window.prompt.bind(window);
-  window.confirm = (m) => ask(t(m ?? ""));
-  window.prompt = (m, d) => input(t(m ?? ""), d);
-}

@@ -4606,5 +4606,53 @@
  "Choose the pages the sidebar lists. An area with no page left is removed from it. The Services page still lists everything.": [
   "Escolha as páginas que a barra lateral lista. Uma área sem páginas é removida dela. A página Serviços continua listando tudo.",
   "选择侧边栏列出的页面。没有页面的区域会从中移除。服务页面仍会列出全部。"
+ ],
+ "New folder": [
+  "Nova pasta",
+  "新建文件夹"
+ ],
+ "New thread": [
+  "Nova conversa derivada",
+  "新话题"
+ ],
+ "Thread": [
+  "Derivar",
+  "分支"
+ ],
+ "Continue from here in a new thread": [
+  "Continuar daqui em uma nova conversa derivada",
+  "从这里在新话题中继续"
+ ],
+ "Fold threads": [
+  "Recolher",
+  "折叠话题"
+ ],
+ "Show threads": [
+  "Mostrar derivadas",
+  "显示话题"
+ ],
+ "Name of the folder": [
+  "Nome da pasta",
+  "文件夹名称"
+ ],
+ "Rename this folder": [
+  "Renomear esta pasta",
+  "重命名此文件夹"
+ ],
+ "Please confirm": [
+  "Confirme",
+  "请确认"
+ ],
+ "Confirm": [
+  "Confirmar",
+  "确认"
+ ],
+ "OK": [
+  "OK",
+  "确定"
+ ],
+ "All chat settings…": [
+  "Todas as configurações do chat…",
+  "全部聊天设置…"
  ]
 }

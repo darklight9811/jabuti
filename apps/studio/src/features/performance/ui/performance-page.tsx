@@ -1,3 +1,4 @@
+import { confirmAsk } from "@/shared/components/dialogs";
 import { RowActions } from "@/shared/components/row-actions";
 import type { PerfRun } from "@/features/performance/domain/schemas";
 import { PageHeader } from "@/features/shell/ui/page-header";
@@ -111,7 +112,7 @@ export function Performance() {
                         variant="ghost"
                         className="h-7 px-2 text-destructive hover:bg-destructive/15"
                         disabled={del.isPending}
-                        onClick={() => confirm(`Delete the record of ${r.label}?`) && del.mutate({ at: r.at })}
+                        onClick={async () => (await confirmAsk(`Delete the record of ${r.label}?`)) && del.mutate({ at: r.at })}
                       >
                         <Trash2 /> Delete
                       </Button>

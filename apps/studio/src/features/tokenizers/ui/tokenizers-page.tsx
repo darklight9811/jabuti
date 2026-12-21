@@ -1,3 +1,4 @@
+import { confirmAsk } from "@/shared/components/dialogs";
 import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { BarChart3, Play, Plus, Trash2, Upload } from "lucide-react";
@@ -93,7 +94,7 @@ export function Tokenizers() {
                         className="h-7 px-2 text-destructive hover:bg-destructive/15"
                         disabled={del.isPending || t.usedBy.length > 0}
                         title={t.usedBy.length ? "In use by a mixture" : undefined}
-                        onClick={() => confirm(`Remove ${t.id}? Its files stay on disk.`) && del.mutate({ id: t.id })}
+                        onClick={async () => (await confirmAsk(`Remove ${t.id}? Its files stay on disk.`)) && del.mutate({ id: t.id })}
                       >
                         <Trash2 /> Delete
                       </Button>

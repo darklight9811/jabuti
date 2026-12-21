@@ -1,3 +1,4 @@
+import { confirmAsk } from "@/shared/components/dialogs";
 import { RowActions } from "@/shared/components/row-actions";
 import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/components/selection";
 import { NewRun } from "@/features/training/ui/new-run-dialog";
@@ -82,7 +83,7 @@ export function Training() {
                   size="sm"
                   variant="destructive"
                   disabled={stop.isPending}
-                  onClick={() => confirm("Stop and throw away this run's progress? To continue later, use Pause instead.") && stop.mutate({})}
+                  onClick={async () => (await confirmAsk("Stop and throw away this run's progress? To continue later, use Pause instead.")) && stop.mutate({})}
                 >
                   <Square /> Stop
                 </Button>
@@ -152,7 +153,7 @@ export function Training() {
                         variant="ghost"
                         className="h-7 px-2 text-destructive hover:bg-destructive/15"
                         disabled={discard.isPending}
-                        onClick={() => confirm(`Discard the paused run ${r.name}? Its progress is deleted.`) && discard.mutate({ id: r.id })}
+                        onClick={async () => (await confirmAsk(`Discard the paused run ${r.name}? Its progress is deleted.`)) && discard.mutate({ id: r.id })}
                       >
                         <Trash2 /> Discard
                       </Button>
@@ -210,7 +211,7 @@ export function Training() {
                         variant="ghost"
                         className="h-7 px-2 text-destructive hover:bg-destructive/15"
                         disabled={del.isPending}
-                        onClick={() => confirm(`Delete ${r.name}? The file is removed from the server.`) && del.mutate({ name: r.name, kind: r.kind })}
+                        onClick={async () => (await confirmAsk(`Delete ${r.name}? The file is removed from the server.`)) && del.mutate({ name: r.name, kind: r.kind })}
                       >
                         <Trash2 /> Delete
                       </Button>

@@ -1,3 +1,4 @@
+import { confirmAsk } from "@/shared/components/dialogs";
 import { RowActions } from "@/shared/components/row-actions";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -100,7 +101,7 @@ export function McpSettings() {
                             size="sm"
                             variant="ghost"
                             className="h-7 px-2 text-destructive hover:bg-destructive/15"
-                            onClick={() => confirm(`Remove ${s.name}?`) && put(servers.filter((x) => x.id !== s.id))}
+                            onClick={async () => (await confirmAsk(`Remove ${s.name}?`)) && put(servers.filter((x) => x.id !== s.id))}
                           >
                             <Trash2 /> Remove
                           </Button>

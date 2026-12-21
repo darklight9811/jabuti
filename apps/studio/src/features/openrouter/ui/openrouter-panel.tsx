@@ -1,3 +1,4 @@
+import { confirmAsk } from "@/shared/components/dialogs";
 import { type } from "arktype";
 import { Check, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -36,7 +37,12 @@ export function OpenRouter() {
             Save
           </Button>
           {cfg.data?.keySet && (
-            <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive/15" onClick={() => confirm("Remove the saved API key?") && save.mutate({ apiKey: "" })}>
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-destructive hover:bg-destructive/15"
+              onClick={async () => (await confirmAsk("Remove the saved API key?")) && save.mutate({ apiKey: "" })}
+            >
               <Trash2 />
               Remove key
             </Button>

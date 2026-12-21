@@ -1,3 +1,4 @@
+import { confirmAsk } from "@/shared/components/dialogs";
 import { TONE } from "@/features/annotation/domain/schemas";
 import { Link } from "@tanstack/react-router";
 import { Check, Download, GitCompare, Plus, ShieldAlert } from "lucide-react";
@@ -37,7 +38,7 @@ export function Annotation() {
   const instSel = useSelection((a?.instructions ?? []).map((i) => i.id)),
     prefSel = useSelection((a?.preferences ?? []).map((i) => i.id)),
     redSel = useSelection((a?.redteam ?? []).map((i) => i.id));
-  const rm = (kind: string, id: string, what: string) => confirm(`Delete this ${what}?`) && del.mutate({ kind, id });
+  const rm = async (kind: string, id: string, what: string) => (await confirmAsk(`Delete this ${what}?`)) && del.mutate({ kind, id });
   return (
     <div className="space-y-6">
       <PageHeader

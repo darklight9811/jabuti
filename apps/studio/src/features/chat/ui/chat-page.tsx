@@ -1,11 +1,13 @@
+import { confirmAsk, promptAsk } from "@/shared/components/dialogs";
 import { Logo } from "@/shared/components/logo";
 import { Link } from "@tanstack/react-router";
-import { ArrowUp, BookOpen, Brain, Code2, MessageSquare, MessagesSquare, Paperclip, Pencil, Plug, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, Wrench, X } from "lucide-react";
+import { ArrowUp, BookOpen, Check, Brain, Code2, Cpu, FolderPlus, GitBranch, MessagesSquare, Paperclip, Pencil, Plug, Plus, RotateCcw, Search, SlidersHorizontal, Wrench, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { CopyButton } from "@/shared/components/copy-button";
 import { DocsButton } from "@/features/shell/ui/docs-button";
 import { Resizer, useWidth } from "@/shared/components/resizer";
 import { Button } from "@/shared/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Input } from "@/shared/ui/input";
 import { NativeSelect } from "@/shared/ui/native-select";
 import { CHAT_RAIL, NAV_FOLDED, setFlag, useFlag } from "@/shared/lib/flag";
@@ -15,7 +17,8 @@ import { useStoredChats } from "@/features/chat/io/hooks";
 import { generate, searchData } from "@/features/chat/io/query";
 import { loadSettings, saveSettings, loadBase } from "@/features/chat/io/settings";
 import { chatStore } from "@/features/chat/io/store";
-import { byGroup } from "@/features/chat/helpers/groups";
+import { saveFolders, useFolders } from "@/features/chat/io/folders";
+import { ChatTree } from "@/features/chat/ui/chat-tree";
 import { attach } from "@/features/chat/helpers/media";
 import { clean, splitThink, parseCall, toolBlock, partsOf, cleanTitle, compactPrompt, summaryOf, usageOf } from "@/features/chat/helpers/prompt";
 import { Attachment } from "@/features/chat/ui/attachment";
@@ -68,6 +71,7 @@ export function ChatPage() {
       });
   const [chats, setChats] = useState<Chat[]>([]),
     ref = useRef<Chat[]>([]),
+    folders = useFolders(),
     [activeId, setActiveId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null),
     [naming, setNaming] = useState<string | null>(null),
@@ -296,7 +300,7 @@ export function ChatPage() {
       setChats(ref.current);
       void chatStore.put(c);
       setActiveId(id);
-    } else patch(id, (c) => ({ ...c, msgs: [...c.msgs, msg] }));
+    } else patch(id, (c) => ({ ...c, msgs: [...c.msgs, msg], ...(c.msgs.length ? {} : { title: (text || files[0]?.name || c.title).slice(0, 40) }) }));
     setFiles([]);
     setDraft("");
     idx.current = -1;
@@ -316,15 +320,39 @@ export function ChatPage() {
         (e: Error) => setFileErr(e.message),
       );
   };
-  const remove = (c: Chat) => {
-    if (!confirm(`Delete "${c.title}"?`)) return;
+  /** Put a chat under another chat (as a thread), under a folder, or at the top. The list order is by activity, so this does not count as one. */
+  const moveChat = (id: string, to?: string) => {
+    const cur = ref.current.find((c) => c.id === id);
+    if (!cur) return;
+    const next = { ...cur, parent: to };
+    ref.current = ref.current.map((c) => (c.id === id ? next : c));
+    setChats(ref.current);
+    void chatStore.put(next);
+  };
+  /** A thread: a new chat under `from`, holding its messages up to and including `upTo` (none: an empty one). */
+  const thread = (from: Chat, upTo?: string) => {
+    const cut = upTo ? from.msgs.findIndex((m) => m.id === upTo) + 1 : 0,
+      c: Chat = { id: uid(), title: cut ? from.title : "New thread", at: Date.now(), msgs: from.msgs.slice(0, cut), parent: from.id, ...(cut ? { titled: true } : {}) };
+    ref.current = [c, ...ref.current];
+    setChats(ref.current);
+    void chatStore.put(c);
+    setActiveId(c.id);
+  };
+  const newFolder = async () => {
+    const name = (await promptAsk("Name of the folder"))?.trim();
+    if (name) saveFolders([...folders, { id: uid(), name }]);
+  };
+  const remove = async (c: Chat) => {
+    if (!(await confirmAsk(`Delete "${c.title}"?${ref.current.some((x) => x.parent === c.id) ? " Its threads move up one level." : ""}`))) return;
+    // its threads take its place
+    ref.current.filter((x) => x.parent === c.id).forEach((x) => moveChat(x.id, c.parent));
     ref.current = ref.current.filter((x) => x.id !== c.id);
     setChats(ref.current);
     void chatStore.del(c.id);
     if (activeId === c.id) newChat();
   };
-  const rename = (c: Chat) => {
-    const t = prompt("Rename this chat", c.title)?.trim();
+  const rename = async (c: Chat) => {
+    const t = (await promptAsk("Rename this chat", c.title))?.trim();
     if (t) patch(c.id, (x) => ({ ...x, title: t, titled: true }));
   };
   const keys = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -343,47 +371,46 @@ export function ChatPage() {
       setDraft(idx.current < 0 ? stash.current : past[idx.current]!);
     }
   };
-  const shown = chats.filter((c) => c.title.toLowerCase().includes(q.trim().toLowerCase()));
   const nTools = toolList.length;
+  /** The models that can answer, as the settings dialog lists them. */
+  const models = [
+    { value: "latest", label: "latest run" },
+    ...(data?.training ? [{ value: "training", label: "run in progress" }] : []),
+    ...(data?.adapters ?? []).map((a) => ({ value: `adapter:${a.name}`, label: `adapter ${a.name}` })),
+    ...(data?.runs ?? []).map((r) => ({ value: `run:${r}`, label: `run ${r}` })),
+    ...(data?.bases ?? []).map((b) => ({ value: `base:${b}`, label: `base ${b}` })),
+  ];
+  /** The helpers under the message box: what each does, and whether it can be turned on now. */
+  const helpers = [
+    { key: "rag", label: "Search", icon: <Search />, disabled: !textSources.length, title: textSources.length ? "Search my text datasets before answering" : "Add a text dataset first" },
+    { key: "think", label: "Think", icon: <Brain />, disabled: false, title: "Write reasoning before the answer" },
+    { key: "tools", label: "Tools", icon: <Wrench />, disabled: !haveServers, title: haveServers ? "Let the model call MCP tools" : "Add an MCP server in Settings" },
+    { key: "code", label: "Code", icon: <Code2 />, disabled: !haveServers, title: "Let the model write and run TypeScript, in a sandbox in this page" },
+  ] as const;
 
   return (
     <div className="flex h-full min-h-0">
       <aside className={`${hidden ? "md:hidden" : "md:flex"} hidden shrink-0 flex-col gap-3 border-r pr-3 md:w-[var(--rail)]`} style={{ "--rail": `${rail.w}px` } as React.CSSProperties}>
-        <Button onClick={newChat} disabled={!active}>
-          <Plus /> New chat
-        </Button>
+        <div className="flex gap-2">
+          <Button className="flex-1" onClick={newChat} disabled={!active}>
+            <Plus /> New chat
+          </Button>
+          <Button variant="outline" size="icon" title="New folder" aria-label="New folder" onClick={newFolder}>
+            <FolderPlus />
+          </Button>
+        </div>
         <div className="relative">
           <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
           <Input className="h-9 pl-8" placeholder="Search chats" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto [color-scheme:dark]">
           {!chats.length && <p className="px-1 text-xs text-muted-foreground">Your conversations will be listed here.</p>}
-          {byGroup(shown).map(([g, list]) => (
-            <div key={g}>
-              <h3 className="mb-1 px-2 text-[11px] font-medium tracking-widest text-muted-foreground uppercase">{g}</h3>
-              {list.map((c) => (
-                <div key={c.id} className={`group flex items-center rounded-lg border-l-2 hover:bg-accent ${c.id === activeId ? "border-primary bg-accent" : "border-transparent"}`}>
-                  <button onClick={() => setActiveId(c.id)} className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left text-sm">
-                    <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="truncate">{c.title}</span>
-                    {naming === c.id && <span className="ml-auto">{dots}</span>}
-                  </button>
-                  <button
-                    aria-label={`Delete ${c.title}`}
-                    className="mr-1 rounded-md p-1.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-destructive focus-visible:opacity-100"
-                    onClick={() => remove(c)}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          ))}
+          <ChatTree chats={chats} folders={folders} q={q} activeId={activeId} naming={naming} dots={dots} onOpen={setActiveId} onDelete={remove} onThread={(c) => thread(c)} onMoveChat={moveChat} />
         </div>
       </aside>
 
       {!hidden && <Resizer width={rail.w} onChange={rail.set} onReset={rail.reset} label="Resize the chat list" />}
-      <section className={`flex min-w-0 flex-1 flex-col ${hidden ? "md:pl-0" : ""}`}>
+      <section className={`flex min-w-0 flex-1 flex-col ${hidden ? "" : "md:pl-8"}`}>
         <header className="flex items-center gap-2 border-b pb-3">
           <Button
             size="icon"
@@ -430,9 +457,6 @@ export function ChatPage() {
               onCompact={() => compactNow()}
               onUndo={() => active && patch(active.id, ({ compacted: _, ...c }) => c)}
             />
-            <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => setDlg("settings")}>
-              <SlidersHorizontal /> <span className="hidden lg:inline">Settings</span>
-            </Button>
             <DocsButton />
           </div>
         </header>
@@ -544,6 +568,11 @@ export function ChatPage() {
                       <div className="flex items-center gap-1 text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                         <span>{new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
                         {!!m.text && <CopyButton text={m.text} />}
+                        {active && !busy && m.role === "assistant" && !!m.text && (
+                          <Button size="sm" variant="ghost" className="h-7 px-2" title="Continue from here in a new thread" onClick={() => thread(active, m.id)}>
+                            <GitBranch /> Thread
+                          </Button>
+                        )}
                         {tail && !busy && can && (
                           <Button size="sm" variant="ghost" className="h-7 px-2" onClick={retry}>
                             <RotateCcw /> Retry
@@ -632,30 +661,51 @@ export function ChatPage() {
               >
                 <Paperclip />
               </Button>
-              <Chip
-                on={st.rag}
-                icon={<Search />}
-                disabled={!textSources.length}
-                title={textSources.length ? "Search my text datasets before answering" : "Add a text dataset first"}
-                onClick={() => set({ rag: !st.rag })}
-              >
-                Search
-              </Chip>
-              <Chip on={st.think} icon={<Brain />} title="Write reasoning before the answer" onClick={() => set({ think: !st.think })}>
-                Think
-              </Chip>
-              <Chip
-                on={st.tools}
-                icon={<Wrench />}
-                disabled={!haveServers}
-                title={haveServers ? "Let the model call MCP tools" : "Add an MCP server in Settings"}
-                onClick={() => set({ tools: !st.tools })}
-              >
-                Tools{st.tools && tools.isSuccess ? ` (${nTools})` : ""}
-              </Chip>
-              <Chip on={st.code} icon={<Code2 />} disabled={!haveServers} title="Let the model write and run TypeScript, in a sandbox in this page" onClick={() => set({ code: !st.code })}>
-                Code
-              </Chip>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant="ghost" className="h-8 px-2" aria-label="Chat settings" title="Chat settings">
+                    <SlidersHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" align="start" className="w-72">
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      <Cpu />
+                      <span className="shrink-0">Model</span>
+                      <span className="ml-auto max-w-32 truncate text-xs text-muted-foreground">{models.find((m) => m.value === model)?.label}</span>
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                      {models.map((m) => (
+                        <DropdownMenuItem key={m.value} onSelect={() => set({ model: m.value })}>
+                          <span className="flex-1 truncate">{m.label}</span>
+                          {model === m.value && <Check className="text-primary" />}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                  <div className="my-1 h-px bg-border" />
+                  {helpers.map((h) => (
+                    // a toggle: the menu stays open so several can be set at once
+                    <DropdownMenuItem key={h.key} disabled={h.disabled} title={h.title} onSelect={(e) => (e.preventDefault(), set({ [h.key]: !st[h.key] }))} className="items-start">
+                      <span className="mt-0.5 [&_svg]:size-4">{h.icon}</span>
+                      <span className="grid flex-1">
+                        <span>{h.label}</span>
+                        <span className="text-xs text-muted-foreground">{h.title}</span>
+                      </span>
+                      {st[h.key] && <Check className="mt-0.5 text-primary" />}
+                    </DropdownMenuItem>
+                  ))}
+                  <div className="my-1 h-px bg-border" />
+                  <DropdownMenuItem onSelect={() => setDlg("settings")}>
+                    <SlidersHorizontal /> All chat settings…
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              {helpers
+                .filter((h) => st[h.key])
+                .map((h) => (
+                  <Chip key={h.key} on icon={h.icon} onClick={() => set({ [h.key]: false })} title={`Turn off: ${h.label}${h.key === "tools" && tools.isSuccess ? ` (${nTools})` : ""}`} />
+                ))}
               <Button className="ml-auto size-9 rounded-full p-0" aria-label="Send" disabled={!can || !!busy || (!draft.trim() && !files.length)} onClick={() => send()}>
                 <ArrowUp />
               </Button>

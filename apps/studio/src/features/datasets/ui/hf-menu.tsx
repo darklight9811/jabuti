@@ -1,3 +1,4 @@
+import { confirmAsk } from "@/shared/components/dialogs";
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Settings, Trash2, Upload } from "lucide-react";
@@ -15,23 +16,23 @@ export function HfMenu({ id, streamed, license }: { id: string; streamed: boolea
     copy = useStartHfImport(),
     stream = useSwitchToStream(),
     [exporting, setExporting] = useState(false);
-  const toCopy = () => {
+  const toCopy = async () => {
     if (!src?.dataset || !src.config || !src.split) return;
     if (
-      !confirm(
+      !(await confirmAsk(
         `Copy ${src.dataset} (${src.config}/${src.split}) into the workspace? The text is stored on the model server's disk. It keeps streaming until the copy is done; follow it under Datasets.`,
-      )
+      ))
     )
       return;
     copy.mutate({ name: id, dataset: src.dataset, config: src.config, split: src.split, column: src.column ?? "", license: license ?? undefined, replace: true } as never, {
       onSuccess: () => void go({ to: "/datasets" }),
     });
   };
-  const toStream = () =>
-    confirm(
+  const toStream = async () =>
+    (await confirmAsk(
       `Switch ${id} back to streaming from Hugging Face?\n\nEverything stored locally for it is DELETED: the copied files, and any entry you added, edited or removed since. Only what Hugging Face holds remains, read live while training. A copy made with a row limit would come back as the whole split if you copy it again.`,
-    ) && stream.mutate({ name: id } as never);
-  const remove = () => confirm(`Remove ${id} from the workspace?${streamed ? "" : " Its files stay on disk."}`) && (removeSource(id), void go({ to: "/entries" }));
+    )) && stream.mutate({ name: id } as never);
+  const remove = async () => (await confirmAsk(`Remove ${id} from the workspace?${streamed ? "" : " Its files stay on disk."}`)) && (removeSource(id), void go({ to: "/entries" }));
   return (
     <>
       <DropdownMenu>

@@ -1,3 +1,4 @@
+import { confirmAsk } from "@/shared/components/dialogs";
 import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -88,7 +89,7 @@ export function EntriesPage() {
                       size="sm"
                       variant="ghost"
                       className="h-7 px-2 text-destructive hover:bg-destructive/15"
-                      onClick={() => confirm(`Remove source ${d.id}? Its files stay on disk.`) && removeSource(d.id)}
+                      onClick={async () => (await confirmAsk(`Remove source ${d.id}? Its files stay on disk.`)) && removeSource(d.id)}
                     >
                       <Trash2 /> Delete
                     </Button>
