@@ -13,6 +13,9 @@ import { themeOf, themeVars } from "@/features/shell/domain/theme";
 import { Onboarding } from "@/features/onboarding/ui/onboarding";
 import { AuthGate } from "@/features/auth/ui/gate";
 
+const RAIL = 64,
+  FOLD_BELOW = 110;
+
 /** The frame of every page: sidebar, content, and the onboarding gate until a model server is chosen. */
 export function AppShell() {
   const [menu, setMenu] = useState(false),
@@ -44,7 +47,20 @@ export function AppShell() {
             </div>
             {folded && <IconRail onExpand={() => fold(false)} />}
             <Sidebar open={menu} onNavigate={() => setMenu(false)} width={nav.w} onFold={() => fold(true)} folded={folded} />
-            {!folded && <Resizer width={nav.w} onChange={nav.set} onReset={nav.reset} label="Resize the sidebar" />}
+            <Resizer
+              width={folded ? RAIL : nav.w}
+              onChange={(raw) => {
+                // dragging the edge past the sidebar's minimum folds it to the icon column; dragging it back out opens it again
+                if (raw < FOLD_BELOW) return folded || fold(true);
+                if (folded) fold(false);
+                nav.set(raw);
+              }}
+              onReset={() => {
+                if (folded) fold(false);
+                nav.reset();
+              }}
+              label="Resize the sidebar"
+            />
             <main style={themeVars(theme)} className={`${menu ? "hidden md:block" : ""} min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-8 md:py-6`}>
               <Outlet />
             </main>
