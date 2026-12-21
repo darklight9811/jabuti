@@ -1,12 +1,16 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Search } from "lucide-react";
+import { Globe, LogOut, Search, Settings } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { CATEGORIES } from "@/features/shell/domain/theme";
+import { signOut } from "@/features/auth/io/hooks";
+import { COMMUNITY_URL } from "@/shared/components/community-link";
 import { Logo } from "@/shared/components/logo";
 import { ThemeIcon } from "@/shared/components/theme-icon";
 import { Input } from "@/shared/ui/input";
 import { useRecent } from "@/shared/lib/recent";
+
+const tab = "inline-flex items-center gap-1.5 border-b-2 border-transparent pb-2 font-medium transition-colors hover:border-primary hover:text-foreground [&_svg]:size-4";
 
 /** Every page of the three areas as a card with what it does. The search matches a card's name, description and area. */
 export function Services() {
@@ -25,7 +29,18 @@ export function Services() {
       <Link to="/" title="Home" aria-label="Home" className="mx-auto mb-2 block w-fit">
         <Logo className="size-16" />
       </Link>
-      <PageHeader crumbs={[{ label: "Services" }]} title="Services" description="Everything the studio does, by area. Pick one to open it." />
+      <PageHeader crumbs={[]} title="Services" description="Everything the studio does, by area. Pick one to open it." />
+      <nav className="mx-auto flex w-fit items-center gap-6 border-b text-sm text-muted-foreground">
+        <Link to="/settings" className={tab}>
+          <Settings /> Settings
+        </Link>
+        <a href={COMMUNITY_URL} target="_blank" rel="noreferrer" className={tab}>
+          <Globe /> Community website
+        </a>
+        <button onClick={() => void signOut()} className={tab}>
+          <LogOut /> Sign out
+        </button>
+      </nav>
       <div className="relative mx-auto max-w-xl">
         <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
         <Input

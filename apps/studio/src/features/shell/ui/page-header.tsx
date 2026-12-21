@@ -20,7 +20,7 @@ export function PageHeader({ crumbs, title, description, children }: { crumbs: C
           </span>
         )}
         <div className="grid min-w-0 gap-1.5">
-          <Breadcrumb items={crumbs[0]?.label === "Services" || crumbs[0]?.label === "Home" ? crumbs : [{ label: "Services", to: "/services" }, ...crumbs]} />
+          {crumbs.length > 0 && <Breadcrumb items={crumbs[0]?.label === "Services" || crumbs[0]?.label === "Home" ? crumbs : [{ label: "Services", to: "/services" }, ...crumbs]} />}
           <h1 className="text-3xl font-bold">{title}</h1>
           {description && <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">{description}</p>}
         </div>
