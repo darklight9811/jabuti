@@ -249,6 +249,12 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
                 <div className="grid grid-cols-2 gap-4">
                   {num("rank", "LoRA rank", "0 trains all weights. Above 0 trains a small adapter on the base model.")}
                   {num("alpha", "Alpha", "LoRA scale, or distillation weight when a teacher is set.")}
+                  {num(
+                    "kvRank",
+                    "Latent attention: key/value width",
+                    "0 keeps full keys and values. A number (say half the width) shares one small latent per token across heads: fewer parameters and a much smaller decoding cache.",
+                  )}
+                  {num("qRank", "Latent attention: query width", "With latent attention, also squeeze the queries through this width. 0 leaves them full.")}
                 </div>
               </section>
               <details className="grid gap-4 rounded-md border p-3">

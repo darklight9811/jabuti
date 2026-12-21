@@ -4123,6 +4123,22 @@
   "Maior que a do modelo inicial: o treino a amplia.",
   "超过起始模型的长度时，训练会扩展它。"
  ],
+ "Latent attention: key/value width": [
+  "Atenção latente: largura de chave/valor",
+  "潜在注意力：键/值宽度"
+ ],
+ "0 keeps full keys and values. A number (say half the width) shares one small latent per token across heads: fewer parameters and a much smaller decoding cache.": [
+  "0 mantém chaves e valores completos. Um número (digamos, metade da largura) compartilha um latente pequeno por token entre as cabeças: menos parâmetros e um cache de decodificação bem menor.",
+  "0 表示保留完整的键和值。填写数字（比如宽度的一半）会让各个头共享每个词元的一个小潜变量：参数更少，解码缓存小得多。"
+ ],
+ "Latent attention: query width": [
+  "Atenção latente: largura da consulta",
+  "潜在注意力：查询宽度"
+ ],
+ "With latent attention, also squeeze the queries through this width. 0 leaves them full.": [
+  "Com atenção latente, comprime também as consultas por essa largura. 0 deixa as consultas completas.",
+  "使用潜在注意力时，也让查询经过这个宽度压缩。0 表示保持完整。"
+ ],
  "Local attention (tokens)": [
   "Atenção local (tokens)",
   "局部注意力（词元）"

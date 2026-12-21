@@ -71,11 +71,11 @@ export const pick = (logits: Float32Array, temp: number, topK: number, r: () => 
 /** `generate` for latent-attention models (`cfg.mla`) with a latent cache: each new token costs one step over the cached latents instead of a forward over the whole window. Same tokens as `generate` for the same seed; models without MLA, or runs longer than `ctx`, fall back to it. */
 export const generateCached = (model: GPT, prompt: Int32Array, o: SampleOpts) => {
   const mla = model.cfg.mla,
-    { ctx, layers } = model.cfg;
-  if (!mla || model.cfg.rope || model.cfg.span || prompt.length + o.n > ctx || !prompt.length) return generate(model, prompt, o);
+    { ctx } = model.cfg;
+  if (!mla || model.cfg.span || prompt.length + o.n > ctx || !prompt.length) return generate(model, prompt, o);
   const { temperature = 1, topK = 0, seed = 1 } = o,
     r = rng(seed),
-    cache = Array.from({ length: layers }, () => new Float32Array(ctx * mla.kvRank)),
+    cache = model.newLatentCache(),
     out: number[] = [];
   let logits: Float32Array = new Float32Array(0);
   prompt.forEach((id, pos) => (logits = model.stepMLA(id, pos, cache)));

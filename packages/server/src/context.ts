@@ -23,6 +23,12 @@ import { loadCheckpoint, saveCheckpoint } from "./features/training/index.ts";
 import { levelOf, levelSteps } from "./features/training/helpers/levels.ts";
 import { loadPaused, removePaused, savePaused, type PausedRun } from "./features/training/io/paused.ts";
 
+/** Latent attention sizes for a model `dim` wide: keys and values share a latent about half the width (the query bottleneck is off: it saves no decoding cache and measured worse early), in steps the GPU tiles like. */
+export const defaultMla = (dim: number) => {
+  const g = dim >= 256 ? 32 : 8,
+    at = (f: number) => Math.max(8, Math.round((dim * f) / g) * g);
+  return { kvRank: at(0.5), qRank: 0 };
+};
 export const json = (x: unknown, status = 200) => Response.json(x, { status });
 
 /** JSON API. Also hosts the coordinator of the running job, so external workers can join the same port. */
@@ -368,6 +374,11 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     const ctx = +b.ctx,
       probe = { vocab: await probeVocab({ sources: w.sources, mixture: mix, tokenizers: w.tokenizers, ctx, cache: process.env.JABUTI_TOKENS }) };
     const rank = +b.rank || 0;
+    // a new model gets rotary positions and latent attention unless the request says otherwise (rope: false, kvRank: 0); rotary needs an even head width
+    const rope = b.rope === undefined ? (+b.dim / +b.heads) % 2 === 0 : !!b.rope,
+      sizes = defaultMla(+b.dim),
+      kvRank = b.kvRank === undefined ? sizes.kvRank : +b.kvRank,
+      qRank = b.qRank === undefined ? sizes.qRank : +b.qRank;
     // a resumed run has its own weights, so it only needs the base back to put a LoRA adapter on
     // "run:<id>" continues from a finished run, a plain name from a base model
     const from = b.init && (String(b.init).startsWith("run:") ? String(b.init) : `base:${b.init}`);
@@ -378,7 +389,16 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
       ? { ...resume.run.model }
       : base
         ? { ...base.model.cfg, ...(rank ? { lora: { rank, alpha: +b.alpha || rank * 2, targets: ["q", "v", "w1", "w2"] as ("q" | "v" | "w1" | "w2")[] } } : {}) }
-        : { vocab: probe.vocab, ctx, dim: +b.dim, heads: +b.heads, layers: +b.layers, ...(b.rope ? { rope: true } : {}), ...(+b.span ? { span: +b.span } : {}) };
+        : {
+            vocab: probe.vocab,
+            ctx,
+            dim: +b.dim,
+            heads: +b.heads,
+            layers: +b.layers,
+            ...(rope ? { rope: true } : {}),
+            ...(+b.span ? { span: +b.span } : {}),
+            ...(kvRank ? { mla: { kvRank, ...(qRank ? { qRank } : {}) } } : {}),
+          };
     // low memory: recompute blocks and single heads in backward, and run the batch one sequence at a time (slower, but long windows fit small GPUs and RAM)
     const lean = !!b.lowMem,
       micro = Math.floor(+b.microBatch) || (lean ? 1 : 0);
