@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useHfCard, useHfSample } from "@/features/datasets/io/hooks";
 import { Markdown } from "@/features/chat/ui/markdown";
 
@@ -35,14 +36,36 @@ export function HfAbout({ id, dataset, streamed }: { id: string; dataset: string
           ) : sample.isError ? (
             <p className="text-sm text-destructive">{sample.error.message}</p>
           ) : (
-            sample.data.rows.map((r, i) => (
-              <pre key={i} className="max-h-40 overflow-auto whitespace-pre-wrap break-words border-b py-2 font-mono text-xs last:border-0">
-                {r}
-              </pre>
-            ))
+            <ol className="space-y-3">
+              {sample.data.rows.map((r, i) => (
+                <Row key={i} n={i + 1} text={r} />
+              ))}
+            </ol>
           )}
         </section>
       )}
     </div>
+  );
+}
+
+/** One sample row: numbered, readable, and folded to a few lines until opened. */
+function Row({ n, text }: { n: number; text: string }) {
+  const [open, setOpen] = useState(false),
+    long = text.length > 320 || text.split("\n").length > 5;
+  return (
+    <li className="flex gap-3">
+      <span className="w-5 shrink-0 pt-0.5 text-right font-mono text-xs text-muted-foreground tabular-nums">{n}</span>
+      <div className="min-w-0 flex-1 rounded-lg bg-muted/60 px-3 py-2">
+        <p className={`text-sm leading-relaxed whitespace-pre-wrap break-words ${open || !long ? "" : "line-clamp-4"}`}>{text}</p>
+        <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
+          <span>{text.length.toLocaleString()} characters</span>
+          {long && (
+            <button type="button" className="hover:text-foreground" onClick={() => setOpen(!open)}>
+              {open ? "Show less" : "Show more"}
+            </button>
+          )}
+        </div>
+      </div>
+    </li>
   );
 }

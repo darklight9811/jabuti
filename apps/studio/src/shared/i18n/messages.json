@@ -4566,5 +4566,17 @@
  "Loading from Hugging Face…": [
   "Carregando do Hugging Face…",
   "正在从 Hugging Face 加载…"
+ ],
+ "characters": [
+  "caracteres",
+  "个字符"
+ ],
+ "Show more": [
+  "Mostrar mais",
+  "显示更多"
+ ],
+ "Show less": [
+  "Mostrar menos",
+  "收起"
  ]
 }
