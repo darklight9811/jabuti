@@ -7,7 +7,10 @@ export type Ctx = { kind: "data" | "tool"; label: string; text: string };
 export type Call = { server: string; tool: string; args: unknown; result: string; isError: boolean };
 export type Msg = { id: string; role: "user" | "assistant"; text: string; at: number; files?: Att[]; context?: Ctx[]; reasoning?: string; calls?: Call[]; error?: string; note?: string };
 export type Compacted = { upTo: number; summary: string; written: boolean };
-export type Chat = { id: string; title: string; at: number; msgs: Msg[]; titled?: boolean; compacted?: Compacted; usage?: { ratio: number; ctx: number } }; // compacted: the model gets `summary` instead of the first `upTo` messages (`written` by it, or cut from them). usage: tokens per prompt character and the window, as the last reply measured them. titled: the model (or you) already chose the name
+/** A folder of the chat list; `parent` is another folder. `closed`: shown folded. */
+export type Folder = { id: string; name: string; parent?: string; closed?: boolean };
+/** `parent`: the chat this one is a thread of, or the folder it is in. */
+export type Chat = { id: string; title: string; at: number; msgs: Msg[]; parent?: string; titled?: boolean; compacted?: Compacted; usage?: { ratio: number; ctx: number } }; // compacted: the model gets `summary` instead of the first `upTo` messages (`written` by it, or cut from them). usage: tokens per prompt character and the window, as the last reply measured them. titled: the model (or you) already chose the name
 
 export type Settings = {
   model: string;

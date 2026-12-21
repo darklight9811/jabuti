@@ -1,6 +1,6 @@
 import { Logo } from "@/shared/components/logo";
 import { Link } from "@tanstack/react-router";
-import { ArrowUp, BookOpen, Brain, Code2, MessageSquare, MessagesSquare, Paperclip, Pencil, Plug, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, Wrench, X } from "lucide-react";
+import { ArrowUp, BookOpen, Brain, Code2, FolderPlus, GitBranch, MessagesSquare, Paperclip, Pencil, Plug, Plus, RotateCcw, Search, SlidersHorizontal, Wrench, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { CopyButton } from "@/shared/components/copy-button";
 import { DocsButton } from "@/features/shell/ui/docs-button";
@@ -15,7 +15,8 @@ import { useStoredChats } from "@/features/chat/io/hooks";
 import { generate, searchData } from "@/features/chat/io/query";
 import { loadSettings, saveSettings, loadBase } from "@/features/chat/io/settings";
 import { chatStore } from "@/features/chat/io/store";
-import { byGroup } from "@/features/chat/helpers/groups";
+import { saveFolders, useFolders } from "@/features/chat/io/folders";
+import { ChatTree } from "@/features/chat/ui/chat-tree";
 import { attach } from "@/features/chat/helpers/media";
 import { clean, splitThink, parseCall, toolBlock, partsOf, cleanTitle, compactPrompt, summaryOf, usageOf } from "@/features/chat/helpers/prompt";
 import { Attachment } from "@/features/chat/ui/attachment";
@@ -68,6 +69,7 @@ export function ChatPage() {
       });
   const [chats, setChats] = useState<Chat[]>([]),
     ref = useRef<Chat[]>([]),
+    folders = useFolders(),
     [activeId, setActiveId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null),
     [naming, setNaming] = useState<string | null>(null),
@@ -296,7 +298,7 @@ export function ChatPage() {
       setChats(ref.current);
       void chatStore.put(c);
       setActiveId(id);
-    } else patch(id, (c) => ({ ...c, msgs: [...c.msgs, msg] }));
+    } else patch(id, (c) => ({ ...c, msgs: [...c.msgs, msg], ...(c.msgs.length ? {} : { title: (text || files[0]?.name || c.title).slice(0, 40) }) }));
     setFiles([]);
     setDraft("");
     idx.current = -1;
@@ -316,8 +318,32 @@ export function ChatPage() {
         (e: Error) => setFileErr(e.message),
       );
   };
+  /** Put a chat under another chat (as a thread), under a folder, or at the top. The list order is by activity, so this does not count as one. */
+  const moveChat = (id: string, to?: string) => {
+    const cur = ref.current.find((c) => c.id === id);
+    if (!cur) return;
+    const next = { ...cur, parent: to };
+    ref.current = ref.current.map((c) => (c.id === id ? next : c));
+    setChats(ref.current);
+    void chatStore.put(next);
+  };
+  /** A thread: a new chat under `from`, holding its messages up to and including `upTo` (none: an empty one). */
+  const thread = (from: Chat, upTo?: string) => {
+    const cut = upTo ? from.msgs.findIndex((m) => m.id === upTo) + 1 : 0,
+      c: Chat = { id: uid(), title: cut ? from.title : "New thread", at: Date.now(), msgs: from.msgs.slice(0, cut), parent: from.id, ...(cut ? { titled: true } : {}) };
+    ref.current = [c, ...ref.current];
+    setChats(ref.current);
+    void chatStore.put(c);
+    setActiveId(c.id);
+  };
+  const newFolder = () => {
+    const name = prompt("Name of the folder")?.trim();
+    if (name) saveFolders([...folders, { id: uid(), name }]);
+  };
   const remove = (c: Chat) => {
-    if (!confirm(`Delete "${c.title}"?`)) return;
+    if (!confirm(`Delete "${c.title}"?${ref.current.some((x) => x.parent === c.id) ? " Its threads move up one level." : ""}`)) return;
+    // its threads take its place
+    ref.current.filter((x) => x.parent === c.id).forEach((x) => moveChat(x.id, c.parent));
     ref.current = ref.current.filter((x) => x.id !== c.id);
     setChats(ref.current);
     void chatStore.del(c.id);
@@ -343,42 +369,26 @@ export function ChatPage() {
       setDraft(idx.current < 0 ? stash.current : past[idx.current]!);
     }
   };
-  const shown = chats.filter((c) => c.title.toLowerCase().includes(q.trim().toLowerCase()));
   const nTools = toolList.length;
 
   return (
     <div className="flex h-full min-h-0">
       <aside className={`${hidden ? "md:hidden" : "md:flex"} hidden shrink-0 flex-col gap-3 border-r pr-3 md:w-[var(--rail)]`} style={{ "--rail": `${rail.w}px` } as React.CSSProperties}>
-        <Button onClick={newChat} disabled={!active}>
-          <Plus /> New chat
-        </Button>
+        <div className="flex gap-2">
+          <Button className="flex-1" onClick={newChat} disabled={!active}>
+            <Plus /> New chat
+          </Button>
+          <Button variant="outline" size="icon" title="New folder" aria-label="New folder" onClick={newFolder}>
+            <FolderPlus />
+          </Button>
+        </div>
         <div className="relative">
           <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
           <Input className="h-9 pl-8" placeholder="Search chats" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto [color-scheme:dark]">
           {!chats.length && <p className="px-1 text-xs text-muted-foreground">Your conversations will be listed here.</p>}
-          {byGroup(shown).map(([g, list]) => (
-            <div key={g}>
-              <h3 className="mb-1 px-2 text-[11px] font-medium tracking-widest text-muted-foreground uppercase">{g}</h3>
-              {list.map((c) => (
-                <div key={c.id} className={`group flex items-center rounded-lg border-l-2 hover:bg-accent ${c.id === activeId ? "border-primary bg-accent" : "border-transparent"}`}>
-                  <button onClick={() => setActiveId(c.id)} className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left text-sm">
-                    <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="truncate">{c.title}</span>
-                    {naming === c.id && <span className="ml-auto">{dots}</span>}
-                  </button>
-                  <button
-                    aria-label={`Delete ${c.title}`}
-                    className="mr-1 rounded-md p-1.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-destructive focus-visible:opacity-100"
-                    onClick={() => remove(c)}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          ))}
+          <ChatTree chats={chats} folders={folders} q={q} activeId={activeId} naming={naming} dots={dots} onOpen={setActiveId} onDelete={remove} onThread={(c) => thread(c)} onMoveChat={moveChat} />
         </div>
       </aside>
 
@@ -544,6 +554,11 @@ export function ChatPage() {
                       <div className="flex items-center gap-1 text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                         <span>{new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
                         {!!m.text && <CopyButton text={m.text} />}
+                        {active && !busy && m.role === "assistant" && !!m.text && (
+                          <Button size="sm" variant="ghost" className="h-7 px-2" title="Continue from here in a new thread" onClick={() => thread(active, m.id)}>
+                            <GitBranch /> Thread
+                          </Button>
+                        )}
                         {tail && !busy && can && (
                           <Button size="sm" variant="ghost" className="h-7 px-2" onClick={retry}>
                             <RotateCcw /> Retry
