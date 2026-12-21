@@ -3,7 +3,7 @@ import { type } from "arktype";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Field } from "@/shared/components/field";
 import { Chat, Settings } from "@/features/chat/domain/types";
 import { loadBase } from "@/features/chat/io/settings";
@@ -38,7 +38,7 @@ export function ChatSettings({
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Model">
-            <NativeSelect className="h-9" value={st.model} onChange={(e) => set({ model: e.target.value })}>
+            <Select className="h-9" value={st.model} onChange={(e) => set({ model: e.target.value })}>
               <option value="latest">latest run</option>
               {state?.training && <option value="training">run in progress</option>}
               {state?.adapters.map((a) => (
@@ -56,7 +56,7 @@ export function ChatSettings({
                   base {b}
                 </option>
               ))}
-            </NativeSelect>
+            </Select>
           </Field>
           <Field label="Max tokens">
             <Input type="number" min={1} max={2000} value={st.n} onChange={(e) => set({ n: e.target.value })} />

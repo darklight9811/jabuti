@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Textarea } from "@/shared/ui/textarea";
 import { useFields } from "@/shared/lib/form";
 import { Field } from "@/shared/components/field";
@@ -55,10 +55,10 @@ export function ServerDialog({
             <Input placeholder="Files" {...f.bind("name")} />
           </Field>
           <Field label="Kind">
-            <NativeSelect className="h-9" {...f.bind("transport")}>
+            <Select className="h-9" {...f.bind("transport")}>
               <option value="stdio">stdio (a command)</option>
               <option value="http">http (a URL)</option>
-            </NativeSelect>
+            </Select>
           </Field>
         </div>
         {!http ? (

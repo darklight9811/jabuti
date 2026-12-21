@@ -8,7 +8,7 @@ import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Textarea } from "@/shared/ui/textarea";
 import { Err } from "@/shared/components/bits";
 import { Opts, Gen, GROUP_LABEL } from "@/features/generate/domain/schemas";
@@ -116,25 +116,25 @@ export function GeneratePage() {
           <CardContent className="grid gap-4">
             <div className="grid gap-1.5">
               <Label>Model</Label>
-              <NativeSelect className="h-9" value={model} onChange={(e) => setModel(e.target.value)}>
+              <Select className="h-9" value={model} onChange={(e) => setModel(e.target.value)}>
                 {options}
-              </NativeSelect>
+              </Select>
             </div>
             <div className="grid gap-1.5">
               <Label className="flex items-center gap-1.5">
                 <GitCompare className="size-3.5" /> Compare with
               </Label>
-              <NativeSelect className="h-9" value={other} onChange={(e) => setOther(e.target.value)}>
+              <Select className="h-9" value={other} onChange={(e) => setOther(e.target.value)}>
                 <option value="">none</option>
                 {options}
-              </NativeSelect>
+              </Select>
             </div>
             <div className="grid gap-1.5">
               <Label>Format</Label>
-              <NativeSelect className="h-9" value={o.template} onChange={(e) => set("template", e.target.value as Opts["template"])}>
+              <Select className="h-9" value={o.template} onChange={(e) => set("template", e.target.value as Opts["template"])}>
                 <option value="raw">Raw text</option>
                 <option value="instruction">Instruction → answer</option>
-              </NativeSelect>
+              </Select>
             </div>
             <Range label="Tokens" hint="How much to write." type="range" min={10} max={500} step={10} value={o.n} onChange={(e) => set("n", +e.target.value)} />
             <Range

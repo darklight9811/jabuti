@@ -2,7 +2,7 @@ import { Check } from "lucide-react";
 import { useEffect } from "react";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Err } from "@/shared/components/bits";
 import { useFields } from "@/shared/lib/form";
 import { Field } from "@/shared/components/field";
@@ -28,11 +28,11 @@ export function Policy() {
         <Input placeholder="gov.br, wikipedia.org" {...f.bind("org")} />
       </Field>
       <Field label="Personal data (PII)" hint="Redact masks e-mails, phone numbers and CPF; drop removes the whole sample.">
-        <NativeSelect className="h-9" {...f.bind("pii")}>
+        <Select className="h-9" {...f.bind("pii")}>
           <option>redact</option>
           <option>drop</option>
           <option>off</option>
-        </NativeSelect>
+        </Select>
       </Field>
       <div className="flex items-center gap-3">
         <Button disabled={save.isPending} onClick={() => save.mutate({ allowedLicenses: list(f.v.lic), allowedOrigins: list(f.v.org), pii: f.v.pii })}>

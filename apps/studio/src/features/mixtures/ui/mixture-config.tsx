@@ -5,7 +5,7 @@ import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Err } from "@/shared/components/bits";
 import { DataTable } from "@/shared/components/data-table";
 import { palette } from "@/shared/components/charts";
@@ -111,7 +111,7 @@ export function MixtureForm({ m }: { m: Mixture }) {
                 ) : (
                   <>
                     <Field label="Language">
-                      <NativeSelect
+                      <Select
                         className="h-9"
                         value={isRef(e) ? "" : (e.lang ?? "")}
                         onChange={(ev) =>
@@ -124,10 +124,10 @@ export function MixtureForm({ m }: { m: Mixture }) {
                         {LANGS.map((l) => (
                           <option key={l}>{l}</option>
                         ))}
-                      </NativeSelect>
+                      </Select>
                     </Field>
                     <Field label="Tokenizer">
-                      <NativeSelect
+                      <Select
                         className="h-9"
                         value={isRef(e) ? "" : e.tokenizer}
                         onChange={(ev) =>
@@ -141,7 +141,7 @@ export function MixtureForm({ m }: { m: Mixture }) {
                           .map((t) => (
                             <option key={t.id}>{t.id}</option>
                           ))}
-                      </NativeSelect>
+                      </Select>
                     </Field>
                   </>
                 )}
@@ -150,7 +150,7 @@ export function MixtureForm({ m }: { m: Mixture }) {
           );
         })}
         <div className="flex items-center gap-2">
-          <NativeSelect className="h-9" {...f.bind("add")}>
+          <Select className="h-9" {...f.bind("add")}>
             <option value="">Add a dataset or mixture…</option>
             <optgroup label="Datasets">
               {srcs
@@ -170,7 +170,7 @@ export function MixtureForm({ m }: { m: Mixture }) {
                 ))}
               </optgroup>
             )}
-          </NativeSelect>
+          </Select>
           <Button
             type="button"
             variant="outline"
@@ -198,7 +198,7 @@ export function MixtureForm({ m }: { m: Mixture }) {
       <section className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-medium">Language targets</h3>
-          <NativeSelect
+          <Select
             className="h-9"
             {...f.bind("preset")}
             onChange={(e) => {
@@ -213,7 +213,7 @@ export function MixtureForm({ m }: { m: Mixture }) {
             {Object.keys(state?.presets ?? {}).map((k) => (
               <option key={k}>{k}</option>
             ))}
-          </NativeSelect>
+          </Select>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {TARGET_LANGS.map((l) => (

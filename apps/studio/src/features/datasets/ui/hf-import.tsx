@@ -4,7 +4,7 @@ import { Check, Loader2, Search } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { useState } from "react";
 import { useFields } from "@/shared/lib/form";
 import { HfHit } from "@/features/datasets/domain/schemas";
@@ -56,13 +56,13 @@ export function HfImport({ pick }: { pick: HfHit }) {
                 <Input {...f.bind("name")} />
               </Field>
               <Field label="Split">
-                <NativeSelect className="h-9" value={`${sp.config}/${sp.split}`} onChange={(e) => f.set((p) => ({ ...p, split: e.target.value }))}>
+                <Select className="h-9" value={`${sp.config}/${sp.split}`} onChange={(e) => f.set((p) => ({ ...p, split: e.target.value }))}>
                   {info.data!.splits.map((x) => (
                     <option key={`${x.config}/${x.split}`} value={`${x.config}/${x.split}`}>
                       {x.config}/{x.split} ({x.files.length} files, {gb(x.bytes)})
                     </option>
                   ))}
-                </NativeSelect>
+                </Select>
               </Field>
               {!stream && (
                 <Field label="Rows (empty copies all)">

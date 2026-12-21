@@ -20,19 +20,19 @@ export function Select({
   onChange,
   children,
   disabled,
+  ...rest
 }: {
-  className?: string;
   value?: string;
   onChange?: (e: { target: { value: string } }) => void;
   children: React.ReactNode;
-  disabled?: boolean;
-}) {
+} & Omit<React.ComponentProps<typeof P.Trigger>, "value" | "onChange">) {
   const items = options(children),
     shown = items.find((o) => o.value === value);
   return (
     <P.Root value={value === "" ? NONE : value} onValueChange={(v) => onChange?.({ target: { value: v === NONE ? "" : v } })} disabled={disabled}>
       <P.Trigger
         data-slot="select"
+        {...rest}
         className={cn(
           "flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-background px-2 text-left text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50",
           className,

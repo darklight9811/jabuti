@@ -2,7 +2,7 @@ import { type } from "arktype";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Textarea } from "@/shared/ui/textarea";
 import { Err } from "@/shared/components/bits";
@@ -56,13 +56,13 @@ export function SafetyDialog({ open, onClose }: { open: boolean; onClose: () => 
           </TabsContent>
           <TabsContent value="redteam" className="grid gap-4">
             <Field label="Model">
-              <NativeSelect className="h-9" {...f.bind("ckpt")}>
+              <Select className="h-9" {...f.bind("ckpt")}>
                 {models.map(([v, t]) => (
                   <option key={v} value={v}>
                     {t}
                   </option>
                 ))}
-              </NativeSelect>
+              </Select>
             </Field>
             <Field label="Prompt">
               <Textarea rows={3} placeholder="a prompt to try on the selected model" {...f.bind("rtp")} />
@@ -89,10 +89,10 @@ export function SafetyDialog({ open, onClose }: { open: boolean; onClose: () => 
                   <Input placeholder="e.g. violence" {...f.bind("cat")} />
                 </Field>
                 <Field label="Kind">
-                  <NativeSelect className="h-9" {...f.bind("harm")}>
+                  <Select className="h-9" {...f.bind("harm")}>
                     <option>adversarial</option>
                     <option>benign</option>
-                  </NativeSelect>
+                  </Select>
                 </Field>
               </div>
               <div className="flex flex-wrap items-center gap-3">

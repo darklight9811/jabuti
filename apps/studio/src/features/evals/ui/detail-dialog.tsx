@@ -2,7 +2,7 @@ import { type } from "arktype";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Err } from "@/shared/components/bits";
 import { DataTable } from "@/shared/components/data-table";
@@ -57,14 +57,14 @@ export function DetailDialog({ ckpt, results, onClose }: { ckpt: string | null; 
           <TabsContent value="compare" className="grid gap-4">
             <div className="grid gap-4 sm:grid-cols-[1fr_10rem_auto] sm:items-end">
               <Field label="Base model">
-                <NativeSelect className="h-9" {...f.bind("base")}>
+                <Select className="h-9" {...f.bind("base")}>
                   <option value="">pick…</option>
                   {bases.map((b) => (
                     <option key={b} value={`base:${b}`}>
                       base {b}
                     </option>
                   ))}
-                </NativeSelect>
+                </Select>
               </Field>
               <Field label="Regression threshold (%)">
                 <Input type="number" min={0} {...f.bind("thr")} />

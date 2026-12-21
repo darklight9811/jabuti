@@ -1,7 +1,7 @@
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Textarea } from "@/shared/ui/textarea";
 import { Err } from "@/shared/components/bits";
 import { useFields } from "@/shared/lib/form";
@@ -60,11 +60,11 @@ export function NewTask({ open, onClose }: { open: boolean; onClose: () => void 
             <Input placeholder="my-questions" {...f.bind("id")} />
           </Field>
           <Field label="Kind">
-            <NativeSelect className="h-9" {...f.bind("kind")}>
+            <Select className="h-9" {...f.bind("kind")}>
               <option value="short">Short answer</option>
               <option value="choice">Multiple choice</option>
               <option value="text">Perplexity on texts</option>
-            </NativeSelect>
+            </Select>
           </Field>
         </div>
         <Field label="Items" hint={HELP[kind]}>

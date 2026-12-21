@@ -7,7 +7,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Label } from "@/shared/ui/label";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/components/selection";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
@@ -143,12 +143,12 @@ export function Evaluation() {
               {families.length > 1 && (
                 <div className="flex items-center gap-2 text-sm">
                   <Label>Tasks</Label>
-                  <NativeSelect className="h-8 w-auto" value={family} onChange={(x) => setFamily(x.target.value)}>
+                  <Select className="h-8 w-auto" value={family} onChange={(x) => setFamily(x.target.value)}>
                     <option value="">all families</option>
                     {families.map((x) => (
                       <option key={x}>{x}</option>
                     ))}
-                  </NativeSelect>
+                  </Select>
                 </div>
               )}
               <SelectionBar sel={ckSel} what="models' stored scores" warn="The models themselves are kept." remove={(ckpt) => del.mutateAsync({ ckpt })} />

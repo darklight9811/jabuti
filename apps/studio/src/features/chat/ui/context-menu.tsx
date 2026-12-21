@@ -1,6 +1,6 @@
 import { Gauge } from "lucide-react";
 import { Button } from "@/shared/ui/button";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import type { usageOf } from "@/features/chat/helpers/prompt";
 
@@ -68,12 +68,12 @@ export const ContextMenu = ({
         <label className="mt-3 flex items-center justify-between gap-2 border-t pt-3">
           Auto-compact
           {/* the menu would otherwise take the keys and the click */}
-          <NativeSelect className="h-8 w-44 shrink-0 text-xs" value={when} onChange={(e) => onWhen(e.target.value)} onKeyDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+          <Select className="h-8 w-44 shrink-0 text-xs" value={when} onChange={(e) => onWhen(e.target.value)} onKeyDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
             <option value="off">Never</option>
             <option value="50">At 50% full</option>
             <option value="75">At 75% full</option>
             <option value="90">At 90% full</option>
-          </NativeSelect>
+          </Select>
         </label>
         <p className="mt-1 text-muted-foreground">A summary takes the place of the conversation so far. Your messages stay on screen. You can also type /compact, followed by what to keep.</p>
         <div className="mt-2 border-t pt-1">

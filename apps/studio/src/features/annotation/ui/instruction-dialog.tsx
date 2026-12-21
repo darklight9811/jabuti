@@ -1,7 +1,7 @@
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Textarea } from "@/shared/ui/textarea";
 import { Err } from "@/shared/components/bits";
 import { useFields } from "@/shared/lib/form";
@@ -35,26 +35,26 @@ export function InstructionDialog({ open, onClose }: { open: boolean; onClose: (
         </Field>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Language">
-            <NativeSelect className="h-9" {...f.bind("lang")}>
+            <Select className="h-9" {...f.bind("lang")}>
               <option value="">auto</option>
               <option>pt</option>
               <option>en</option>
-            </NativeSelect>
+            </Select>
           </Field>
           <Field label="Answer language">
-            <NativeSelect className="h-9" {...f.bind("rlang")}>
+            <Select className="h-9" {...f.bind("rlang")}>
               <option value="">same</option>
               <option>pt</option>
               <option>en</option>
-            </NativeSelect>
+            </Select>
           </Field>
           <Field label="Behavior">
-            <NativeSelect className="h-9" {...f.bind("beh")}>
+            <Select className="h-9" {...f.bind("beh")}>
               <option value="">match</option>
               {["switch", "keep-terms", "read-en-answer-pt", "code-comments"].map((b) => (
                 <option key={b}>{b}</option>
               ))}
-            </NativeSelect>
+            </Select>
           </Field>
         </div>
         <Field label="Pair with item id (optional)" hint="The same task in the other language, so Portuguese and English stay aligned.">
