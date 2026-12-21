@@ -48,9 +48,9 @@ export function AppShell() {
                   title="Show the sidebar"
                   aria-label="Show the sidebar"
                   onClick={() => fold(false)}
-                  className="fixed top-3 left-3 z-20 hidden rounded-md bg-card p-2 shadow-md ring-1 ring-border hover:bg-accent md:block"
+                  className="fixed top-3 left-3 z-20 hidden rounded-md bg-primary p-2 shadow-md hover:bg-primary/90 md:block"
                 >
-                  <Logo className="size-6" />
+                  <span aria-hidden className="block size-6 bg-primary-foreground [mask:url(/logo.svg)_center/contain_no-repeat]" />
                 </button>
               )}
               <Outlet />
