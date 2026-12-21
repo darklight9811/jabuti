@@ -48,7 +48,7 @@ export function AppShell() {
                   title="Show the sidebar"
                   aria-label="Show the sidebar"
                   onClick={() => fold(false)}
-                  className="fixed top-3 left-3 z-20 hidden rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground md:block"
+                  className="fixed top-3 left-3 z-20 hidden rounded-md bg-card p-2 shadow-md ring-1 ring-border hover:bg-accent md:block"
                 >
                   <Logo className="size-6" />
                 </button>
