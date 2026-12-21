@@ -6,7 +6,7 @@ The public statistics of shared training runs: a landing page with the headline 
 
 `/datasets` answers the most used datasets as JSON; the studio's import page lists them when the search box is empty.
 
-The public one is https://highscore-prod.apps.upuai.cloud. A model server sends it each finished run only if its owner opted in; `JABUTI_STATS_URL` sends them elsewhere, or nowhere when set empty.
+The public one is https://jabuti.yamiassu.com.br. A model server sends it each finished run only if its owner opted in; `JABUTI_STATS_URL` sends them elsewhere, or nowhere when set empty.
 
 To deploy: build `apps/leaderboard/Dockerfile` with the repository root as context, and mount a persistent disk at `/data`.
 
