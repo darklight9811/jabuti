@@ -86,7 +86,7 @@ export function Evaluation() {
           </CardHeader>
           <CardContent className="grid gap-4">
             {e.queue.map((q) => (
-              <div className="grid gap-2 rounded-md border p-3" key={q.ckpt + q.task + q.prompt}>
+              <div className="grid gap-2 border-b py-3 last:border-0" key={q.ckpt + q.task + q.prompt}>
                 <span className="text-xs text-muted-foreground">
                   {q.task} · {q.ckpt}
                 </span>

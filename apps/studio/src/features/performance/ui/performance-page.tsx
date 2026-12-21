@@ -65,7 +65,7 @@ export function Performance() {
           </CardContent>
         </Card>
       )}
-      {rs.length === 0 && <div className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">No recorded runs yet. They appear here when a training run finishes.</div>}
+      {rs.length === 0 && <div className="py-10 text-center text-muted-foreground">No recorded runs yet. They appear here when a training run finishes.</div>}
       {rs.length > 0 && (
         <Table>
           <TableHeader>

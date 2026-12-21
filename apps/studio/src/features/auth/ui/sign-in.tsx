@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Logo } from "@/shared/components/logo";
+import { useNavigate } from "@tanstack/react-router";
 import { useSignIn } from "@/features/auth/io/hooks";
 
 const POINTS = [
@@ -52,10 +53,12 @@ export function SignIn({ register }: { register: boolean }) {
     [password, setPassword] = useState(""),
     [show, setShow] = useState(false),
     [shareStats, setShareStats] = useState(false),
-    signIn = useSignIn(register);
+    signIn = useSignIn(register),
+    go = useNavigate();
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    signIn.mutate({ name, password, ...(register ? { shareStats } : {}) });
+    // a fresh sign-in starts at the services page, unless it came back to a page of its own
+    signIn.mutate({ name, password, ...(register ? { shareStats } : {}) }, { onSuccess: () => location.pathname === "/" && void go({ to: "/services" }) });
   };
   const icon = "pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground";
   return (

@@ -31,11 +31,7 @@ export function DocsButton() {
           )}
           <div className="grid gap-3">
             {PAGES.map((p, i) => (
-              <section
-                key={p.to}
-                ref={p === current ? (el) => el?.scrollIntoView({ block: "center" }) : undefined}
-                className={`grid gap-1 rounded-lg border p-3 ${p === current ? "border-primary bg-primary/5" : ""}`}
-              >
+              <section key={p.to} ref={p === current ? (el) => el?.scrollIntoView({ block: "center" }) : undefined} className={`grid gap-1 rounded-lg p-3 ${p === current ? "bg-primary/5" : ""}`}>
                 <h3 className="font-semibold">
                   <Link to={p.to} onClick={() => setOpen(false)} className="hover:underline">
                     <span className="mr-2 text-muted-foreground">{i + 1}</span>

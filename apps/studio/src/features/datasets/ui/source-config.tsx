@@ -42,7 +42,7 @@ function SourceForm({ s, toks, onRemoved }: { s: Source; toks: string[]; onRemov
           </NativeSelect>
         </Field>
       </div>
-      <label className="flex items-start gap-3 rounded-md border p-3 text-sm">
+      <label className="flex items-start gap-3 text-sm">
         <Input type="checkbox" className="mt-0.5" checked={!!s.dedup} onChange={(e) => setDedup(s.id, e.target.checked)} />
         <span>
           <span className="font-medium">Drop repeated paragraphs</span>
@@ -68,7 +68,7 @@ function SourceForm({ s, toks, onRemoved }: { s: Source; toks: string[]; onRemov
         </Button>
       </div>
       {desc.data && (
-        <div className="grid gap-2 rounded-md border bg-background/40 p-3">
+        <div className="grid gap-2 border-t pt-3">
           <div className="text-sm text-muted-foreground">
             {desc.data.samples} samples · {desc.data.tokens} tokens · {desc.data.distinct}/{desc.data.vocab} distinct
           </div>
@@ -87,7 +87,7 @@ function SourceForm({ s, toks, onRemoved }: { s: Source; toks: string[]; onRemov
         </div>
       )}
       {par.data && (
-        <div className="grid gap-2 rounded-md border bg-background/40 p-3">
+        <div className="grid gap-2 border-t pt-3">
           <div className="text-sm text-muted-foreground">
             {par.data.kept} of {par.data.total} pairs kept · dropped:{" "}
             {Object.entries(par.data.reasons)

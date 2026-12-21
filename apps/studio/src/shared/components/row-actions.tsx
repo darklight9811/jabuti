@@ -43,7 +43,7 @@ export function RowActions({ children }: { children: ReactNode }) {
       </Button>
       {shown && (
         // this box clips the slide, so the table never grows a scrollbar while it runs
-        <div className="absolute inset-y-0 right-0 z-10 overflow-hidden rounded-md border bg-card shadow-md">
+        <div className="absolute inset-y-0 right-0 z-10 overflow-hidden rounded-md bg-background shadow-lg ring-1 ring-border">
           <div
             ref={box}
             className={`flex h-full items-center justify-end gap-1 px-0.5 ${leaving ? "motion-safe:animate-out motion-safe:duration-150 motion-safe:fade-out motion-safe:slide-out-to-right-6 motion-safe:fill-mode-forwards" : "motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in motion-safe:slide-in-from-right-6"} [&_a]:gap-0 [&_a]:text-[0px] [&_button]:gap-0 [&_button]:text-[0px] ${HUES}`}

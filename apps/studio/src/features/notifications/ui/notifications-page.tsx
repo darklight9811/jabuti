@@ -23,7 +23,7 @@ export function Notifications() {
       <CardHeader>
         <div className="flex items-start justify-between gap-2">
           <div>
-            <CardTitle className="text-primary">Notifications</CardTitle>
+            <CardTitle>Notifications</CardTitle>
             <CardDescription>Imports that finished or failed, and other problems. The last 100 are kept.</CardDescription>
           </div>
           {!!data?.items.length && (
@@ -36,7 +36,7 @@ export function Notifications() {
       <CardContent className="grid gap-3">
         {!data?.items.length && <p className="text-sm text-muted-foreground">{data ? "Nothing yet." : "Loading…"}</p>}
         {data?.items.map((n) => (
-          <div key={n.id} className="grid gap-1 rounded-md border p-3">
+          <div key={n.id} className="grid gap-1 border-b py-3 last:border-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm">
                 <b>{n.title}</b>

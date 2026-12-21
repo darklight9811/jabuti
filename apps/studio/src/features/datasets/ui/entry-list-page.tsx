@@ -55,7 +55,7 @@ export function EntryList({ id }: { id: string }) {
       </div>
       {list.error && <p className="text-sm text-destructive">{list.error.message}</p>}
       {n === 0 && (
-        <div className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">
+        <div className="py-10 text-center text-muted-foreground">
           No entries yet.
           <div className="mt-3">
             <Button onClick={() => setCreating(true)}>Create the first one</Button>

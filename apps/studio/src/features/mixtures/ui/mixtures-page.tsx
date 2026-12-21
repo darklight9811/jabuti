@@ -48,7 +48,7 @@ export function MixturesPage() {
         </Button>
       </PageHeader>
       {mixes.length === 0 && (
-        <div className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">
+        <div className="py-10 text-center text-muted-foreground">
           No mixtures yet.
           <div className="mt-3">
             <Button onClick={() => setCreating(true)}>Create the first one</Button>

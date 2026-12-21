@@ -89,7 +89,7 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
     </Field>
   );
   const check = (k: "checkpointing" | "secure" | "lowMem" | "safeMemory" | "greedyMemory" | "cleanData", label: string, hint: string) => (
-    <label className="flex items-start gap-3 rounded-md border p-3 text-sm">
+    <label className="flex items-start gap-3 text-sm">
       <Input type="checkbox" className="mt-0.5" {...f.check(k)} />
       <span>
         <span className="font-medium">{label}</span>
@@ -130,7 +130,7 @@ export function NewRun({ open, onClose }: { open: boolean; onClose: () => void }
                     key={p.id}
                     type="button"
                     onClick={() => apply(p)}
-                    className={`grid gap-1 rounded-md border p-3 text-left text-sm hover:bg-accent ${preset === p.id ? "border-primary bg-primary/5 ring-1 ring-primary" : ""}`}
+                    className={`grid gap-1 border-b py-3 last:border-0 text-left text-sm hover:bg-accent ${preset === p.id ? "border-primary bg-primary/5 ring-1 ring-primary" : ""}`}
                   >
                     <span className="font-medium">{p.label}</span>
                     <span className="text-xs text-muted-foreground">{p.hint}</span>

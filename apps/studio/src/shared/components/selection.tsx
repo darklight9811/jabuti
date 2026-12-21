@@ -83,8 +83,9 @@ export function SelectionBar({
       if (failed.length) setError(`${failed.length} not deleted: ${failed.join("; ")}`);
     };
   return (
-    <div className="space-y-1">
-      <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-1.5 text-sm">
+    // nothing ticked: the bar is there (so nothing moves when you tick) but not seen
+    <div className={`space-y-1 ${n ? "" : "invisible"}`}>
+      <div className="flex items-center gap-2 px-3 text-sm">
         {n ? <span className="font-medium">{n} selected</span> : <span className="text-muted-foreground">None selected</span>}
         <Button size="sm" variant="destructive" className="ml-auto h-7" disabled={busy || !n} onClick={go}>
           <Trash2 /> {busy ? "Deleting…" : "Delete selected"}

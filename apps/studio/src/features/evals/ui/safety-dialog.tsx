@@ -82,7 +82,7 @@ export function SafetyDialog({ open, onClose }: { open: boolean; onClose: () => 
                 </p>
               </div>
             )}
-            <div className="grid gap-3 rounded-md border p-3">
+            <div className="grid gap-3 border-b py-3 last:border-0">
               <p className="text-sm font-medium">Save this prompt as an evaluation item</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Category">

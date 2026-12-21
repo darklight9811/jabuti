@@ -55,7 +55,7 @@ export function MixtureForm({ m }: { m: Mixture }) {
             part = (d: Mixture) => d.entries[i]!,
             own = (d: Mixture) => d.entries[i] as SourceEntry;
           return (
-            <div className="grid gap-3 rounded-md border p-3" key={isRef(e) ? `m:${e.mixture}` : e.source}>
+            <div className="grid gap-3 border-b py-3 last:border-0" key={isRef(e) ? `m:${e.mixture}` : e.source}>
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-2 font-mono text-sm font-medium">
                   {isRef(e) && <Layers className="size-4 text-muted-foreground" />}

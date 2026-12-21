@@ -23,18 +23,12 @@ function Stat({ to, title, value, sub }: { to: string; title: string; value: str
   const t = themeOf(to),
     sv = t?.service;
   return (
-    <Link to={to}>
-      <Card
-        className="relative h-full overflow-hidden transition-colors hover:bg-accent/40"
-        style={sv ? { borderColor: `${sv.a}55`, background: `linear-gradient(150deg, ${sv.a}24, ${sv.b}0d 55%, transparent)` } : undefined}
-      >
-        {sv && <span className="absolute inset-x-0 top-0 h-1" style={{ background: `linear-gradient(90deg, ${sv.a}, ${sv.b})` }} />}
-        <CardHeader className="pb-1">
-          <CardDescription className="flex items-center gap-1.5 text-xs tracking-wide uppercase">
-            {sv && <ThemeIcon name={sv.icon} from={sv.a} to={sv.b} />} {title}
-          </CardDescription>
-          <CardTitle className="text-3xl font-bold tabular-nums">{value}</CardTitle>
-        </CardHeader>
+    <Link to={to} className="group block">
+      <Card className="h-full gap-1 py-0">
+        <CardDescription className="flex items-center gap-1.5 text-xs tracking-wide uppercase">
+          {sv && <ThemeIcon name={sv.icon} from={sv.a} to={sv.b} />} {title}
+        </CardDescription>
+        <CardTitle className="text-3xl font-bold tabular-nums transition-colors group-hover:text-primary">{value}</CardTitle>
         {sub && <CardContent className="text-xs text-muted-foreground">{sub}</CardContent>}
       </Card>
     </Link>
@@ -82,7 +76,7 @@ export function Home() {
     .sort((x, y) => y[1] - x[1])
     .slice(0, 8);
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader crumbs={[{ label: "Home" }]} title="Home" description={"Where the project stands."} />
       {err && (
         <p className="text-sm text-destructive">
@@ -90,7 +84,7 @@ export function Home() {
         </p>
       )}
       <h2 className="text-xs font-medium tracking-widest text-muted-foreground uppercase">At a glance</h2>
-      <section className="-mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="-mt-3 grid gap-x-8 gap-y-8 sm:grid-cols-2 xl:grid-cols-4">
         <Stat to="/entries" title="Datasets" value={num(d.length)} sub={`${num(entries)} entries · ${size(bytes)}${d.length > folders ? ` · ${d.length - folders} not folders` : ""}`} />
         <Stat to="/mixtures" title="Mixtures" value={num(s?.workspace.mixtures.length ?? 0)} sub="how datasets are blended for training" />
         <Stat to="/tokenizers" title="Tokenizers" value={num(s?.tokenizers.length ?? 0)} sub={`${s?.tokenizers.filter((t) => t.id.startsWith("custom/")).length ?? 0} trained by you`} />
@@ -112,7 +106,7 @@ export function Home() {
       </section>
       <Card>
         <CardHeader>
-          <CardTitle className="text-primary">Train together, learn together</CardTitle>
+          <CardTitle>Train together, learn together</CardTitle>
           <CardDescription>
             See which settings worked in runs people shared anonymously: recipes to start from, training totals and the extra workers lent. Owners choose whether to share theirs in Settings.{" "}
             <CommunityLink />
@@ -123,7 +117,7 @@ export function Home() {
       <div className="-mt-3 grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-primary">Data by dataset</CardTitle>
+            <CardTitle>Data by dataset</CardTitle>
             <CardDescription>Size on disk, largest first.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-2">
@@ -135,7 +129,7 @@ export function Home() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle className="text-primary">Speed per run</CardTitle>
+            <CardTitle>Speed per run</CardTitle>
             <CardDescription>Tokens per second of each recorded run, oldest to newest.</CardDescription>
           </CardHeader>
           <CardContent>
@@ -148,7 +142,7 @@ export function Home() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle className="text-primary">Evaluation scores</CardTitle>
+            <CardTitle>Evaluation scores</CardTitle>
             <CardDescription>Average score per model across tasks.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-2">

@@ -167,7 +167,7 @@ export function Training() {
         </section>
       )}
       {runs.error && <p className="text-sm text-destructive">{runs.error.message}</p>}
-      {runs.data?.length === 0 && <div className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">No finished runs yet.</div>}
+      {runs.data?.length === 0 && <div className="py-10 text-center text-muted-foreground">No finished runs yet.</div>}
       {!!runs.data?.length && (
         <section className="grid gap-2">
           <h2 className="text-sm font-semibold">
@@ -302,7 +302,7 @@ function RunCard({ job, title, action, note, children }: { job: typeof Job.infer
                     : []),
                 ] as [string, string][]
               ).map(([k, v]) => (
-                <div key={k} className="rounded-md border px-3 py-2">
+                <div key={k} className="px-0 py-1">
                   <div className="text-xs text-muted-foreground">{k}</div>
                   <div className="font-mono text-sm tabular-nums">{v}</div>
                 </div>

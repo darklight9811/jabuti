@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
 export const Panel = ({ title, note, children }: { title: string; note: string; children: ReactNode }) => (
   <Card>
     <CardHeader>
-      <CardTitle className="text-primary">{title}</CardTitle>
+      <CardTitle>{title}</CardTitle>
       <CardDescription>{note}</CardDescription>
     </CardHeader>
     <CardContent className="grid gap-4">{children}</CardContent>
