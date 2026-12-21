@@ -34,3 +34,9 @@ export const hfLocalName = (id: string) =>
 /** Whether a dataset may be exported: what came from Hugging Face is not sent back (the server enforces it). */
 export const exportable = (d?: { kind: string; origin?: string | null }) =>
   !!d && d.kind !== "huggingface" && !/^(huggingface:|https?:\/\/([\w-]+\.)?(huggingface\.co|hf\.co)\/)/i.test(d.origin ?? "");
+
+/** The Hugging Face page of a dataset whose origin reads `huggingface:<id> (...)`. */
+export const hfUrl = (origin?: string | null) => {
+  const id = origin?.match(/^huggingface:(\S+)/)?.[1];
+  return id ? `https://huggingface.co/datasets/${id}` : undefined;
+};

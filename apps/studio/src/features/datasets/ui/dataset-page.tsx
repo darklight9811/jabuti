@@ -6,6 +6,7 @@ import { useDatasets } from "@/features/datasets/io/hooks";
 import { datasetSize, exportable } from "@/features/datasets/helpers/format";
 import { EntryList } from "@/features/datasets/ui/entry-list-page";
 import { SourceSettings } from "@/features/datasets/ui/source-config";
+import { hfUrl } from "@/features/datasets/helpers/format";
 import { HfMark } from "@/features/datasets/ui/hf-mark";
 import { ExportButton } from "@/features/hub/ui/export-dialog";
 
@@ -36,7 +37,18 @@ export function DatasetPage({ id }: { id: string }) {
           d ? (
             <>
               {facts!.join(" · ")}
-              {d.origin && <span className="block truncate">From {d.origin}</span>}
+              {d.origin && (
+                <span className="block truncate">
+                  From{" "}
+                  {hfUrl(d.origin) ? (
+                    <a href={hfUrl(d.origin)} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
+                      {d.origin}
+                    </a>
+                  ) : (
+                    d.origin
+                  )}
+                </span>
+              )}
               {(d.dedup || !d.license) && (
                 <span className="mt-1 flex flex-wrap gap-1">
                   {d.dedup && <Badge variant="outline">dedup</Badge>}
