@@ -1,3 +1,4 @@
+import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { Layers, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -94,12 +95,12 @@ export function MixturesPage() {
                       : "–"}
                   </TableCell>
                   <TableCell className="w-px">
-                    <div className="flex items-center justify-end gap-1">
+                    <RowActions>
                       <MixtureSettings m={m} />
                       <Button size="sm" variant="ghost" className="h-7 px-2 text-destructive hover:bg-destructive/15" onClick={() => confirm(`Delete mixture ${m.id}?`) && deleteMixture(m.id)}>
                         <Trash2 /> Delete
                       </Button>
-                    </div>
+                    </RowActions>
                   </TableCell>
                 </TableRow>
               );

@@ -1,3 +1,4 @@
+import { RowActions } from "@/shared/components/row-actions";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/shared/ui/badge";
@@ -91,7 +92,7 @@ export function McpSettings() {
                     </TableCell>
                     <TableCell className="w-px">
                       {s.transport !== "builtin" && (
-                        <div className="flex items-center justify-end gap-1">
+                        <RowActions>
                           <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setEditing(s)}>
                             <Pencil /> Edit
                           </Button>
@@ -103,7 +104,7 @@ export function McpSettings() {
                           >
                             <Trash2 /> Remove
                           </Button>
-                        </div>
+                        </RowActions>
                       )}
                     </TableCell>
                   </TableRow>

@@ -1,3 +1,4 @@
+import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Download, Eye, MoreHorizontal, Plus, Trash2 } from "lucide-react";
@@ -93,19 +94,21 @@ export function EntryListPage({ id }: { id: string }) {
                 <TableCell className="max-w-0 truncate text-muted-foreground">{e.preview || "(empty)"}</TableCell>
                 <TableCell className="text-right whitespace-nowrap text-muted-foreground">{entrySize(e.bytes)}</TableCell>
                 <TableCell className="w-px text-right">
-                  <div className="hidden items-center justify-end gap-1 md:flex">
-                    <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setViewing(e.name)}>
-                      <Eye /> View
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-destructive hover:bg-destructive/15"
-                      disabled={del.isPending}
-                      onClick={() => confirm(`Delete ${e.name}?`) && del.mutate({ name: e.name })}
-                    >
-                      <Trash2 /> Delete
-                    </Button>
+                  <div className="hidden md:block">
+                    <RowActions>
+                      <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setViewing(e.name)}>
+                        <Eye /> View
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-destructive hover:bg-destructive/15"
+                        disabled={del.isPending}
+                        onClick={() => confirm(`Delete ${e.name}?`) && del.mutate({ name: e.name })}
+                      >
+                        <Trash2 /> Delete
+                      </Button>
+                    </RowActions>
                   </div>
                   <div className="md:hidden">
                     <DropdownMenu>

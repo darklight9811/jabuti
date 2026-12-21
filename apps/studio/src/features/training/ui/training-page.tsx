@@ -1,3 +1,4 @@
+import { RowActions } from "@/shared/components/row-actions";
 import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/components/selection";
 import { NewRun } from "@/features/training/ui/new-run-dialog";
 import { fileSize } from "@/features/training/helpers/format";
@@ -136,24 +137,26 @@ export function Training() {
                   <TableCell className="text-right whitespace-nowrap text-muted-foreground tabular-nums">{fileSize(r.bytes)}</TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">{new Date(r.savedAt).toLocaleString()}</TableCell>
                   <TableCell className="w-px whitespace-nowrap">
-                    <Button
-                      size="sm"
-                      className="h-7 px-2"
-                      disabled={running || resume.isPending}
-                      title={running ? "Pause the run in progress first" : undefined}
-                      onClick={() => resume.mutate({ id: r.id })}
-                    >
-                      <Play /> Resume
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-destructive hover:bg-destructive/15"
-                      disabled={discard.isPending}
-                      onClick={() => confirm(`Discard the paused run ${r.name}? Its progress is deleted.`) && discard.mutate({ id: r.id })}
-                    >
-                      <Trash2 /> Discard
-                    </Button>
+                    <RowActions>
+                      <Button
+                        size="sm"
+                        className="h-7 px-2"
+                        disabled={running || resume.isPending}
+                        title={running ? "Pause the run in progress first" : undefined}
+                        onClick={() => resume.mutate({ id: r.id })}
+                      >
+                        <Play /> Resume
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-destructive hover:bg-destructive/15"
+                        disabled={discard.isPending}
+                        onClick={() => confirm(`Discard the paused run ${r.name}? Its progress is deleted.`) && discard.mutate({ id: r.id })}
+                      >
+                        <Trash2 /> Discard
+                      </Button>
+                    </RowActions>
                   </TableCell>
                 </TableRow>
               ))}
@@ -198,18 +201,20 @@ export function Training() {
                   <TableCell className="text-right whitespace-nowrap text-muted-foreground tabular-nums">{fileSize(r.bytes)}</TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">{new Date(r.at).toLocaleString()}</TableCell>
                   <TableCell className="w-px whitespace-nowrap">
-                    <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setReport(r.name)}>
-                      Loss report
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-destructive hover:bg-destructive/15"
-                      disabled={del.isPending}
-                      onClick={() => confirm(`Delete ${r.name}? The file is removed from the server.`) && del.mutate({ name: r.name, kind: r.kind })}
-                    >
-                      <Trash2 /> Delete
-                    </Button>
+                    <RowActions>
+                      <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setReport(r.name)}>
+                        Loss report
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-destructive hover:bg-destructive/15"
+                        disabled={del.isPending}
+                        onClick={() => confirm(`Delete ${r.name}? The file is removed from the server.`) && del.mutate({ name: r.name, kind: r.kind })}
+                      >
+                        <Trash2 /> Delete
+                      </Button>
+                    </RowActions>
                   </TableCell>
                 </TableRow>
               ))}

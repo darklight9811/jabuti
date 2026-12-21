@@ -1,3 +1,4 @@
+import { RowActions } from "@/shared/components/row-actions";
 import type { PerfRun } from "@/features/performance/domain/schemas";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { Download, Eye, Gauge, Trash2 } from "lucide-react";
@@ -101,7 +102,7 @@ export function Performance() {
                     <Badge variant="outline">{r.verdict}</Badge>
                   </TableCell>
                   <TableCell className="w-px">
-                    <div className="flex items-center justify-end gap-1">
+                    <RowActions>
                       <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setViewing(r)}>
                         <Eye /> Details
                       </Button>
@@ -114,7 +115,7 @@ export function Performance() {
                       >
                         <Trash2 /> Delete
                       </Button>
-                    </div>
+                    </RowActions>
                   </TableCell>
                 </TableRow>
               );

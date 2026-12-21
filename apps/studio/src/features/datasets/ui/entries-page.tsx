@@ -1,3 +1,4 @@
+import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
@@ -77,7 +78,7 @@ export function EntriesPage() {
                 <TableCell className="whitespace-nowrap">{d.license ?? <span className="text-[#e6b35a]">none</span>}</TableCell>
                 <TableCell className="hidden max-w-0 truncate text-muted-foreground lg:table-cell">{d.origin ?? "–"}</TableCell>
                 <TableCell className="w-px">
-                  <div className="flex items-center justify-end gap-1">
+                  <RowActions>
                     <ConfigButton id={d.id} />
                     {exportable(d) && <ExportButton small target={{ kind: "dataset", name: d.id }} />}
                     {d.entries !== null && (
@@ -87,7 +88,7 @@ export function EntriesPage() {
                         </Link>
                       </Button>
                     )}
-                  </div>
+                  </RowActions>
                 </TableCell>
               </TableRow>
             ))}

@@ -4422,5 +4422,13 @@
  "None selected": [
   "Nenhum selecionado",
   "未选择"
+ ],
+ "Actions": [
+  "Ações",
+  "操作"
+ ],
+ "Hide actions": [
+  "Ocultar ações",
+  "隐藏操作"
  ]
 }

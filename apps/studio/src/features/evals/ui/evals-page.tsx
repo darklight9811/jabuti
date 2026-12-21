@@ -1,3 +1,4 @@
+import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { Eye, Play, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -184,7 +185,7 @@ export function Evaluation() {
                         );
                       })}
                       <TableCell className="w-px">
-                        <div className="flex items-center justify-end gap-1">
+                        <RowActions>
                           <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setDetail(c)}>
                             <Eye /> Details
                           </Button>
@@ -197,7 +198,7 @@ export function Evaluation() {
                           >
                             <Trash2 /> Delete
                           </Button>
-                        </div>
+                        </RowActions>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -236,7 +237,7 @@ export function Evaluation() {
                     <TableCell className="text-right tabular-nums">{t.n}</TableCell>
                     <TableCell className={`text-right tabular-nums ${t.rejected?.length ? "text-amber-500" : "text-muted-foreground"}`}>{t.rejected?.length ?? 0}</TableCell>
                     <TableCell className="w-px">
-                      <div className="flex items-center justify-end gap-1">
+                      <RowActions>
                         <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setTask(t)}>
                           <Eye /> View
                         </Button>
@@ -251,7 +252,7 @@ export function Evaluation() {
                             <Trash2 /> Delete
                           </Button>
                         )}
-                      </div>
+                      </RowActions>
                     </TableCell>
                   </TableRow>
                 ))}

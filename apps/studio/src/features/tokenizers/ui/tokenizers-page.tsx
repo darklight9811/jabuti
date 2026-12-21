@@ -1,3 +1,4 @@
+import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { BarChart3, Play, Plus, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
@@ -74,7 +75,7 @@ export function Tokenizers() {
                   </div>
                 </TableCell>
                 <TableCell className="w-px">
-                  <div className="flex items-center justify-end gap-1">
+                  <RowActions>
                     {t.modality === "text" && (
                       <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setTrying(t)}>
                         <Play /> Try
@@ -97,7 +98,7 @@ export function Tokenizers() {
                         <Trash2 /> Delete
                       </Button>
                     )}
-                  </div>
+                  </RowActions>
                 </TableCell>
               </TableRow>
             ))}

@@ -1,3 +1,4 @@
+import { RowActions } from "@/shared/components/row-actions";
 import { ExportDialog } from "@/features/hub/ui/export-dialog";
 import type { HubTarget } from "@/features/hub/io/query";
 import { Sharing } from "@/features/sharing/ui/sharing";
@@ -152,7 +153,7 @@ export function ModelsPage() {
                     <TableCell className="hidden text-right whitespace-nowrap tabular-nums sm:table-cell">{mb(m.bytes)}</TableCell>
                     <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">{new Date(m.at).toLocaleDateString()}</TableCell>
                     <TableCell className="w-px">
-                      <div className="flex items-center justify-end gap-1">
+                      <RowActions>
                         <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => chat(m)}>
                           <MessageSquare /> Chat
                         </Button>
@@ -199,7 +200,7 @@ export function ModelsPage() {
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
-                      </div>
+                      </RowActions>
                     </TableCell>
                   </TableRow>
                 ))}
