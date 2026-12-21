@@ -81,7 +81,7 @@ export const summarize = (c: Pick<Coordinator, "job" | "history" | "step" | "sta
 };
 
 /** The public leaderboard (apps/leaderboard). */
-export const LEADERBOARD = "https://highscore-prod.apps.upuai.cloud";
+export const LEADERBOARD = "https://jabuti.yamiassu.com.br";
 
 /** Send it, or not: never fails the run. JABUTI_STATS_URL points somewhere else; set it empty to keep everything on this machine. */
 export const report = async (share: boolean, stats: RunStats | null, url = process.env.JABUTI_STATS_URL ?? LEADERBOARD) => {
