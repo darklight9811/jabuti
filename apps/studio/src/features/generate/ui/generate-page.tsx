@@ -87,7 +87,7 @@ export function GeneratePage() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Card>
           <CardHeader>
-            <CardTitle className="text-primary">Prompt</CardTitle>
+            <CardTitle>Prompt</CardTitle>
             <CardDescription>A raw prompt is continued as plain text. Use the instruction format for models trained on instruction and answer pairs.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">
@@ -111,7 +111,7 @@ export function GeneratePage() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle className="text-primary">Settings</CardTitle>
+            <CardTitle>Settings</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4">
             <div className="grid gap-1.5">

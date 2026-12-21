@@ -86,7 +86,7 @@ export function ModelsPage() {
           <TabsTrigger value="sharing">Sharing</TabsTrigger>
         </TabsList>
         <TabsContent value="models" className="grid gap-4">
-          <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <section className="grid grid-cols-2 gap-x-8 gap-y-4 md:grid-cols-4">
             {(
               [
                 ["Trained runs", String(of("run"))],
@@ -98,7 +98,7 @@ export function ModelsPage() {
               <Card key={t}>
                 <CardHeader className="pb-1">
                   <CardDescription className="text-xs tracking-wide uppercase">{t}</CardDescription>
-                  <CardTitle className="text-3xl font-bold tabular-nums">{v}</CardTitle>
+                  <CardTitle className="text-2xl font-bold tabular-nums">{v}</CardTitle>
                 </CardHeader>
               </Card>
             ))}
@@ -108,9 +108,7 @@ export function ModelsPage() {
           <Err m={del} />
           <Err m={share} />
           <Err m={ren} />
-          {models.isSuccess && !list.length && (
-            <div className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">No models yet. Train one on the Training page, or import a GPT-2 style base model.</div>
-          )}
+          {models.isSuccess && !list.length && <div className="py-10 text-center text-muted-foreground">No models yet. Train one on the Training page, or import a GPT-2 style base model.</div>}
           {!!list.length && (
             <SelectionBar
               sel={sel}

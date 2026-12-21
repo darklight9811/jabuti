@@ -41,7 +41,7 @@ export function RunDialog({ open, onClose }: { open: boolean; onClose: () => voi
         <Field label="Items per task" hint="Fewer is faster; code tasks use at most 50.">
           <Input type="number" min={1} {...f.bind("limit")} />
         </Field>
-        <label className="flex items-start gap-3 rounded-md border p-3 text-sm">
+        <label className="flex items-start gap-3 text-sm">
           <Input type="checkbox" className="mt-0.5" {...f.check("heldout")} />
           <span>
             <span className="font-medium">Held-out split</span>

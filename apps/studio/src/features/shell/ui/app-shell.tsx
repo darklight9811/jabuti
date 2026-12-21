@@ -27,7 +27,7 @@ export function AppShell() {
         <AuthGate>
           <WebMcpBridge />
           <div className="flex h-screen flex-col md:flex-row">
-            <div className="flex items-center justify-between border-b bg-card px-4 py-2 md:hidden">
+            <div className="flex items-center justify-between border-b px-4 py-2 md:hidden">
               <span className="flex items-center gap-2 font-semibold text-primary">
                 <Logo /> jabuti
               </span>

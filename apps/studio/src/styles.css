@@ -14,13 +14,13 @@
   --primary-foreground: #02060f;
   --secondary: #7c5cff;
   --secondary-foreground: #f4f0ff;
-  --muted: #78c8ff14;
+  --muted: #78c8ff0d;
   --muted-foreground: #8fb1c9;
-  --accent: #3de8ff1f;
+  --accent: #78c8ff14;
   --accent-foreground: #e6f4ff;
   --destructive: oklch(65% .22 20);
-  --border: #3de8ff2e;
-  --input: #3de8ff40;
+  --border: #78c8ff1a;
+  --input: #78c8ff33;
   --ring: #3de8ff;
   --radius: 1rem;
   --glow: #3de8ff;
@@ -62,8 +62,6 @@
       system-ui,
       sans-serif;
     margin: 0;
-    background-image: radial-gradient(60rem 40rem at 10% -10%, #3de8ff14, transparent 60%), radial-gradient(50rem 40rem at 100% 100%, #7c5cff14, transparent 60%);
-    background-attachment: fixed;
   }
   /* page titles use the site's cyan to violet gradient */
   main h1 {
@@ -74,14 +72,6 @@
     letter-spacing: -0.02em;
     font-weight: 700;
     width: fit-content;
-  }
-  [data-slot="card"] {
-    background: linear-gradient(160deg, #081c2cd9, #0a0e28d9);
-    box-shadow: inset 0 0 24px #3de8ff0a;
-  }
-  nav.border-r {
-    background: #02060fcc;
-    backdrop-filter: blur(8px);
   }
   a {
     color: var(--primary);

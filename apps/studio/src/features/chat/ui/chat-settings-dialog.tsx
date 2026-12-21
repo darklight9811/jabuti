@@ -65,7 +65,7 @@ export function ChatSettings({
             <Input type="number" min={0} max={2} step={0.1} value={st.temperature} onChange={(e) => set({ temperature: e.target.value })} />
           </Field>
         </div>
-        <section className="grid gap-1 rounded-lg border p-3">
+        <section className="grid gap-1 border-b py-3 last:border-0">
           <div className="text-sm font-medium">Base prompt</div>
           <p className="text-xs text-muted-foreground">
             {loadBase() ? (

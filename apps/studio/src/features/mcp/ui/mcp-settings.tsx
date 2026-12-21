@@ -25,7 +25,7 @@ export function McpSettings() {
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <CardTitle className="text-primary">MCP servers</CardTitle>
+            <CardTitle>MCP servers</CardTitle>
             <CardDescription>
               Servers that give the chat tools (search, files, APIs). Stdio servers are programs the model server starts on its own machine, so only add ones you trust.
             </CardDescription>
@@ -36,7 +36,7 @@ export function McpSettings() {
         </div>
       </CardHeader>
       <CardContent className="grid gap-3">
-        {!servers.length && <div className="rounded-lg border border-dashed py-8 text-center text-muted-foreground">No MCP servers yet.</div>}
+        {!servers.length && <div className="py-8 text-center text-muted-foreground">No MCP servers yet.</div>}
         {!!servers.length && <SelectionBar sel={sel} what="servers" removeAll={(ids) => save.mutateAsync({ servers: servers.filter((s) => !ids.includes(s.id)) })} />}
         {!!servers.length && (
           <Table>

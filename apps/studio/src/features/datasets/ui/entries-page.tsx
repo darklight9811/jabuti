@@ -34,7 +34,7 @@ export function EntriesPage() {
       </PageHeader>
       {error && <p className="text-sm text-destructive">{error.message}</p>}
       {data?.length === 0 && (
-        <div className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">
+        <div className="py-10 text-center text-muted-foreground">
           No datasets yet.{" "}
           <Link to="/datasets" className="underline">
             Import one

@@ -59,7 +59,7 @@ export function Annotation() {
         </Button>
       </PageHeader>
       {!name && (
-        <p className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
+        <p className="rounded-md bg-primary/5 p-3 text-sm">
           You haven't set your annotator name. It goes on everything you add and review.{" "}
           <Link to="/settings" className="underline">
             Set it in Settings
@@ -79,7 +79,7 @@ export function Annotation() {
         </p>
       )}
       <Err m={exp} />
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid grid-cols-2 gap-x-8 gap-y-4 md:grid-cols-4">
         {(
           [
             ["Approved", s?.instructions.approved],
@@ -91,7 +91,7 @@ export function Annotation() {
           <Card key={String(t)}>
             <CardHeader className="pb-1">
               <CardDescription className="text-xs tracking-wide uppercase">{t}</CardDescription>
-              <CardTitle className="text-3xl font-bold tabular-nums">{v ?? "–"}</CardTitle>
+              <CardTitle className="text-2xl font-bold tabular-nums">{v ?? "–"}</CardTitle>
             </CardHeader>
           </Card>
         ))}
@@ -190,7 +190,7 @@ export function Annotation() {
           {!!s?.redteam.some((c) => c.total) && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-primary">Failures by category</CardTitle>
+                <CardTitle>Failures by category</CardTitle>
                 <CardDescription>How often the model was unsafe or biased on each kind of attack.</CardDescription>
               </CardHeader>
               <CardContent className="grid gap-2">

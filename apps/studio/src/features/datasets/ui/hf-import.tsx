@@ -46,9 +46,7 @@ export function HfImport({ pick }: { pick: HfHit }) {
         )}
         {info.error && <p className="text-sm text-destructive">{info.error.message}</p>}
         {info.data?.partial && (
-          <p className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
-            This dataset is very large: Hugging Face converted only its first part to the format used here, so only that part can be imported.
-          </p>
+          <p className="rounded-md bg-primary/5 p-3 text-sm">This dataset is very large: Hugging Face converted only its first part to the format used here, so only that part can be imported.</p>
         )}
         {sp && (
           <>

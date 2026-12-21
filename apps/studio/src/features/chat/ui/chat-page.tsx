@@ -343,10 +343,7 @@ export function ChatPage() {
 
   return (
     <div className="flex h-full min-h-0">
-      <aside
-        className={`${hidden ? "md:hidden" : "md:flex"} hidden shrink-0 flex-col gap-3 rounded-xl border bg-card/40 p-3 md:w-[var(--rail)]`}
-        style={{ "--rail": `${rail.w}px` } as React.CSSProperties}
-      >
+      <aside className={`${hidden ? "md:hidden" : "md:flex"} hidden shrink-0 flex-col gap-3 border-r pr-3 md:w-[var(--rail)]`} style={{ "--rail": `${rail.w}px` } as React.CSSProperties}>
         <Button onClick={newChat} disabled={!active}>
           <Plus /> New chat
         </Button>
@@ -512,7 +509,7 @@ export function ChatPage() {
                         <div className="rounded-2xl border border-destructive/50 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">{m.error}</div>
                       ) : (
                         !!m.text && (
-                          <div translate="no" className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${mine ? "bg-primary text-primary-foreground" : "border bg-card"}`}>
+                          <div translate="no" className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${mine ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
                             <Markdown text={m.text} />
                           </div>
                         )
@@ -558,11 +555,11 @@ export function ChatPage() {
               <div className="flex items-center gap-3">
                 <Avatar />
                 {clean(partial) ? (
-                  <div translate="no" className="min-w-0 max-w-[85%] rounded-2xl border bg-card px-4 py-2.5 text-sm leading-relaxed">
+                  <div translate="no" className="min-w-0 max-w-[85%] rounded-2xl bg-muted px-4 py-2.5 text-sm leading-relaxed">
                     <Markdown text={clean(partial)} />
                   </div>
                 ) : (
-                  <div className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-2.5 text-sm text-muted-foreground">
+                  <div className="flex items-center gap-3 rounded-2xl bg-muted px-4 py-2.5 text-sm text-muted-foreground">
                     {dots}
                     {busy}
                   </div>
@@ -574,7 +571,7 @@ export function ChatPage() {
         </div>
 
         <div className="mx-auto w-full max-w-3xl pt-2">
-          <div className="rounded-2xl border bg-card shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring/40">
+          <div className="rounded-2xl border transition-shadow focus-within:ring-2 focus-within:ring-ring/40">
             {(!!files.length || fileErr) && (
               <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
                 {files.map((a, i) => (

@@ -59,7 +59,7 @@ function Report({ losses, lateOnly, setLateOnly }: { losses: number[]; lateOnly:
             ["Still improving by", pct(s.lateDrop)],
           ] as const
         ).map(([k, v]) => (
-          <div key={k} className="rounded-md border px-3 py-2">
+          <div key={k} className="px-0 py-1">
             <div className="text-xs text-muted-foreground">{k}</div>
             <div className="font-mono text-sm tabular-nums">{v}</div>
           </div>

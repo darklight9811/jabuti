@@ -41,7 +41,7 @@ export function Sharing() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-primary">Peers</CardTitle>
+            <CardTitle>Peers</CardTitle>
             <CardDescription>
               Other nodes to fetch from and share with. Everything is split into 1 MiB chunks addressed by sha256, and every fetched chunk is verified. Your address:{" "}
               <b className="break-all">{chunks.data?.self ?? "…"}</b>
@@ -59,7 +59,7 @@ export function Sharing() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle className="text-primary">Get something shared with you</CardTitle>
+            <CardTitle>Get something shared with you</CardTitle>
             <CardDescription>Paste the reference a peer gave you. Models land in your list when the download finishes.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3">
@@ -112,7 +112,7 @@ export function Sharing() {
             <Err m={pub} />
           </div>
         </div>
-        {!chunks.data?.refs.length && <div className="rounded-lg border border-dashed py-8 text-center text-muted-foreground">Nothing shared yet. Use Share on a model, or pick something above.</div>}
+        {!chunks.data?.refs.length && <div className="py-8 text-center text-muted-foreground">Nothing shared yet. Use Share on a model, or pick something above.</div>}
         {!!chunks.data?.refs.length && (
           <Table>
             <TableHeader>

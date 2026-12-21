@@ -14,14 +14,14 @@ export function HfJobs() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-primary">Imports</CardTitle>
+        <CardTitle>Imports</CardTitle>
         <CardDescription>
           Imports keep going in the background; you can leave this page. They run one at a time, in the order you started them. A cancelled import keeps what was already copied.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3">
         {jobs.data.map((j) => (
-          <div key={j.id} className="grid gap-1.5 rounded-md border p-3">
+          <div key={j.id} className="grid gap-1.5 border-b py-3 last:border-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm">
                 <b>{j.name}</b> <span className="text-muted-foreground">from {j.dataset}</span>

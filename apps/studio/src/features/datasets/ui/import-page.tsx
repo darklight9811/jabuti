@@ -201,7 +201,7 @@ export function ImportPage() {
               {step === 1 && source === "ai" && (
                 <>
                   {cfg.data && !cfg.data.keySet && (
-                    <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">
+                    <p className="rounded-md bg-destructive/10 p-3 text-sm">
                       No OpenRouter key yet. Add one in{" "}
                       <Link to="/settings" className="underline">
                         Settings

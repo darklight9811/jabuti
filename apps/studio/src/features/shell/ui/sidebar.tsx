@@ -32,7 +32,7 @@ function OperationsLink() {
     user = useAuthStatus().data?.user;
   return (
     <div className="mt-auto grid grid-cols-1 gap-2 border-t pt-3">
-      <Link to="/operations" className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent" activeProps={{ className: "bg-accent font-medium" }}>
+      <Link to="/operations" className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-accent" activeProps={{ className: "bg-accent font-medium" }}>
         <Activity className={`size-4 ${n > 0 ? "animate-pulse text-primary" : "text-muted-foreground"}`} /> <span className="flex-1">Operations</span>
         {n > 0 && <span className="rounded-full bg-primary px-2 text-xs text-primary-foreground">{n}</span>}
       </Link>
@@ -44,7 +44,7 @@ function OperationsLink() {
           to="/notifications"
           title="Notifications"
           aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-          className="relative shrink-0 rounded-md border p-2 hover:bg-accent"
+          className="relative shrink-0 rounded-md p-2 hover:bg-accent"
           activeProps={{ className: "bg-accent" }}
         >
           <Bell className={`size-4 ${unread > 0 ? "text-destructive" : "text-muted-foreground"}`} />
@@ -67,7 +67,7 @@ export function Sidebar({ open, onNavigate, width }: { open: boolean; onNavigate
   return (
     <nav
       onClick={onNavigate}
-      className={`${open ? "flex" : "hidden"} min-h-0 flex-1 flex-col overflow-y-auto border-r bg-card p-4 md:flex md:w-[var(--nav)] md:flex-none md:shrink-0`}
+      className={`${open ? "flex" : "hidden"} min-h-0 flex-1 flex-col overflow-y-auto border-r p-4 md:flex md:w-[var(--nav)] md:flex-none md:shrink-0`}
       style={{ "--nav": `${width}px` } as React.CSSProperties}
     >
       <h1 className="mb-3 hidden items-center gap-2 text-lg font-semibold text-primary md:flex">
