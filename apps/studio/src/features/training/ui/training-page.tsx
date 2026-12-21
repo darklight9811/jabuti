@@ -1,3 +1,4 @@
+import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/components/selection";
 import { NewRun } from "@/features/training/ui/new-run-dialog";
 import { fileSize } from "@/features/training/helpers/format";
 import { PageHeader } from "@/features/shell/ui/page-header";
@@ -32,6 +33,8 @@ export function Training() {
     resume = useResumeTraining(),
     discard = useDiscardPaused();
   const { data: paused } = usePaused();
+  const pausedSel = useSelection((paused ?? []).map((r) => r.id)),
+    runSel = useSelection((runs.data ?? []).map((r) => `${r.kind}:${r.name}`));
   const url = getServerUrl(),
     local = /\/\/(localhost|127\.0\.0\.1)\b/.test(url);
   const running = !!job && !job.done;
@@ -110,9 +113,11 @@ export function Training() {
             Paused runs <span className="font-normal text-muted-foreground">({paused.length})</span>
           </h2>
           <p className="text-sm text-muted-foreground">Saved to disk. A run also lands here if the server or the computer is turned off, at its last save (every level and every 10 minutes).</p>
+          <SelectionBar sel={pausedSel} what="paused runs" warn="Their progress is deleted." remove={(id) => discard.mutateAsync({ id })} />
           <Table>
             <TableHeader>
               <TableRow>
+                <SelectHead sel={pausedSel} />
                 <TableHead className="w-full">Run</TableHead>
                 <TableHead>Progress</TableHead>
                 <TableHead className="text-right">Size</TableHead>
@@ -123,6 +128,7 @@ export function Training() {
             <TableBody>
               {paused.map((r) => (
                 <TableRow key={r.id}>
+                  <SelectCell sel={pausedSel} id={r.id} />
                   <TableCell className="font-mono font-medium">{r.name}</TableCell>
                   <TableCell className="whitespace-nowrap tabular-nums">
                     {r.levelSteps ? `Level ${Math.floor(r.step / r.levelSteps) + 1} of ${Math.ceil(r.steps / r.levelSteps)} · ` : ""}step {r.step}/{r.steps}
@@ -164,9 +170,16 @@ export function Training() {
           <h2 className="text-sm font-semibold">
             Finished runs <span className="font-normal text-muted-foreground">({runs.data.length})</span>
           </h2>
+          <SelectionBar
+            sel={runSel}
+            what="runs"
+            warn="The files are removed from the server."
+            remove={(k) => del.mutateAsync({ kind: k.split(":")[0]!, name: k.slice(k.indexOf(":") + 1) } as never)}
+          />
           <Table>
             <TableHeader>
               <TableRow>
+                <SelectHead sel={runSel} />
                 <TableHead className="w-full">Run</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead className="text-right">Size</TableHead>
@@ -177,6 +190,7 @@ export function Training() {
             <TableBody>
               {runs.data.map((r) => (
                 <TableRow key={r.kind + r.name}>
+                  <SelectCell sel={runSel} id={`${r.kind}:${r.name}`} />
                   <TableCell className="font-mono font-medium">{r.name}</TableCell>
                   <TableCell>
                     <Badge variant={r.kind === "adapter" ? "outline" : "secondary"}>{r.kind === "adapter" ? "LoRA adapter" : "checkpoint"}</Badge>

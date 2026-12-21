@@ -4,6 +4,8 @@ import { Plus } from "lucide-react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
+import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/components/selection";
+import { removeSource } from "@/features/datasets/app/sources";
 import { useDatasets } from "@/features/datasets/io/hooks";
 import { datasetSize, exportable } from "@/features/datasets/helpers/format";
 import { ConfigButton } from "@/features/datasets/ui/source-config";
@@ -13,6 +15,7 @@ import { HfMark } from "@/features/datasets/ui/hf-mark";
 /** All datasets with their headline numbers; folder datasets open their entries. */
 export function EntriesPage() {
   const { data, error } = useDatasets();
+  const sel = useSelection((data ?? []).map((d) => d.id));
   const totalEntries = data?.reduce((n, d) => n + (d.entries ?? 0), 0) ?? 0,
     totalBytes = data?.reduce((n, d) => n + (d.bytes ?? 0), 0) ?? 0;
   return (
@@ -38,10 +41,12 @@ export function EntriesPage() {
           .
         </div>
       )}
+      {!!data?.length && <SelectionBar sel={sel} what="datasets" warn="They leave the workspace and its mixtures; files on disk stay." remove={(id) => removeSource(id).when("settled")} />}
       {!!data?.length && (
         <Table>
           <TableHeader>
             <TableRow>
+              <SelectHead sel={sel} />
               <TableHead>Dataset</TableHead>
               <TableHead>Type</TableHead>
               <TableHead className="text-right">Entries</TableHead>
@@ -54,6 +59,7 @@ export function EntriesPage() {
           <TableBody>
             {data.map((d) => (
               <TableRow key={d.id}>
+                <SelectCell sel={sel} id={d.id} />
                 <TableCell className="font-mono font-medium whitespace-nowrap">
                   {d.id}
                   {d.dedup && (

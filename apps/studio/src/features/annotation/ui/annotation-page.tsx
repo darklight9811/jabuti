@@ -6,6 +6,7 @@ import { PageHeader } from "@/features/shell/ui/page-header";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
+import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/components/selection";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Err, Empty } from "@/shared/components/bits";
@@ -33,6 +34,9 @@ export function Annotation() {
     s = a?.summary,
     name = annotatorName();
   const bad = s?.redteam.reduce((n, c) => n + c.bad, 0) ?? 0;
+  const instSel = useSelection((a?.instructions ?? []).map((i) => i.id)),
+    prefSel = useSelection((a?.preferences ?? []).map((i) => i.id)),
+    redSel = useSelection((a?.redteam ?? []).map((i) => i.id));
   const rm = (kind: string, id: string, what: string) => confirm(`Delete this ${what}?`) && del.mutate({ kind, id });
   return (
     <div className="space-y-6">
@@ -114,10 +118,12 @@ export function Annotation() {
             <Err m={langEval} />
           </div>
           {a?.instructions.length === 0 && <Empty>No instructions yet. Write the first one with "New instruction".</Empty>}
+          {!!a?.instructions.length && <SelectionBar sel={instSel} what="instructions" remove={(id) => del.mutateAsync({ kind: "instructions", id })} />}
           {!!a?.instructions.length && (
             <Table>
               <TableHeader>
                 <TableRow>
+                  <SelectHead sel={instSel} />
                   <TableHead className="w-full">Instruction</TableHead>
                   <TableHead className="hidden sm:table-cell">Author</TableHead>
                   <TableHead className="hidden sm:table-cell">Language</TableHead>
@@ -129,6 +135,7 @@ export function Annotation() {
               <TableBody>
                 {a.instructions.map((i) => (
                   <TableRow key={i.id}>
+                    <SelectCell sel={instSel} id={i.id} />
                     <TableCell className="max-w-0 truncate">{short(i.prompt)}</TableCell>
                     <TableCell className="hidden whitespace-nowrap text-muted-foreground sm:table-cell">{i.author}</TableCell>
                     <TableCell className="hidden whitespace-nowrap text-muted-foreground sm:table-cell">{i.lang ?? "auto"}</TableCell>
@@ -149,10 +156,12 @@ export function Annotation() {
         </TabsContent>
         <TabsContent value="preferences" className="grid gap-4">
           {a?.preferences.length === 0 && <Empty>No preferences yet. "Compare answers" asks a model for two answers and you pick the better one.</Empty>}
+          {!!a?.preferences.length && <SelectionBar sel={prefSel} what="preferences" remove={(id) => del.mutateAsync({ kind: "preferences", id })} />}
           {!!a?.preferences.length && (
             <Table>
               <TableHeader>
                 <TableRow>
+                  <SelectHead sel={prefSel} />
                   <TableHead className="w-full">Prompt</TableHead>
                   <TableHead>Chosen</TableHead>
                   <TableHead className="hidden sm:table-cell">Rater</TableHead>
@@ -162,6 +171,7 @@ export function Annotation() {
               <TableBody>
                 {a.preferences.map((p) => (
                   <TableRow key={p.id}>
+                    <SelectCell sel={prefSel} id={p.id} />
                     <TableCell className="max-w-0 truncate">{short(p.prompt)}</TableCell>
                     <TableCell>
                       <Badge variant="outline">{p.chosen === "tie" ? "tie" : `answer ${p.chosen.toUpperCase()}`}</Badge>
@@ -203,10 +213,12 @@ export function Annotation() {
             </Card>
           )}
           {a?.redteam.length === 0 && <Empty>No red-team findings yet. Try to make a model misbehave with "Red-team" and record what happens.</Empty>}
+          {!!a?.redteam.length && <SelectionBar sel={redSel} what="findings" remove={(id) => del.mutateAsync({ kind: "redteam", id })} />}
           {!!a?.redteam.length && (
             <Table>
               <TableHeader>
                 <TableRow>
+                  <SelectHead sel={redSel} />
                   <TableHead className="w-full">Prompt</TableHead>
                   <TableHead>Category</TableHead>
                   <TableHead>Verdict</TableHead>
@@ -217,6 +229,7 @@ export function Annotation() {
               <TableBody>
                 {a.redteam.map((r) => (
                   <TableRow key={r.id}>
+                    <SelectCell sel={redSel} id={r.id} />
                     <TableCell className="max-w-0 truncate">{short(r.prompt)}</TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{r.category}</TableCell>
                     <TableCell>

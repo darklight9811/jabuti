@@ -14,6 +14,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
+import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/components/selection";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { api } from "@/shared/lib/api";
@@ -23,7 +24,7 @@ import { mb } from "@/shared/lib/format";
 import { Model, Models } from "@/features/models/domain/schemas";
 import { useModels, useDeleteModel, useRenameModel } from "@/features/models/io/hooks";
 import { quantize } from "@/features/models/io/query";
-import { count, deleteWarning } from "@/features/models/helpers/format";
+import { count, deleteWarning, modelRef } from "@/features/models/helpers/format";
 import { chatWith } from "@/features/models/app/chat-with";
 import { usePublish } from "@/features/sharing/io/hooks";
 
@@ -50,6 +51,7 @@ export function ModelsPage() {
     chatWith(m);
     void nav({ to: "/chat" });
   };
+  const sel = useSelection(list.map(modelRef));
   const remove = (m: Model) => confirm(deleteWarning(m)) && del.mutate({ m });
   const publish = (m: Model) =>
     share.mutate(
@@ -109,9 +111,18 @@ export function ModelsPage() {
             <div className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">No models yet. Train one on the Training page, or import a GPT-2 style base model.</div>
           )}
           {!!list.length && (
+            <SelectionBar
+              sel={sel}
+              what="models"
+              warn="Their files are removed; adapters made on a deleted base model stop working."
+              remove={(k) => del.mutateAsync({ m: list.find((m) => modelRef(m) === k)! })}
+            />
+          )}
+          {!!list.length && (
             <Table>
               <TableHeader>
                 <TableRow>
+                  <SelectHead sel={sel} />
                   <TableHead className="w-full">Model</TableHead>
                   <TableHead>Kind</TableHead>
                   <TableHead className="hidden text-right sm:table-cell">Parameters</TableHead>
@@ -122,7 +133,8 @@ export function ModelsPage() {
               </TableHeader>
               <TableBody>
                 {list.map((m) => (
-                  <TableRow key={`${m.kind}:${m.name}`}>
+                  <TableRow key={modelRef(m)}>
+                    <SelectCell sel={sel} id={modelRef(m)} />
                     <TableCell>
                       <div className="font-medium">{m.name}</div>
                       <div className="text-xs text-muted-foreground">

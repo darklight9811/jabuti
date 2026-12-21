@@ -4310,5 +4310,113 @@
  "Active: the studio's tools are offered while this page is open.": [
   "Ativo: as ferramentas do studio são oferecidas enquanto esta página está aberta.",
   "已启用：本页打开时提供 studio 的工具。"
+ ],
+ "Delete {0} entries?": [
+  "Apagar {0} entradas?",
+  "删除 {0} 个条目？"
+ ],
+ "Delete {0} datasets?": [
+  "Apagar {0} conjuntos de dados?",
+  "删除 {0} 个数据集？"
+ ],
+ "Delete {0} datasets? They leave the workspace and its mixtures; files on disk stay.": [
+  "Apagar {0} conjuntos de dados? Saem do espaço de trabalho e das misturas; os arquivos no disco ficam.",
+  "删除 {0} 个数据集？它们将从工作区和混合中移除；磁盘上的文件保留。"
+ ],
+ "Delete {0} mixtures?": [
+  "Apagar {0} misturas?",
+  "删除 {0} 个混合？"
+ ],
+ "Delete {0} tokenizers?": [
+  "Apagar {0} tokenizadores?",
+  "删除 {0} 个分词器？"
+ ],
+ "Delete {0} tokenizers? Their files stay on disk.": [
+  "Apagar {0} tokenizadores? Os arquivos ficam no disco.",
+  "删除 {0} 个分词器？文件保留在磁盘上。"
+ ],
+ "Delete {0} models?": [
+  "Apagar {0} modelos?",
+  "删除 {0} 个模型？"
+ ],
+ "Delete {0} models? Their files are removed; adapters made on a deleted base model stop working.": [
+  "Apagar {0} modelos? Os arquivos são removidos; adaptadores feitos sobre um modelo base apagado deixam de funcionar.",
+  "删除 {0} 个模型？文件将被删除；基于已删除基础模型的适配器将失效。"
+ ],
+ "Delete {0} paused runs?": [
+  "Apagar {0} execuções pausadas?",
+  "删除 {0} 个已暂停的运行？"
+ ],
+ "Delete {0} paused runs? Their progress is deleted.": [
+  "Apagar {0} execuções pausadas? O progresso é apagado.",
+  "删除 {0} 个已暂停的运行？其进度将被删除。"
+ ],
+ "Delete {0} runs?": [
+  "Apagar {0} execuções?",
+  "删除 {0} 个运行？"
+ ],
+ "Delete {0} runs? The files are removed from the server.": [
+  "Apagar {0} execuções? Os arquivos são removidos do servidor.",
+  "删除 {0} 个运行？文件将从服务器删除。"
+ ],
+ "Delete {0} instructions?": [
+  "Apagar {0} instruções?",
+  "删除 {0} 个指令？"
+ ],
+ "Delete {0} preferences?": [
+  "Apagar {0} preferências?",
+  "删除 {0} 个偏好？"
+ ],
+ "Delete {0} findings?": [
+  "Apagar {0} achados?",
+  "删除 {0} 个发现？"
+ ],
+ "Delete {0} models' stored scores?": [
+  "Apagar {0} pontuações guardadas dos modelos?",
+  "删除 {0} 个模型的已存分数？"
+ ],
+ "Delete {0} models' stored scores? The models themselves are kept.": [
+  "Apagar {0} pontuações guardadas dos modelos? Os modelos em si são mantidos.",
+  "删除 {0} 个模型的已存分数？模型本身保留。"
+ ],
+ "Delete {0} tasks?": [
+  "Apagar {0} tarefas?",
+  "删除 {0} 个任务？"
+ ],
+ "Delete {0} tasks? Their files are removed; stored scores stay.": [
+  "Apagar {0} tarefas? Os arquivos são removidos; as pontuações guardadas ficam.",
+  "删除 {0} 个任务？文件将被删除；已存分数保留。"
+ ],
+ "Delete {0} servers?": [
+  "Apagar {0} servidores?",
+  "删除 {0} 个服务器？"
+ ],
+ "Select all": [
+  "Selecionar tudo",
+  "全选"
+ ],
+ "Select {0}": [
+  "Selecionar {0}",
+  "选择 {0}"
+ ],
+ "{0} selected": [
+  "{0} selecionados",
+  "已选 {0} 项"
+ ],
+ "Delete selected": [
+  "Apagar selecionados",
+  "删除所选"
+ ],
+ "Deleting…": [
+  "Apagando…",
+  "正在删除…"
+ ],
+ "Clear selection": [
+  "Limpar seleção",
+  "清除选择"
+ ],
+ "{0} not deleted: {1}": [
+  "{0} não apagados: {1}",
+  "{0} 项未删除：{1}"
  ]
 }

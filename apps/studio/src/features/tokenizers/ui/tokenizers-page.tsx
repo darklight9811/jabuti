@@ -3,6 +3,7 @@ import { BarChart3, Play, Plus, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/components/selection";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Err } from "@/shared/components/bits";
 import { Tok } from "@/features/tokenizers/domain/schemas";
@@ -22,6 +23,8 @@ export function Tokenizers() {
     [comparing, setComparing] = useState(false);
   const del = useRemoveTokenizer();
   const [exporting, setExporting] = useState<HubTarget | null>(null);
+  const free = (t: { custom?: boolean; usedBy: string[] }) => !!t.custom && !t.usedBy.length, // what can be deleted
+    sel = useSelection((list.data ?? []).filter(free).map((t) => t.id));
   const textIds = list.data?.filter((t) => t.modality === "text").map((t) => t.id) ?? [];
   return (
     <div className="space-y-6">
@@ -40,10 +43,12 @@ export function Tokenizers() {
         </div>
       </PageHeader>
       {list.error && <p className="text-sm text-destructive">{list.error.message}</p>}
+      {!!list.data?.length && <SelectionBar sel={sel} what="tokenizers" warn="Their files stay on disk." remove={(id) => del.mutateAsync({ id })} />}
       {!!list.data?.length && (
         <Table>
           <TableHeader>
             <TableRow>
+              <SelectHead sel={sel} />
               <TableHead>Tokenizer</TableHead>
               <TableHead>Modality</TableHead>
               <TableHead className="text-right">Vocab</TableHead>
@@ -54,6 +59,7 @@ export function Tokenizers() {
           <TableBody>
             {list.data.map((t) => (
               <TableRow key={t.id}>
+                <SelectCell sel={sel} id={t.id} disabled={!free(t)} />
                 <TableCell className="font-mono font-medium whitespace-nowrap">{t.id}</TableCell>
                 <TableCell className="text-muted-foreground">{t.modality}</TableCell>
                 <TableCell className="text-right tabular-nums">{t.vocabSize.toLocaleString()}</TableCell>

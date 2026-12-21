@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
+import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/components/selection";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Err } from "@/shared/components/bits";
 import { McpServerT } from "@/features/mcp/domain/schemas";
@@ -16,7 +17,8 @@ export function McpSettings() {
   const [editing, setEditing] = useState<McpServerT | "new" | null>(null);
   const save = useSaveMcpServers();
   const servers = cfg.data?.servers ?? [],
-    put = (list: McpServerT[]) => save.mutate({ servers: list });
+    put = (list: McpServerT[]) => save.mutate({ servers: list }),
+    sel = useSelection(servers.filter((s) => s.transport !== "builtin").map((s) => s.id));
   return (
     <Card>
       <CardHeader>
@@ -34,10 +36,12 @@ export function McpSettings() {
       </CardHeader>
       <CardContent className="grid gap-3">
         {!servers.length && <div className="rounded-lg border border-dashed py-8 text-center text-muted-foreground">No MCP servers yet.</div>}
+        {!!servers.length && <SelectionBar sel={sel} what="servers" removeAll={(ids) => save.mutateAsync({ servers: servers.filter((s) => !ids.includes(s.id)) })} />}
         {!!servers.length && (
           <Table>
             <TableHeader>
               <TableRow>
+                <SelectHead sel={sel} />
                 <TableHead>Server</TableHead>
                 <TableHead>Runs</TableHead>
                 <TableHead className="w-full">Tools</TableHead>
@@ -50,6 +54,7 @@ export function McpSettings() {
                 const t = tools.data?.find((x) => x.server === s.id);
                 return (
                   <TableRow key={s.id}>
+                    <SelectCell sel={sel} id={s.id} disabled={s.transport === "builtin"} />
                     <TableCell className="whitespace-nowrap">
                       <div className="font-medium">{s.name}</div>
                       <div className="font-mono text-xs text-muted-foreground">{s.id}</div>
