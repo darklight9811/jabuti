@@ -101,7 +101,8 @@ export function NewRun() {
     params = 12 * n("layers") * n("dim") ** 2;
   const shape = { backend: v.backend, steps: n("steps"), batch: n("batch"), ctx: n("ctx"), dim: n("dim"), layers: n("layers"), lowMem: !!v.lowMem, checkpointing: !!v.checkpointing };
   const canEstimate = !v.init && Object.values({ steps: shape.steps, batch: shape.batch, ctx: shape.ctx, dim: shape.dim, layers: shape.layers }).every((x) => x > 0);
-  const est = useEstimate(shape, canEstimate);
+  const est = useEstimate(shape, canEstimate),
+    estData = canEstimate ? est.data : undefined;
   // what one step costs for this shape (steps do not change it): the training-time slider turns a time into steps with it
   const probe = useEstimate({ ...shape, steps: 1 }, canEstimate),
     lastStep = useRef<number>(undefined);
@@ -111,7 +112,7 @@ export function NewRun() {
   useEffect(() => {
     if (pin !== null && stepSeconds) f.set((x) => ({ ...x, steps: String(Math.min(5_000_000, Math.max(1, Math.round((pin * 3600) / stepSeconds)))) }));
   }, [pin, stepSeconds]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hours = pin ?? (est.data ? est.data.totalSeconds / 3600 : null);
+  const hours = pin ?? (estData ? estData.totalSeconds / 3600 : null);
   const setCtx = (i: number) => f.set((x) => ({ ...x, ctx: String(CTXS[i]) }));
   const setBatch = (i: number) => f.set((x) => ({ ...x, batch: String(BATCHES[i]) }));
   const sizeAt = SIZES.reduce((best, s, i) => (Math.abs(Math.log(s.params / params)) < Math.abs(Math.log(SIZES[best]!.params / params)) ? i : best), 0);
@@ -226,11 +227,15 @@ export function NewRun() {
           </Knob>
         </div>
         {summary}
-        {est.data && (
-          <p className="-mt-3 text-sm">
-            <span className="font-medium">Estimated time: {duration(est.data.totalSeconds)}</span> on this machine.
-          </p>
-        )}
+        <p className="-mt-3 min-h-5 text-sm">
+          {estData ? (
+            <>
+              <span className="font-medium">Estimated time: {duration(estData.totalSeconds)}</span> on this machine.
+            </>
+          ) : (
+            <span className="text-muted-foreground">Measuring this machine…</span>
+          )}
+        </p>
       </section>
     </div>,
     // 2. data
@@ -401,16 +406,16 @@ export function NewRun() {
         ))}
       </dl>
       {summary}
-      {est.data && (
+      {estData && (
         <p className="text-sm">
-          <span className="font-medium">Estimated time: {duration(est.data.totalSeconds)}</span> ({(est.data.stepSeconds * 1000).toFixed(est.data.stepSeconds < 1 ? 0 : 1)} ms per step), about{" "}
-          {levelsFor(est.data.totalSeconds)}.
+          <span className="font-medium">Estimated time: {duration(estData.totalSeconds)}</span> ({(estData.stepSeconds * 1000).toFixed(estData.stepSeconds < 1 ? 0 : 1)} ms per step), about{" "}
+          {levelsFor(estData.totalSeconds)}.
           <span className="block text-muted-foreground">
             A rough guide measured on this machine, off by up to 2x; large models usually run faster than the probe. Pause at any time (to work, game or sleep) and resume where you left off.
           </span>
         </p>
       )}
-      {est.isFetching && !est.data && <p className="text-sm text-muted-foreground">Measuring this machine...</p>}
+      {est.isFetching && !estData && <p className="text-sm text-muted-foreground">Measuring this machine...</p>}
       {slow && <p className="text-sm text-destructive">This size will be slow without CUDA or the native kernels.</p>}
       {bad && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{form.summary}</p>}
       <Err m={start} />
@@ -492,6 +497,6 @@ const Knob = ({ label, value, hint, children }: { label: string; value: string; 
       <span className="text-muted-foreground tabular-nums">{value}</span>
     </div>
     {children}
-    <p className="text-xs text-muted-foreground">{hint}</p>
+    <p className="min-h-8 text-xs text-muted-foreground">{hint}</p>
   </div>
 );
