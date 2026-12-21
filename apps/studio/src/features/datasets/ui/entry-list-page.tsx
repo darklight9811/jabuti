@@ -1,7 +1,5 @@
 import { RowActions } from "@/shared/components/row-actions";
-import { PageHeader } from "@/features/shell/ui/page-header";
-import { Link } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, Download, Eye, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { useDeferredValue, useEffect, useState } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -13,14 +11,12 @@ import { Textarea } from "@/shared/ui/textarea";
 import { Err } from "@/shared/components/bits";
 import { ENTRIES_PAGE } from "@/features/datasets/io/query";
 import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/components/selection";
-import { useDatasets, useEntries, useEntryText, useCreateEntry, useDeleteEntry } from "@/features/datasets/io/hooks";
-import { entrySize, exportable } from "@/features/datasets/helpers/format";
-import { ConfigButton } from "@/features/datasets/ui/source-config";
-import { ExportButton } from "@/features/hub/ui/export-dialog";
+import { useEntries, useEntryText, useCreateEntry, useDeleteEntry } from "@/features/datasets/io/hooks";
+import { entrySize } from "@/features/datasets/helpers/format";
 import { Entry } from "@/features/workspace/domain/schemas";
 
-/** The entries (files) of one folder source as a table: create another one, view one in a dialog, delete one. */
-export function EntryListPage({ id }: { id: string }) {
+/** The entries (files) of one folder source as a table: create another one, view one in a dialog, delete one. The "Data" tab of a dataset. */
+export function EntryList({ id }: { id: string }) {
   const [page, setPage] = useState(0),
     [search, setSearch] = useState(""),
     q = useDeferredValue(search);
@@ -31,7 +27,6 @@ export function EntryListPage({ id }: { id: string }) {
     [name, setName] = useState(""),
     [text, setText] = useState("");
   const view = useEntryText(id, viewing);
-  const dataset = useDatasets().data?.find((d) => d.id === id);
   const create = useCreateEntry(id),
     del = useDeleteEntry(id);
   const close = () => {
@@ -48,23 +43,16 @@ export function EntryListPage({ id }: { id: string }) {
   }, [n, page, pages]); // the last page emptied by deletes
   return (
     <div className="space-y-6">
-      <PageHeader crumbs={[{ label: "Entries", to: "/entries" }, { label: id }]} title={id} description="Each entry is one file and one training sample.">
+      <div className="flex items-center gap-2">
         {n !== undefined && (
           <Badge>
             {n} {n === 1 ? "entry" : "entries"} · {entrySize(list.data!.bytes)}
           </Badge>
         )}
-        <ConfigButton id={id} />
-        {exportable(dataset) && <ExportButton target={{ kind: "dataset", name: id }} />}
-        <Button onClick={() => setCreating(true)}>
+        <Button className="ml-auto" onClick={() => setCreating(true)}>
           <Plus /> New entry
         </Button>
-        <Button asChild variant="outline">
-          <Link to="/datasets">
-            <Download /> Import
-          </Link>
-        </Button>
-      </PageHeader>
+      </div>
       {list.error && <p className="text-sm text-destructive">{list.error.message}</p>}
       {n === 0 && (
         <div className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">

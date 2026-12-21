@@ -4430,5 +4430,17 @@
  "Hide actions": [
   "Ocultar ações",
   "隐藏操作"
+ ],
+ "This dataset does not exist (any more).": [
+  "Este conjunto de dados não existe (mais).",
+  "该数据集不存在（或已被删除）。"
+ ],
+ "From {0}": [
+  "De {0}",
+  "来源 {0}"
+ ],
+ "no licence: the release gate blocks training on it": [
+  "sem licença: a barreira de liberação bloqueia o treino com ele",
+  "无许可证：发布关卡将阻止用它训练"
  ]
 }
