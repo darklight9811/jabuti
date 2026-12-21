@@ -19,7 +19,7 @@ import {
 } from "../index.ts";
 import { PRESETS } from "../../bilingual/index.ts";
 import { generate } from "../../inference/index.ts";
-import { hfInfo, openParquet, runImport, searchHf, type HfJob, columnReader, popularHf } from "../io/huggingface.ts";
+import { hfCard, hfInfo, hfSample, openParquet, runImport, searchHf, type HfJob, columnReader, popularHf } from "../io/huggingface.ts";
 import { generateText } from "../io/openrouter.ts";
 import { getWeights, loadGPT2 } from "../../model/index.ts";
 import { ensureTokenizers, get, list, register } from "../../tokenizers/index.ts";
@@ -184,6 +184,13 @@ export const routes =
         return json(await popularHf());
       case "GET /api/huggingface/search":
         return json(await searchHf(String(q.get("q") ?? "")));
+      case "GET /api/huggingface/card":
+        return json(await hfCard(String(q.get("dataset") ?? "")));
+      case "GET /api/huggingface/sample": {
+        const s = (await loadWorkspace(workspacePath)).sources.find((x) => x.id === q.get("source"));
+        if (s?.kind !== "huggingface") throw new Error("not a streamed Hugging Face dataset");
+        return json({ rows: await hfSample(s) });
+      }
       case "GET /api/huggingface/info":
         return json(await hfInfo(String(q.get("dataset") ?? "")));
       case "POST /api/datasets/huggingface": {

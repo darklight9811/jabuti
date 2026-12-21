@@ -108,6 +108,21 @@ export const hfInfo = async (id: string, get: Get = fetch) => {
   return { partial: !!r.partial, splits: [...by.values()].map((s) => ({ ...s, files: s.files.sort((a, b) => a.filename.localeCompare(b.filename)) })) };
 };
 
+/** What the Hub shows about a dataset: its numbers and its card (README without the YAML header). */
+export const hfCard = async (id: string, get: Get = fetch) => {
+  if (!ID.test(id)) throw new Error("dataset id looks like owner/name");
+  const meta = await json<HubDataset>(get, `${HUB}/api/datasets/${id}`),
+    res = await get(`${HUB}/datasets/${id}/raw/main/README.md`).catch(() => undefined),
+    readme = res?.ok ? (await res.text()).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").trim() : "";
+  return { ...toHit(meta), id, readme: readme.slice(0, 20_000) };
+};
+
+/** The first rows of a streamed dataset, each cut short: a look at what training reads. */
+export const hfSample = async (c: { dataset: string; config: string; split: string; column: string }, n = 8, o: StreamDeps = {}) => {
+  const first = await hfRows(c, 0, o).next();
+  return ((first.value as string[] | undefined) ?? []).slice(0, n).map((t: string) => (t.length > 1500 ? t.slice(0, 1500) + "…" : t));
+};
+
 /** One open Parquet file: its row groups and string columns, and a way to read one column of a row range. */
 export interface OpenedFile {
   groups: [number, number][];

@@ -3,10 +3,10 @@ import { Badge } from "@/shared/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { useDatasets } from "@/features/datasets/io/hooks";
-import { datasetSize, exportable } from "@/features/datasets/helpers/format";
+import { datasetSize, exportable, hfId, hfUrl } from "@/features/datasets/helpers/format";
 import { EntryList } from "@/features/datasets/ui/entry-list-page";
 import { SourceSettings } from "@/features/datasets/ui/source-config";
-import { hfUrl } from "@/features/datasets/helpers/format";
+import { HfAbout } from "@/features/datasets/ui/hf-about";
 import { HfMark } from "@/features/datasets/ui/hf-mark";
 import { ExportButton } from "@/features/hub/ui/export-dialog";
 
@@ -64,14 +64,20 @@ export function DatasetPage({ id }: { id: string }) {
         {d && exportable(d) && <ExportButton target={{ kind: "dataset", name: id }} />}
       </PageHeader>
       {d && (
-        <Tabs defaultValue={d.entries === null ? "settings" : "data"}>
+        <Tabs defaultValue={d.entries === null ? (hfId(d.origin) ? "about" : "settings") : "data"}>
           <TabsList>
             {d.entries !== null && <TabsTrigger value="data">Data</TabsTrigger>}
+            {hfId(d.origin) && <TabsTrigger value="about">About</TabsTrigger>}
             <TabsTrigger value="settings">Settings</TabsTrigger>
           </TabsList>
           {d.entries !== null && (
             <TabsContent value="data">
               <EntryList id={id} />
+            </TabsContent>
+          )}
+          {hfId(d.origin) && (
+            <TabsContent value="about" className="max-w-3xl">
+              <HfAbout id={id} dataset={hfId(d.origin)!} streamed={d.kind === "huggingface"} />
             </TabsContent>
           )}
           <TabsContent value="settings" className="max-w-3xl">

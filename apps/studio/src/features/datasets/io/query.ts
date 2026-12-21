@@ -2,7 +2,7 @@ import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { type } from "arktype";
 import { api } from "@/shared/lib/api";
 import { Ok, act } from "@/shared/lib/query";
-import { Describe, DatasetRows, EntryCreated, EntryRows, EntryText, HfInfo, HfJobList, HfList, HfStarted, Parallel, Started } from "../domain/schemas";
+import { Describe, DatasetRows, EntryCreated, EntryRows, EntryText, HfCard, HfInfo, HfJobList, HfSample, HfList, HfStarted, Parallel, Started } from "../domain/schemas";
 
 export const REFRESH = [["state"], ["state", "sources"], ["datasets"], ["models"]];
 const enc = encodeURIComponent;
@@ -19,6 +19,10 @@ export const entriesQuery = (source: string, page = 0, q = "") =>
 export const entryTextQuery = (source: string, name: string | null) =>
   queryOptions({ queryKey: ["entry", source, name], queryFn: () => api(EntryText, "GET", `entries/view?source=${enc(source)}&name=${enc(name!)}`), enabled: name !== null });
 export const hfInfoQuery = (dataset: string) => queryOptions({ queryKey: ["hf-info", dataset], queryFn: () => api(HfInfo, "GET", `huggingface/info?dataset=${enc(dataset)}`), retry: false });
+export const hfCardQuery = (dataset: string) =>
+  queryOptions({ queryKey: ["hf-card", dataset], queryFn: () => api(HfCard, "GET", `huggingface/card?dataset=${enc(dataset)}`), retry: false, staleTime: 10 * 60_000 });
+export const hfSampleQuery = (source: string, enabled: boolean) =>
+  queryOptions({ queryKey: ["hf-sample", source], queryFn: () => api(HfSample, "GET", `huggingface/sample?source=${enc(source)}`), enabled, retry: false, staleTime: 10 * 60_000 });
 export const hfJobsQuery = () =>
   queryOptions({
     queryKey: ["hf-jobs"],

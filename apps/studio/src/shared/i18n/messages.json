@@ -4554,5 +4554,17 @@
  "Community website": [
   "Site da comunidade",
   "社区网站"
+ ],
+ "About": [
+  "Sobre",
+  "关于"
+ ],
+ "First rows": [
+  "Primeiras linhas",
+  "前几行"
+ ],
+ "Loading from Hugging Face…": [
+  "Carregando do Hugging Face…",
+  "正在从 Hugging Face 加载…"
  ]
 }

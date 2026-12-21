@@ -35,8 +35,10 @@ export const hfLocalName = (id: string) =>
 export const exportable = (d?: { kind: string; origin?: string | null }) =>
   !!d && d.kind !== "huggingface" && !/^(huggingface:|https?:\/\/([\w-]+\.)?(huggingface\.co|hf\.co)\/)/i.test(d.origin ?? "");
 
+/** The Hugging Face dataset id of an origin that reads `huggingface:<id> (...)`. */
+export const hfId = (origin?: string | null) => origin?.match(/^huggingface:(\S+)/)?.[1];
 /** The Hugging Face page of a dataset whose origin reads `huggingface:<id> (...)`. */
 export const hfUrl = (origin?: string | null) => {
-  const id = origin?.match(/^huggingface:(\S+)/)?.[1];
+  const id = hfId(origin);
   return id ? `https://huggingface.co/datasets/${id}` : undefined;
 };

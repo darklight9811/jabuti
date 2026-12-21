@@ -8,7 +8,9 @@ import {
   dismissJob,
   entriesQuery,
   entryTextQuery,
+  hfCardQuery,
   hfInfoQuery,
+  hfSampleQuery,
   hfJobsQuery,
   importGit,
   importOpenRouter,
@@ -38,6 +40,8 @@ export const useImportText = () => useMutation(importText());
 export const useImportGit = () => useMutation(importGit());
 export const useImportOpenRouter = () => useMutation(importOpenRouter());
 export const useHfSearch = (term: string) => useQuery(hfSearchQuery(term));
+export const useHfCard = (dataset: string) => useQuery(hfCardQuery(dataset));
+export const useHfSample = (source: string, enabled: boolean) => useQuery(hfSampleQuery(source, enabled));
 export const useHfInfo = (dataset: string) => useQuery(hfInfoQuery(dataset));
 export const useStartHfImport = () => useMutation(startHfImport());
 export const useDismissJob = () => useMutation(dismissJob());
