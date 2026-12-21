@@ -4706,5 +4706,41 @@
  "Other machines that can reach this server can join the run and download its data; these settings decide how their work is combined.": [
   "Outras máquinas que alcançam este servidor podem entrar na execução e baixar seus dados; estas opções definem como o trabalho delas é combinado.",
   "能连到此服务器的其他机器可以加入运行并下载其数据；这些设置决定如何合并它们的工作。"
+ ],
+ "Fine-tune it": [
+  "Ajuste fino",
+  "微调"
+ ],
+ "(the sliders move each other: a bigger model or a longer window means fewer steps in the same time)": [
+  "(os controles se influenciam: um modelo maior ou uma janela mais longa significam menos passos no mesmo tempo)",
+  "（滑块会相互影响：更大的模型或更长的窗口意味着相同时间内更少的步数）"
+ ],
+ "Training time": [
+  "Tempo de treino",
+  "训练时间"
+ ],
+ "How much text the model reads at once. Longer is more capable and slower, and needs more memory.": [
+  "Quanto texto o modelo lê de uma vez. Mais longa é mais capaz e mais lenta, e exige mais memória.",
+  "模型一次读取的文本量。越长能力越强，但更慢且需要更多内存。"
+ ],
+ "More parameters learn more, and take longer and more memory.": [
+  "Mais parâmetros aprendem mais, e levam mais tempo e memória.",
+  "参数越多学得越多，但耗时更长、占用更多内存。"
+ ],
+ "Sequences per step. Bigger is steadier and uses more memory.": [
+  "Sequências por passo. Maior é mais estável e usa mais memória.",
+  "每步的序列数。越大越稳定，占用内存越多。"
+ ],
+ "Ignored when you start from an existing model.": [
+  "Ignorado quando você começa de um modelo existente.",
+  "从现有模型开始时忽略。"
+ ],
+ "Time is estimated for new models only: you start from an existing one.": [
+  "O tempo é estimado só para modelos novos: você começa de um existente.",
+  "仅为新模型估算时间：你从现有模型开始。"
+ ],
+ "on this machine.": [
+  "nesta máquina.",
+  "在这台机器上。"
  ]
 }

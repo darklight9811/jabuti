@@ -1,9 +1,10 @@
 import { type } from "arktype";
-import { Check } from "lucide-react";
+import { Building2, Check, Layers, Rocket, Scale, ToyBrick, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
+import { Slider } from "@/shared/ui/slider";
 import { NativeSelect } from "@/shared/ui/native-select";
 import { Err } from "@/shared/components/bits";
 import { useFields } from "@/shared/lib/form";
@@ -14,6 +15,39 @@ import { useBackends, useEstimate, useRuns, useStartTraining } from "@/features/
 import { trainBody, validateTrain } from "@/features/training/app/train-body";
 import { opt } from "@/features/training/ui/options";
 import { useServerState } from "@/features/workspace/io/hooks";
+
+/** One icon per kind of run, drawn on its card. */
+const ICONS: Record<string, ReactNode> = {
+  quick: <Zap />,
+  toy: <ToyBrick />,
+  balanced: <Scale />,
+  advanced: <Rocket />,
+  professional: <Building2 />,
+  lora: <Layers />,
+};
+
+/** Model sizes the slider steps through: width, heads and layers that keep the shape sensible, from a toy to over a billion parameters. */
+const SIZES = [
+  { dim: 64, heads: 4, layers: 2 },
+  { dim: 128, heads: 4, layers: 4 },
+  { dim: 320, heads: 5, layers: 6 },
+  { dim: 512, heads: 8, layers: 12 },
+  { dim: 768, heads: 12, layers: 16 },
+  { dim: 1024, heads: 16, layers: 24 },
+  { dim: 1536, heads: 24, layers: 28 },
+  { dim: 2048, heads: 32, layers: 32 },
+].map((s) => ({ ...s, params: 12 * s.layers * s.dim ** 2 }));
+const paramsText = (p: number) => (p >= 1e9 ? `${(p / 1e9).toFixed(1)}B` : `${(p / 1e6).toFixed(p < 1e7 ? 1 : 0)}M`);
+
+/** Sliders over a logarithmic range: 0..1000 on the slider, `min`..`max` in the value. */
+const POS = 1000;
+const toPos = (v: number, min: number, max: number) => Math.round((POS * Math.log(Math.min(max, Math.max(min, v)) / min)) / Math.log(max / min));
+const fromPos = (p: number, min: number, max: number) => min * (max / min) ** (p / POS);
+
+/** Stops for the sliders that take whole, round values. */
+const CTXS = [128, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096, 6144, 8192, 12288, 16384];
+const BATCHES = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64];
+const nearest = (stops: number[], v: number) => stops.reduce((best, s, i) => (Math.abs(Math.log(s / v)) < Math.abs(Math.log(stops[best]! / v)) ? i : best), 0);
 
 const STEPS = ["Goal", "Data", "Size and schedule", "Machine", "Review"] as const;
 
@@ -66,8 +100,27 @@ export function NewRun() {
   const tokens = n("steps") * n("batch") * n("ctx"),
     params = 12 * n("layers") * n("dim") ** 2;
   const shape = { backend: v.backend, steps: n("steps"), batch: n("batch"), ctx: n("ctx"), dim: n("dim"), layers: n("layers"), lowMem: !!v.lowMem, checkpointing: !!v.checkpointing };
-  const est = useEstimate(shape, !v.init && Object.values({ steps: shape.steps, batch: shape.batch, ctx: shape.ctx, dim: shape.dim, layers: shape.layers }).every((x) => x > 0));
+  const canEstimate = !v.init && Object.values({ steps: shape.steps, batch: shape.batch, ctx: shape.ctx, dim: shape.dim, layers: shape.layers }).every((x) => x > 0);
+  const est = useEstimate(shape, canEstimate);
+  // what one step costs for this shape (steps do not change it): the training-time slider turns a time into steps with it
+  const probe = useEstimate({ ...shape, steps: 1 }, canEstimate),
+    lastStep = useRef<number>(undefined);
+  if (probe.data) lastStep.current = probe.data.stepSeconds;
+  const stepSeconds = probe.data?.stepSeconds ?? lastStep.current;
+  const [pin, setPin] = useState<number | null>(null); // hours of training the steps follow, once the time slider is touched
+  useEffect(() => {
+    if (pin !== null && stepSeconds) f.set((x) => ({ ...x, steps: String(Math.min(5_000_000, Math.max(1, Math.round((pin * 3600) / stepSeconds)))) }));
+  }, [pin, stepSeconds]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hours = pin ?? (est.data ? est.data.totalSeconds / 3600 : null);
+  const setCtx = (i: number) => f.set((x) => ({ ...x, ctx: String(CTXS[i]) }));
+  const setBatch = (i: number) => f.set((x) => ({ ...x, batch: String(BATCHES[i]) }));
+  const sizeAt = SIZES.reduce((best, s, i) => (Math.abs(Math.log(s.params / params)) < Math.abs(Math.log(SIZES[best]!.params / params)) ? i : best), 0);
+  const setSize = (i: number) => {
+    const z = SIZES[i]!;
+    f.set((x) => ({ ...x, dim: String(z.dim), heads: String(z.heads), layers: String(z.layers), kvRank: String(z.dim / 2) }));
+  };
   const apply = (p: (typeof PRESETS)[number]) => {
+    setPin(null);
     setPreset(p.id);
     f.set((x) => ({ ...x, ...FORM_DEFAULTS, ...p.set }) as typeof x);
   };
@@ -133,6 +186,7 @@ export function NewRun() {
             onClick={() => apply(p)}
             className={`grid content-start gap-1 rounded-lg p-4 text-left text-sm hover:bg-accent ${preset === p.id ? "bg-primary/10 ring-1 ring-primary" : "bg-muted/50"}`}
           >
+            <span className="mb-1 grid size-9 place-items-center rounded-lg bg-primary/15 text-primary [&_svg]:size-5">{ICONS[p.id]}</span>
             <span className="flex items-center gap-2 font-medium">
               {p.label}
               {preset === p.id && <Check className="size-4 text-primary" />}
@@ -141,6 +195,43 @@ export function NewRun() {
           </button>
         ))}
       </div>
+      <section className="grid gap-5 pt-2">
+        <h3 className="text-sm font-medium">
+          Fine-tune it <span className="font-normal text-muted-foreground">(the sliders move each other: a bigger model or a longer window means fewer steps in the same time)</span>
+        </h3>
+        <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+          <Knob label="Context window" value={`${n("ctx").toLocaleString()} tokens`} hint="How much text the model reads at once. Longer is more capable and slower, and needs more memory.">
+            <Slider max={CTXS.length - 1} value={nearest(CTXS, n("ctx"))} onValueChange={setCtx} aria-label="Context window" />
+          </Knob>
+          <Knob
+            label="Training time"
+            value={hours ? duration(hours * 3600) : "measuring…"}
+            hint={
+              v.init
+                ? "Time is estimated for new models only: you start from an existing one."
+                : `Set how long to train: the steps follow${pin === null ? " once you move it" : ` (about ${n("steps").toLocaleString()} now)`}.`
+            }
+          >
+            <Slider max={POS} disabled={!stepSeconds || !!v.init} value={hours ? toPos(hours, 1 / 60, 720) : 0} onValueChange={(p) => setPin(fromPos(p, 1 / 60, 720))} aria-label="Training time" />
+          </Knob>
+          <Knob
+            label="Model size"
+            value={`${paramsText(params)} parameters`}
+            hint={v.init ? "Ignored when you start from an existing model." : "More parameters learn more, and take longer and more memory."}
+          >
+            <Slider max={SIZES.length - 1} disabled={!!v.init} value={sizeAt} onValueChange={setSize} aria-label="Model size" />
+          </Knob>
+          <Knob label="Batch size" value={`${n("batch")} sequences`} hint="Sequences per step. Bigger is steadier and uses more memory.">
+            <Slider max={BATCHES.length - 1} value={nearest(BATCHES, n("batch"))} onValueChange={setBatch} aria-label="Batch size" />
+          </Knob>
+        </div>
+        {summary}
+        {est.data && (
+          <p className="-mt-3 text-sm">
+            <span className="font-medium">Estimated time: {duration(est.data.totalSeconds)}</span> on this machine.
+          </p>
+        )}
+      </section>
     </div>,
     // 2. data
     <div key="data" className="grid gap-5">
@@ -171,7 +262,17 @@ export function NewRun() {
     // 3. size and schedule
     <div key="size" className="grid gap-6">
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {num("steps", "Steps", "More steps train longer.")}
+        <Field label="Steps" hint="More steps train longer.">
+          <Input
+            type="number"
+            step="any"
+            {...f.bind("steps")}
+            onChange={(e) => {
+              setPin(null);
+              f.bind("steps").onChange(e);
+            }}
+          />
+        </Field>
         {num("batch", "Batch size")}
         {num("ctx", "Window (tokens)", "Longer than the starting model's: training widens it.")}
         {num("lr", "Learning rate")}
@@ -382,3 +483,15 @@ const levelsFor = (s: number) => {
   return n === 1 ? "1 level (under an hour)" : `${n.toLocaleString()} levels of one hour`;
 };
 const duration = (s: number) => (s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${(s / 3600).toFixed(1)} h` : `${(s / 86400).toFixed(1)} days`);
+
+/** A slider with its name and current value above it and a hint below. */
+const Knob = ({ label, value, hint, children }: { label: string; value: string; hint: string; children: ReactNode }) => (
+  <div className="grid gap-2">
+    <div className="flex items-baseline justify-between gap-3 text-sm">
+      <span className="font-medium">{label}</span>
+      <span className="text-muted-foreground tabular-nums">{value}</span>
+    </div>
+    {children}
+    <p className="text-xs text-muted-foreground">{hint}</p>
+  </div>
+);
