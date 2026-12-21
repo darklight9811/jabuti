@@ -4431,7 +4431,6 @@
   "Ocultar ações",
   "隐藏操作"
  ],
-<<<<<<< HEAD
  "This dataset does not exist (any more).": [
   "Este conjunto de dados não existe (mais).",
   "该数据集不存在（或已被删除）。"
@@ -4451,7 +4450,7 @@
  "Show the sidebar": [
   "Mostrar a barra lateral",
   "显示侧边栏"
-=======
+ ],
  "This model does not exist (any more).": [
   "Este modelo não existe (mais).",
   "该模型不存在（或已被删除）。"
@@ -4531,6 +4530,5 @@
  "Upload it to a repository, private unless you say otherwise.": [
   "Envia para um repositório, privado a menos que você diga o contrário.",
   "上传到仓库，除非另行指定否则为私有。"
->>>>>>> feat/model-page
  ]
 }
