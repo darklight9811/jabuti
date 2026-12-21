@@ -89,6 +89,28 @@
   }
 }
 
+/* sidebar pages of the three areas: --a and --b are the page's gradient */
+.svc {
+  position: relative;
+}
+.svc:hover {
+  background: linear-gradient(90deg, color-mix(in oklab, var(--a) 14%, transparent), color-mix(in oklab, var(--b) 5%, transparent));
+}
+.svc[data-status="active"] {
+  font-weight: 600;
+  background: linear-gradient(90deg, color-mix(in oklab, var(--a) 26%, transparent), color-mix(in oklab, var(--b) 8%, transparent));
+}
+.svc[data-status="active"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 18%;
+  bottom: 18%;
+  width: 3px;
+  border-radius: 2px;
+  background: linear-gradient(var(--a), var(--b));
+}
+
 @layer base {
   pre {
     @apply whitespace-pre-wrap rounded-md bg-background p-3 font-mono text-[13px];
