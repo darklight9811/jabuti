@@ -4542,5 +4542,13 @@
  "Open notifications": [
   "Abrir notificações",
   "打开通知"
+ ],
+ "Search services, or press Enter to open the first match": [
+  "Busque um serviço, ou tecle Enter para abrir o primeiro",
+  "搜索服务，或按 Enter 打开第一个结果"
+ ],
+ "Recent": [
+  "Recentes",
+  "最近"
  ]
 }

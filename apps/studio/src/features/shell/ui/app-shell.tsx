@@ -3,13 +3,14 @@ import { queryClient } from "@/shared/lib/query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { Menu, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CHAT_RAIL, NAV_FOLDED, setFlag, useFlag } from "@/shared/lib/flag";
 import { Resizer, useWidth } from "@/shared/components/resizer";
 import { getServerUrl } from "@/shared/lib/server-url";
 import { Logo } from "@/shared/components/logo";
 import { IconRail, Sidebar } from "@/features/shell/ui/sidebar";
-import { themeOf, themeVars } from "@/features/shell/domain/theme";
+import { pushRecent } from "@/shared/lib/recent";
+import { CATEGORIES, themeOf, themeVars } from "@/features/shell/domain/theme";
 import { Onboarding } from "@/features/onboarding/ui/onboarding";
 import { AuthGate } from "@/features/auth/ui/gate";
 
@@ -28,6 +29,10 @@ export function AppShell() {
     if (!v && path.startsWith("/chat")) setFlag(CHAT_RAIL, "off"); // one sidebar at a time in the chat
   };
   const theme = themeOf(path);
+  useEffect(() => {
+    const s = CATEGORIES.flatMap((c) => c.services).find((x) => path === x.path || path.startsWith(`${x.path}/`));
+    if (s) pushRecent(s.path);
+  }, [path]);
   return (
     <QueryClientProvider client={queryClient}>
       {!getServerUrl() ? (

@@ -136,7 +136,7 @@ export function Onboarding() {
               )}
               {nav(
                 2,
-                <Button variant="outline" size="sm" onClick={() => location.assign("/")}>
+                <Button variant="outline" size="sm" onClick={() => location.assign("/services")}>
                   finish
                 </Button>,
               )}
