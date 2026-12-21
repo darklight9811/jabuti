@@ -394,7 +394,7 @@ export function ChatPage() {
       </aside>
 
       {!hidden && <Resizer width={rail.w} onChange={rail.set} onReset={rail.reset} label="Resize the chat list" />}
-      <section className={`flex min-w-0 flex-1 flex-col ${hidden ? "md:pl-0" : ""}`}>
+      <section className={`flex min-w-0 flex-1 flex-col ${hidden ? "" : "md:pl-8"}`}>
         <header className="flex items-center gap-2 border-b pb-3">
           <Button
             size="icon"
