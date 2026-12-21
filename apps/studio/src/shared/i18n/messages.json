@@ -4590,5 +4590,13 @@
  "Stream from Hugging Face": [
   "Ler em streaming do Hugging Face",
   "从 Hugging Face 流式读取"
+ ],
+ "Stream from Hugging Face (deletes the local copy)": [
+  "Ler em streaming do Hugging Face (apaga a cópia local)",
+  "从 Hugging Face 流式读取（删除本地副本）"
+ ],
+ "Remove dataset": [
+  "Remover dataset",
+  "移除数据集"
  ]
 }

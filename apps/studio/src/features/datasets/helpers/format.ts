@@ -31,9 +31,9 @@ export const hfLocalName = (id: string) =>
     .replace(/[^a-z0-9_-]/g, "-")
     .slice(0, 60);
 
-/** Whether a dataset may be exported: what came from Hugging Face is not sent back (the server enforces it). */
+/** Whether a dataset may be exported: what is only read from Hugging Face is not sent back, a copy kept here may be (the server enforces it). */
 export const exportable = (d?: { kind: string; origin?: string | null }) =>
-  !!d && d.kind !== "huggingface" && !/^(huggingface:|https?:\/\/([\w-]+\.)?(huggingface\.co|hf\.co)\/)/i.test(d.origin ?? "");
+  !!d && d.kind !== "huggingface" && (d.kind === "folder" || !/^(huggingface:|https?:\/\/([\w-]+\.)?(huggingface\.co|hf\.co)\/)/i.test(d.origin ?? ""));
 
 /** The Hugging Face dataset id of an origin that reads `huggingface:<id> (...)`. */
 export const hfId = (origin?: string | null) => origin?.match(/^huggingface:(\S+)/)?.[1];

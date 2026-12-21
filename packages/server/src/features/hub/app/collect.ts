@@ -11,7 +11,7 @@ import type { HubFile, RepoType } from "../io/upload.ts";
 export type Kind = "dataset" | "run" | "base" | "adapter" | "tokenizer";
 export const repoType = (kind: Kind): RepoType => (kind === "dataset" ? "dataset" : "model");
 
-/** What came from Hugging Face is not sent back there: it is someone else's, and already published. */
+/** What is only read from Hugging Face is not sent back there: it is someone else's, and already published. A copy you keep may be exported; its card names the origin and licence. */
 const HUB_ORIGIN = /^(huggingface:|https?:\/\/([\w-]+\.)?(huggingface\.co|hf\.co)\/)/i;
 const refuse = (what: string) => new Error(`this ${what} came from Hugging Face: it is not exported back`);
 
@@ -27,7 +27,8 @@ export const collect = async (c: Ctx, kind: Kind, name: string): Promise<(tmp: s
   if (kind === "dataset") {
     const src = w.sources.find((s) => s.id === name);
     if (!src) throw new Error("no such dataset");
-    if (src.kind === "huggingface" || HUB_ORIGIN.test(src.origin ?? "") || (src.kind === "git" && HUB_ORIGIN.test(src.url))) throw refuse("dataset");
+    // a copy kept in the workspace (a folder) may go out, with its origin and licence in the card; what is only streamed holds nothing of ours to send
+    if (src.kind === "huggingface" || (src.kind !== "folder" && HUB_ORIGIN.test(src.origin ?? "")) || (src.kind === "git" && HUB_ORIGIN.test(src.url))) throw refuse("dataset");
     openSource(src); // refuses evaluation folders, which are held out
     return (tmp) => datasetFiles(src, tmp);
   }

@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Settings } from "lucide-react";
+import { Settings, Trash2, Upload } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { useStartHfImport, useSwitchToStream } from "@/features/datasets/io/hooks";
+import { removeSource } from "@/features/datasets/app/sources";
+import { ExportDialog } from "@/features/hub/ui/export-dialog";
 import { useSources } from "@/features/workspace/io/hooks";
 
 /** Next to the title of a Hugging Face dataset: switch between reading it from there (streamed) and keeping a copy in the workspace. */
@@ -10,7 +13,8 @@ export function HfMenu({ id, streamed, license }: { id: string; streamed: boolea
   const src = useSources().find((s) => s.id === id),
     go = useNavigate(),
     copy = useStartHfImport(),
-    stream = useSwitchToStream();
+    stream = useSwitchToStream(),
+    [exporting, setExporting] = useState(false);
   const toCopy = () => {
     if (!src?.dataset || !src.config || !src.split) return;
     if (
@@ -23,17 +27,36 @@ export function HfMenu({ id, streamed, license }: { id: string; streamed: boolea
       onSuccess: () => void go({ to: "/datasets" }),
     });
   };
-  const toStream = () => confirm(`Stream ${id} from Hugging Face instead? Its copy on this server's disk is deleted (you can copy it again later).`) && stream.mutate({ name: id } as never);
+  const toStream = () =>
+    confirm(
+      `Switch ${id} back to streaming from Hugging Face?\n\nEverything stored locally for it is DELETED: the copied files, and any entry you added, edited or removed since. Only what Hugging Face holds remains, read live while training. A copy made with a row limit would come back as the whole split if you copy it again.`,
+    ) && stream.mutate({ name: id } as never);
+  const remove = () => confirm(`Remove ${id} from the workspace?${streamed ? "" : " Its files stay on disk."}`) && (removeSource(id), void go({ to: "/entries" }));
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="ml-2 align-middle text-muted-foreground" aria-label="Dataset settings">
-          <Settings />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="text-base font-normal">
-        {streamed ? <DropdownMenuItem onSelect={toCopy}>Copy into the workspace (in-house)</DropdownMenuItem> : <DropdownMenuItem onSelect={toStream}>Stream from Hugging Face</DropdownMenuItem>}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="ml-2 align-middle text-muted-foreground" aria-label="Dataset settings">
+            <Settings />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="text-base font-normal">
+          {streamed ? (
+            <DropdownMenuItem onSelect={toCopy}>Copy into the workspace (in-house)</DropdownMenuItem>
+          ) : (
+            <>
+              <DropdownMenuItem onSelect={() => setExporting(true)}>
+                <Upload /> Export to Hugging Face
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={toStream}>Stream from Hugging Face (deletes the local copy)</DropdownMenuItem>
+            </>
+          )}
+          <DropdownMenuItem onSelect={remove} className="text-destructive focus:text-destructive">
+            <Trash2 /> Remove dataset
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ExportDialog target={exporting ? { kind: "dataset", name: id } : null} onClose={() => setExporting(false)} />
+    </>
   );
 }
