@@ -52,7 +52,7 @@ export const SelectCell = ({ sel, id, disabled }: { sel: Selection; id: string; 
 );
 
 /**
- * Shown above a table while rows are ticked: how many, and one button that deletes them all after one question.
+ * Shown above a table (always, so ticking a row moves nothing): how many rows are ticked, and one button that deletes them all after one question.
  * `remove` deletes one row; they go one after another, and failures are listed. `removeAll` instead deletes them in one go, for what is saved as a whole list.
  */
 export function SelectionBar({
@@ -70,7 +70,6 @@ export function SelectionBar({
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  if (!sel.selected.length) return null;
   const n = sel.selected.length,
     go = async () => {
       if (!confirm(`Delete ${n} ${what}?${warn ? ` ${warn}` : ""}`)) return;
@@ -86,11 +85,11 @@ export function SelectionBar({
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-1.5 text-sm">
-        <span className="font-medium">{n} selected</span>
-        <Button size="sm" variant="destructive" className="ml-auto h-7" disabled={busy} onClick={go}>
+        {n ? <span className="font-medium">{n} selected</span> : <span className="text-muted-foreground">None selected</span>}
+        <Button size="sm" variant="destructive" className="ml-auto h-7" disabled={busy || !n} onClick={go}>
           <Trash2 /> {busy ? "Deleting…" : "Delete selected"}
         </Button>
-        <Button size="icon" variant="ghost" className="size-7" aria-label="Clear selection" disabled={busy} onClick={sel.clear}>
+        <Button size="icon" variant="ghost" className="size-7" aria-label="Clear selection" disabled={busy || !n} onClick={sel.clear}>
           <X />
         </Button>
       </div>

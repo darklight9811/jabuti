@@ -4418,5 +4418,9 @@
  "{0} not deleted: {1}": [
   "{0} não apagados: {1}",
   "{0} 项未删除：{1}"
+ ],
+ "None selected": [
+  "Nenhum selecionado",
+  "未选择"
  ]
 }
