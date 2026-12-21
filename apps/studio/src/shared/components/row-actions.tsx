@@ -18,6 +18,16 @@ export function RowActions({ children }: { children: ReactNode }) {
       if (t && !b.getAttribute("aria-label")) b.setAttribute("aria-label", t);
     }
   });
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      // a dialog or menu opened from an action lives outside the row: while one is up, clicks belong to it
+      if (box.current?.contains(e.target as Node) || document.querySelector('[role="dialog"], [role="menu"], [role="alertdialog"]')) return;
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [open]);
   if (!open)
     return (
       <div className="flex justify-end">
