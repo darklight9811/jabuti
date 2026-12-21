@@ -13,6 +13,7 @@ export const Source = type({
   "dataset?": "string",
   "config?": "string",
   "split?": "string",
+  "column?": "string",
   "dedup?": "boolean",
   "nearDedup?": "number",
 });

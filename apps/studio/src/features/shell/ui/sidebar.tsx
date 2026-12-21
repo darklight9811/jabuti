@@ -3,7 +3,7 @@ import { Activity, Bell, House, LayoutGrid, MessageSquare, PanelLeftClose, Plus,
 import { mb } from "@/shared/lib/format";
 import { Logo } from "@/shared/components/logo";
 import { useAuthStatus } from "@/features/auth/io/hooks";
-import { CATEGORIES } from "@/features/shell/domain/theme";
+import { useNavCategories } from "@/features/shell/app/nav";
 import { ThemeIcon } from "@/shared/components/theme-icon";
 import { useNotifications } from "@/features/notifications/io/hooks";
 import { NotificationsMenu } from "@/features/notifications/ui/notifications-menu";
@@ -63,7 +63,8 @@ const NeutralLink = ({ to, label, icon }: { to: string; label: string; icon: Rea
 export function IconRail({ onExpand }: { onExpand: () => void }) {
   const { data } = useServerState(),
     n = useOperations().ops.length,
-    unread = useNotifications().data?.unread ?? 0;
+    unread = useNotifications().data?.unread ?? 0,
+    categories = useNavCategories();
   const can = !!data && (!!data.training || data.runs.length + data.bases.length + data.adapters.length > 0);
   const item = "relative grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground";
   const neutral = (to: string, label: string, icon: React.ReactNode) => (
@@ -87,7 +88,7 @@ export function IconRail({ onExpand }: { onExpand: () => void }) {
       )}
       {neutral("/", "Home", <House className="size-5" />)}
       {neutral("/services", "Services", <LayoutGrid className="size-5" />)}
-      {CATEGORIES.map((c) => (
+      {categories.map((c) => (
         <div key={c.id} className="flex flex-col items-center gap-1">
           <span className="my-1 h-px w-6 bg-border" />
           {c.services.map((s) => (
@@ -125,6 +126,7 @@ export function IconRail({ onExpand }: { onExpand: () => void }) {
 
 /** The sidebar: chat first, then the pages in the order of the process. Its width is resizable and remembered. */
 export function Sidebar({ open, onNavigate, width, onFold, folded }: { open: boolean; onNavigate: () => void; width: number; onFold: () => void; folded: boolean }) {
+  const categories = useNavCategories();
   return (
     <nav
       onClick={onNavigate}
@@ -152,7 +154,7 @@ export function Sidebar({ open, onNavigate, width, onFold, folded }: { open: boo
       </div>
       <NeutralLink to="/" label="Home" icon={<House className="size-4 text-muted-foreground" />} />
       <NeutralLink to="/services" label="Services" icon={<LayoutGrid className="size-4 text-muted-foreground" />} />
-      {CATEGORIES.map((c) => {
+      {categories.map((c) => {
         const from = c.services[0]!.a,
           to = c.services.at(-1)!.b;
         return (

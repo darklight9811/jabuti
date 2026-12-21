@@ -4554,5 +4554,57 @@
  "Community website": [
   "Site da comunidade",
   "社区网站"
+ ],
+ "About": [
+  "Sobre",
+  "关于"
+ ],
+ "First rows": [
+  "Primeiras linhas",
+  "前几行"
+ ],
+ "Loading from Hugging Face…": [
+  "Carregando do Hugging Face…",
+  "正在从 Hugging Face 加载…"
+ ],
+ "characters": [
+  "caracteres",
+  "个字符"
+ ],
+ "Show more": [
+  "Mostrar mais",
+  "显示更多"
+ ],
+ "Show less": [
+  "Mostrar menos",
+  "收起"
+ ],
+ "Dataset settings": [
+  "Configurações do dataset",
+  "数据集设置"
+ ],
+ "Copy into the workspace (in-house)": [
+  "Copiar para o workspace (interno)",
+  "复制到工作区（本地）"
+ ],
+ "Stream from Hugging Face": [
+  "Ler em streaming do Hugging Face",
+  "从 Hugging Face 流式读取"
+ ],
+ "Stream from Hugging Face (deletes the local copy)": [
+  "Ler em streaming do Hugging Face (apaga a cópia local)",
+  "从 Hugging Face 流式读取（删除本地副本）"
+ ],
+ "Remove dataset": [
+  "Remover dataset",
+  "移除数据集"
+ ],
+ "Sidebar": [
+  "Barra lateral",
+  "侧边栏"
+ ],
+ "Choose the pages the sidebar lists. An area with no page left is removed from it. The Services page still lists everything.": [
+  "Escolha as páginas que a barra lateral lista. Uma área sem páginas é removida dela. A página Serviços continua listando tudo.",
+  "选择侧边栏列出的页面。没有页面的区域会从中移除。服务页面仍会列出全部。"
  ]
 }

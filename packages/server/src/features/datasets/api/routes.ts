@@ -19,7 +19,7 @@ import {
 } from "../index.ts";
 import { PRESETS } from "../../bilingual/index.ts";
 import { generate } from "../../inference/index.ts";
-import { hfInfo, openParquet, runImport, searchHf, type HfJob, columnReader, popularHf } from "../io/huggingface.ts";
+import { hfCard, hfInfo, hfSample, openParquet, runImport, searchHf, type HfJob, columnReader, popularHf } from "../io/huggingface.ts";
 import { generateText } from "../io/openrouter.ts";
 import { getWeights, loadGPT2 } from "../../model/index.ts";
 import { ensureTokenizers, get, list, register } from "../../tokenizers/index.ts";
@@ -184,6 +184,13 @@ export const routes =
         return json(await popularHf());
       case "GET /api/huggingface/search":
         return json(await searchHf(String(q.get("q") ?? "")));
+      case "GET /api/huggingface/card":
+        return json(await hfCard(String(q.get("dataset") ?? "")));
+      case "GET /api/huggingface/sample": {
+        const s = (await loadWorkspace(workspacePath)).sources.find((x) => x.id === q.get("source"));
+        if (s?.kind !== "huggingface") throw new Error("not a streamed Hugging Face dataset");
+        return json({ rows: await hfSample(s) });
+      }
       case "GET /api/huggingface/info":
         return json(await hfInfo(String(q.get("dataset") ?? "")));
       case "POST /api/datasets/huggingface": {
@@ -192,7 +199,10 @@ export const routes =
           id = String(body.dataset ?? "").trim(),
           w = await loadWorkspace(workspacePath);
         const { dir, source } = folderSource(name, { license: String(body.license ?? "").trim() || undefined, origin: `huggingface:${id}` });
-        if (w.sources.some((x) => x.id === name)) throw new Error(`a dataset named "${name}" already exists: pick another name`);
+        // `replace`: a streamed dataset becomes a copy once the copy is done (until then it keeps streaming)
+        const prev = body.replace ? w.sources.find((x) => x.id === name && x.kind === "huggingface") : undefined;
+        if (body.replace && !prev) throw new Error("only a streamed Hugging Face dataset can be replaced by a copy");
+        if (!prev && w.sources.some((x) => x.id === name)) throw new Error(`a dataset named "${name}" already exists: pick another name`);
         if (existsSync(dir)) {
           // a folder no dataset points at: the leftover of an import that stopped before writing anything is empty and safe to reuse; anything else is not ours to delete
           if (readdirSync(dir).length) throw new Error(`the folder ${dir} already exists but is not a dataset in the workspace: delete it or pick another name`);
@@ -234,12 +244,36 @@ export const routes =
           const cur = await loadWorkspace(workspacePath);
           await saveWorkspace(workspacePath, {
             ...cur,
-            sources: [...cur.sources.filter((x) => x.id !== name), { ...source, origin: `huggingface:${id} (${sp.config}/${sp.split}, column ${j.column})` }],
+            sources: [
+              ...cur.sources.filter((x) => x.id !== name),
+              {
+                ...source,
+                origin: `huggingface:${id} (${sp.config}/${sp.split}, column ${j.column})`,
+                ...(prev?.dedup ? { dedup: true } : {}),
+                ...(prev?.nearDedup ? { nearDedup: prev.nearDedup } : {}),
+              },
+            ],
           });
         });
         hjob.filesTotal = sp.files.length;
         hjob.column = String(body.column ?? "");
         return json({ id: hjob.id, bytes: sp.bytes, files: sp.files.length });
+      }
+      case "POST /api/datasets/stream": {
+        // a copy made from Hugging Face goes back to being read from there: its local files are deleted (they can be copied again)
+        const name = String(body.name ?? ""),
+          w = await loadWorkspace(workspacePath),
+          s = w.sources.find((x) => x.id === name),
+          m = s?.kind === "folder" ? s.origin?.match(/^huggingface:(\S+) \(([^/]+)\/(\w+), column (.+)\)$/) : null;
+        if (!s || !m) throw new Error("only a dataset copied from Hugging Face can be switched to streaming");
+        const { dir } = folderSource(name);
+        const { path: _p, ...keep } = s as typeof s & { path?: string };
+        await saveWorkspace(workspacePath, {
+          ...w,
+          sources: w.sources.map((x) => (x.id === name ? ({ ...keep, kind: "huggingface", modality: "text", dataset: m[1]!, config: m[2]!, split: m[3]!, column: m[4]! } as typeof s) : x)),
+        });
+        if ("path" in s && s.path === dir) rmSync(dir, { recursive: true, force: true }); // only a folder this server made
+        return json({ id: name });
       }
       case "GET /api/jobs":
         return json(

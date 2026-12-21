@@ -24,6 +24,8 @@ export const Parallel = type({ total: "number", kept: "number", reasons: "Record
 
 export const HfList = type({ id: "string", license: "string", downloads: "number", likes: "number", gated: "boolean", languages: "string[]", url: "string", "runs?": "number" }).array();
 export type HfHit = (typeof HfList.infer)[number];
+export const HfCard = type({ id: "string", license: "string", downloads: "number", likes: "number", gated: "boolean", languages: "string[]", url: "string", readme: "string" });
+export const HfSample = type({ rows: "string[]" });
 export const HfInfo = type({ partial: "boolean", splits: type({ config: "string", split: "string", bytes: "number", files: "unknown[]" }).array() });
 export type HfSplit = (typeof HfInfo.infer)["splits"][number];
 export const HfStarted = type({ id: "string", bytes: "number", files: "number" });

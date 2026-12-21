@@ -86,3 +86,30 @@ test("export to Hugging Face: a dataset goes out redacted and private, and a pub
     was === undefined ? delete process.env.HF_HUB_URL : (process.env.HF_HUB_URL = was);
   }
 });
+
+test("export to Hugging Face: a copy kept from Hugging Face may go out, a streamed one may not", async () => {
+  const hub = fakeHub(),
+    was = process.env.HF_HUB_URL;
+  process.env.HF_HUB_URL = hub.server.url.origin;
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-hub-")),
+    s = startServer({ auth: false, port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const call = (m: string, p: string, b?: unknown) => fetch(`http://localhost:${s.server.port}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  try {
+    await Bun.write(join(dir, "copy", "shard-00001.txt"), "hello");
+    await call("PUT", "settings/huggingface", { token: "hf_good" });
+    await call("PUT", "workspace", {
+      sources: [
+        { id: "copy", kind: "folder", modality: "text", path: join(dir, "copy"), origin: "huggingface:org/set (default/train, column text)", license: "mit" },
+        { id: "live", kind: "huggingface", modality: "text", dataset: "org/set", config: "default", split: "train", column: "text" },
+      ],
+      mixtures: [],
+    });
+    expect((await call("POST", "huggingface/export", { kind: "dataset", name: "live" })).error).toContain("came from Hugging Face");
+    expect((await call("POST", "huggingface/export", { kind: "dataset", name: "copy" })).repo).toBe("ana/copy");
+  } finally {
+    s.server.stop(true);
+    hub.server.stop(true);
+    if (was === undefined) delete process.env.HF_HUB_URL;
+    else process.env.HF_HUB_URL = was;
+  }
+});

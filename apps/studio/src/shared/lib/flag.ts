@@ -19,3 +19,5 @@ export const useFlag = (key: string) =>
 /** Layout flags: the studio sidebar ("1" = hidden) and the chat's conversation list ("off" = hidden). Only one of the two is open at a time on the chat page. */
 export const NAV_FOLDED = "jabuti-nav-folded";
 export const CHAT_RAIL = "jabuti-chat-rail";
+/** Sidebar pages the person turned off: a JSON list of paths. */
+export const NAV_HIDDEN = "jabuti-nav-hidden";
