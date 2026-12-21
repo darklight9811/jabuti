@@ -4638,5 +4638,17 @@
  "Rename this folder": [
   "Renomear esta pasta",
   "重命名此文件夹"
+ ],
+ "Please confirm": [
+  "Confirme",
+  "请确认"
+ ],
+ "Confirm": [
+  "Confirmar",
+  "确认"
+ ],
+ "OK": [
+  "OK",
+  "确定"
  ]
 }

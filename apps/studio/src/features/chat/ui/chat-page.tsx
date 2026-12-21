@@ -1,3 +1,4 @@
+import { confirmAsk, promptAsk } from "@/shared/components/dialogs";
 import { Logo } from "@/shared/components/logo";
 import { Link } from "@tanstack/react-router";
 import { ArrowUp, BookOpen, Brain, Code2, FolderPlus, GitBranch, MessagesSquare, Paperclip, Pencil, Plug, Plus, RotateCcw, Search, SlidersHorizontal, Wrench, X } from "lucide-react";
@@ -336,12 +337,12 @@ export function ChatPage() {
     void chatStore.put(c);
     setActiveId(c.id);
   };
-  const newFolder = () => {
-    const name = prompt("Name of the folder")?.trim();
+  const newFolder = async () => {
+    const name = (await promptAsk("Name of the folder"))?.trim();
     if (name) saveFolders([...folders, { id: uid(), name }]);
   };
-  const remove = (c: Chat) => {
-    if (!confirm(`Delete "${c.title}"?${ref.current.some((x) => x.parent === c.id) ? " Its threads move up one level." : ""}`)) return;
+  const remove = async (c: Chat) => {
+    if (!(await confirmAsk(`Delete "${c.title}"?${ref.current.some((x) => x.parent === c.id) ? " Its threads move up one level." : ""}`))) return;
     // its threads take its place
     ref.current.filter((x) => x.parent === c.id).forEach((x) => moveChat(x.id, c.parent));
     ref.current = ref.current.filter((x) => x.id !== c.id);
@@ -349,8 +350,8 @@ export function ChatPage() {
     void chatStore.del(c.id);
     if (activeId === c.id) newChat();
   };
-  const rename = (c: Chat) => {
-    const t = prompt("Rename this chat", c.title)?.trim();
+  const rename = async (c: Chat) => {
+    const t = (await promptAsk("Rename this chat", c.title))?.trim();
     if (t) patch(c.id, (x) => ({ ...x, title: t, titled: true }));
   };
   const keys = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {

@@ -1,3 +1,4 @@
+import { toast } from "@/shared/components/dialogs";
 import { type } from "arktype";
 import { authHeaders, getServerUrl } from "./server-url";
 
@@ -50,7 +51,7 @@ export async function fetchText(path: string) {
 /** Save a file from the model server. A plain link cannot send the session token. */
 export async function download(path: string, filename: string) {
   const res = await fetch(`${getServerUrl()}/api/${path}`, { headers: authHeaders() });
-  if (!res.ok) return alert(`Download failed: ${((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.status}`);
+  if (!res.ok) return toast(`Download failed: ${((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.status}`);
   const url = URL.createObjectURL(await res.blob());
   Object.assign(document.createElement("a"), { href: url, download: res.headers.get("content-disposition")?.match(/filename="?([^";]+)/)?.[1] ?? filename }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);

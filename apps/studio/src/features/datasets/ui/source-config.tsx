@@ -1,3 +1,4 @@
+import { confirmAsk } from "@/shared/components/dialogs";
 import type { ReactNode } from "react";
 import { type } from "arktype";
 import { CopyButton } from "@/shared/components/copy-button";
@@ -63,7 +64,7 @@ function SourceForm({ s, toks, onRemoved }: { s: Source; toks: string[]; onRemov
         )}
         <Err m={desc} />
         <Err m={par} />
-        <Button type="button" variant="destructive" className="ml-auto" onClick={() => confirm(`Remove source ${s.id}? Its files stay on disk.`) && (removeSource(s.id), onRemoved())}>
+        <Button type="button" variant="destructive" className="ml-auto" onClick={async () => (await confirmAsk(`Remove source ${s.id}? Its files stay on disk.`)) && (removeSource(s.id), onRemoved())}>
           Remove source
         </Button>
       </div>

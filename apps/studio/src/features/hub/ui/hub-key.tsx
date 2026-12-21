@@ -1,3 +1,4 @@
+import { confirmAsk } from "@/shared/components/dialogs";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, Trash2 } from "lucide-react";
@@ -33,7 +34,12 @@ export function HubKey() {
             Save
           </Button>
           {cfg.data?.keySet && (
-            <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive/15" onClick={() => confirm("Remove the saved token?") && save.mutate({ token: "" })}>
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-destructive hover:bg-destructive/15"
+              onClick={async () => (await confirmAsk("Remove the saved token?")) && save.mutate({ token: "" })}
+            >
               <Trash2 />
               Remove key
             </Button>

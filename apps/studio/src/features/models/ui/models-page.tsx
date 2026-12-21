@@ -1,3 +1,4 @@
+import { confirmAsk, promptAsk } from "@/shared/components/dialogs";
 import { RowActions } from "@/shared/components/row-actions";
 import { ExportDialog } from "@/features/hub/ui/export-dialog";
 import type { HubTarget } from "@/features/hub/io/query";
@@ -37,8 +38,8 @@ export function ModelsPage() {
     [notice, setNotice] = useState<ReactNode>(null);
   const del = useDeleteModel(),
     ren = useRenameModel();
-  const rename = (m: Model) => {
-    const to = prompt(`Rename ${m.name} (letters, digits, . _ -)`, m.name)?.trim();
+  const rename = async (m: Model) => {
+    const to = (await promptAsk(`Rename ${m.name} (letters, digits, . _ -)`, m.name))?.trim();
     if (to && to !== m.name) ren.mutate({ kind: m.kind, name: m.name, to });
   };
   const share = usePublish();
@@ -51,7 +52,7 @@ export function ModelsPage() {
     void nav({ to: "/chat" });
   };
   const sel = useSelection(list.map(modelRef));
-  const remove = (m: Model) => confirm(deleteWarning(m)) && del.mutate({ m });
+  const remove = async (m: Model) => (await confirmAsk(deleteWarning(m))) && del.mutate({ m });
   const publish = (m: Model) =>
     share.mutate(
       { kind: m.kind, name: m.name },

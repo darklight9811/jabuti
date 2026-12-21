@@ -1,3 +1,4 @@
+import { confirmAsk } from "@/shared/components/dialogs";
 import { RowActions } from "@/shared/components/row-actions";
 import { ChevronLeft, ChevronRight, Eye, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { useDeferredValue, useEffect, useState } from "react";
@@ -92,7 +93,7 @@ export function EntryList({ id }: { id: string }) {
                         variant="ghost"
                         className="h-7 px-2 text-destructive hover:bg-destructive/15"
                         disabled={del.isPending}
-                        onClick={() => confirm(`Delete ${e.name}?`) && del.mutate({ name: e.name })}
+                        onClick={async () => (await confirmAsk(`Delete ${e.name}?`)) && del.mutate({ name: e.name })}
                       >
                         <Trash2 /> Delete
                       </Button>
@@ -109,7 +110,11 @@ export function EntryList({ id }: { id: string }) {
                         <DropdownMenuItem onSelect={() => setViewing(e.name)}>
                           <Eye /> View
                         </DropdownMenuItem>
-                        <DropdownMenuItem className="text-destructive focus:text-destructive" disabled={del.isPending} onSelect={() => confirm(`Delete ${e.name}?`) && del.mutate({ name: e.name })}>
+                        <DropdownMenuItem
+                          className="text-destructive focus:text-destructive"
+                          disabled={del.isPending}
+                          onSelect={async () => (await confirmAsk(`Delete ${e.name}?`)) && del.mutate({ name: e.name })}
+                        >
                           <Trash2 /> Delete
                         </DropdownMenuItem>
                       </DropdownMenuContent>

@@ -1,3 +1,4 @@
+import { Dialogs } from "@/shared/components/dialogs";
 import { WebMcpBridge } from "@/features/webmcp/ui/bridge";
 import { queryClient } from "@/shared/lib/query";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -35,6 +36,7 @@ export function AppShell() {
   }, [path]);
   return (
     <QueryClientProvider client={queryClient}>
+      <Dialogs />
       {!getServerUrl() ? (
         <main className="p-6">
           <Onboarding />

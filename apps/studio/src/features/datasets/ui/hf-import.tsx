@@ -1,3 +1,4 @@
+import { confirmAsk } from "@/shared/components/dialogs";
 import { type } from "arktype";
 import { Check, Loader2, Search } from "lucide-react";
 import { Button } from "@/shared/ui/button";
@@ -20,10 +21,10 @@ export function HfImport({ pick }: { pick: HfHit }) {
   const [stream, setStream] = useState(true); // streaming first: nothing to download, no disk used
   const sp = info.data?.splits.find((x) => `${x.config}/${x.split}` === f.v.split) ?? info.data?.splits.find((x) => x.split === "train") ?? info.data?.splits[0];
   const rows = !stream && f.num("rows") > 0 ? Math.floor(f.num("rows")) : 0;
-  const go = () => {
+  const go = async () => {
     if (!sp) return;
     const req = hfImportRequest(pick, sp, { name: f.v.name, column: f.v.column, rows, stream });
-    if (req.confirm && !confirm(req.confirm)) return;
+    if (req.confirm && !(await confirmAsk(req.confirm))) return;
     start.mutate(req.body);
   };
   return (

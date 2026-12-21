@@ -1,3 +1,4 @@
+import { confirmAsk, promptAsk } from "@/shared/components/dialogs";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Download, LineChart, MessageSquare, Merge, Pencil, Share2, Shrink, Trash2, Upload } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -233,7 +234,7 @@ export function ModelPage({ kind, name }: { kind: string; name: string }) {
               icon={<Trash2 />}
               label="Delete"
               danger
-              onClick={() => confirm(deleteWarning(m)) && del.mutate({ m }, { onSuccess: () => void go({ to: "/models" }) })}
+              onClick={async () => (await confirmAsk(deleteWarning(m))) && del.mutate({ m }, { onSuccess: () => void go({ to: "/models" }) })}
             />
           </TabsContent>
         </Tabs>
@@ -245,8 +246,8 @@ export function ModelPage({ kind, name }: { kind: string; name: string }) {
   );
 }
 
-const rename = (m: Model, ren: ReturnType<typeof useRenameModel>, then: (to: string) => void) => {
-  const to = prompt(`Rename ${m.name} (letters, digits, . _ -)`, m.name)?.trim();
+const rename = async (m: Model, ren: ReturnType<typeof useRenameModel>, then: (to: string) => void) => {
+  const to = (await promptAsk(`Rename ${m.name} (letters, digits, . _ -)`, m.name))?.trim();
   if (to && to !== m.name) ren.mutate({ kind: m.kind, name: m.name, to }, { onSuccess: () => then(to) });
 };
 

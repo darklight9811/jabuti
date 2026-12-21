@@ -1,3 +1,4 @@
+import { confirmAsk } from "@/shared/components/dialogs";
 import { Check, Server, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/shared/ui/button";
@@ -22,7 +23,7 @@ export function Connection() {
     }
     setBusy(false);
   };
-  const empty = () => confirm("Empty local data? This forgets the server URL and your saved name, and returns to setup. Nothing on the server is deleted.") && emptyLocalData();
+  const empty = async () => (await confirmAsk("Empty local data? This forgets the server URL and your saved name, and returns to setup. Nothing on the server is deleted.")) && emptyLocalData();
   return (
     <>
       <Panel title="Model server" note="The server this studio talks to. It is checked before it is saved.">

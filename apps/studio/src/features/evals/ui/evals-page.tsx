@@ -1,3 +1,4 @@
+import { confirmAsk } from "@/shared/components/dialogs";
 import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { Eye, Play, Plus, ShieldCheck, Trash2 } from "lucide-react";
@@ -194,7 +195,7 @@ export function Evaluation() {
                             variant="ghost"
                             className="h-7 px-2 text-destructive hover:bg-destructive/15"
                             disabled={del.isPending}
-                            onClick={() => confirm(`Delete the stored scores of ${c}? The model itself is kept.`) && del.mutate({ ckpt: c })}
+                            onClick={async () => (await confirmAsk(`Delete the stored scores of ${c}? The model itself is kept.`)) && del.mutate({ ckpt: c })}
                           >
                             <Trash2 /> Delete
                           </Button>
@@ -247,7 +248,9 @@ export function Evaluation() {
                             variant="ghost"
                             className="h-7 px-2 text-destructive hover:bg-destructive/15"
                             disabled={delTask.isPending}
-                            onClick={() => confirm(`Delete the task ${t.id}? Its file is removed; stored scores stay until you delete them per model.`) && delTask.mutate({ id: t.id })}
+                            onClick={async () =>
+                              (await confirmAsk(`Delete the task ${t.id}? Its file is removed; stored scores stay until you delete them per model.`)) && delTask.mutate({ id: t.id })
+                            }
                           >
                             <Trash2 /> Delete
                           </Button>

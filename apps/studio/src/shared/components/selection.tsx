@@ -1,3 +1,4 @@
+import { confirmAsk } from "@/shared/components/dialogs";
 import { Trash2, X } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { Button } from "@/shared/ui/button";
@@ -72,7 +73,7 @@ export function SelectionBar({
     [error, setError] = useState("");
   const n = sel.selected.length,
     go = async () => {
-      if (!confirm(`Delete ${n} ${what}?${warn ? ` ${warn}` : ""}`)) return;
+      if (!(await confirmAsk(`Delete ${n} ${what}?${warn ? ` ${warn}` : ""}`))) return;
       setBusy(true);
       setError("");
       const failed: string[] = [];

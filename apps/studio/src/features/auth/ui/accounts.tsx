@@ -1,3 +1,4 @@
+import { confirmAsk } from "@/shared/components/dialogs";
 import { CommunityLink } from "@/shared/components/community-link";
 import { LogOut, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -41,7 +42,7 @@ function Members() {
                 variant="ghost"
                 aria-label={`Remove ${u.name}`}
                 disabled={remove.isPending}
-                onClick={() => confirm(`Remove ${u.name}? They are signed out everywhere.`) && remove.mutate({ name: u.name })}
+                onClick={async () => (await confirmAsk(`Remove ${u.name}? They are signed out everywhere.`)) && remove.mutate({ name: u.name })}
               >
                 <Trash2 />
               </Button>
@@ -122,7 +123,11 @@ function ScriptToken() {
         <Button variant="outline" disabled={make.isPending} onClick={() => make.mutate({})}>
           New token
         </Button>
-        <Button variant="ghost" disabled={make.isPending} onClick={() => confirm("Revoke every script token of your account? Scripts using one stop working.") && make.mutate({ revoke: true })}>
+        <Button
+          variant="ghost"
+          disabled={make.isPending}
+          onClick={async () => (await confirmAsk("Revoke every script token of your account? Scripts using one stop working.")) && make.mutate({ revoke: true })}
+        >
           Revoke all
         </Button>
       </div>
@@ -149,7 +154,7 @@ function JoinKey() {
           <Button
             variant="outline"
             disabled={renew.isPending}
-            onClick={() => confirm("Make a new join key? Machines using the old one lose access, including workers of a run in progress.") && renew.mutate({})}
+            onClick={async () => (await confirmAsk("Make a new join key? Machines using the old one lose access, including workers of a run in progress.")) && renew.mutate({})}
           >
             New key
           </Button>

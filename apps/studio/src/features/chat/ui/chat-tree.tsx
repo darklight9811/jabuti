@@ -1,3 +1,4 @@
+import { confirmAsk, promptAsk } from "@/shared/components/dialogs";
 import { useRef, useState, type ReactNode } from "react";
 import { ChevronRight, Folder as FolderIcon, MessageSquare, MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
 import type { Chat, Folder } from "@/features/chat/domain/types";
@@ -119,8 +120,8 @@ export function ChatTree(p: TreeProps) {
           <button
             aria-label={`Rename ${f.name}`}
             className={act}
-            onClick={() => {
-              const name = prompt("Rename this folder", f.name)?.trim();
+            onClick={async () => {
+              const name = (await promptAsk("Rename this folder", f.name))?.trim();
               if (name) setFolder(f.id, (x) => ({ ...x, name }));
             }}
           >
@@ -129,8 +130,8 @@ export function ChatTree(p: TreeProps) {
           <button
             aria-label={`Delete ${f.name}`}
             className={`${act} mr-1 hover:!text-destructive`}
-            onClick={() => {
-              if (!confirm(`Delete the folder "${f.name}"? What is inside moves up one level.`)) return;
+            onClick={async () => {
+              if (!(await confirmAsk(`Delete the folder "${f.name}"? What is inside moves up one level.`))) return;
               inside.forEach((c) => p.onMoveChat(c.id, f.parent));
               saveFolders(folders.filter((x) => x.id !== f.id).map((x) => (x.parent === f.id ? { ...x, parent: f.parent } : x)));
             }}
