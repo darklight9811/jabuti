@@ -1,5 +1,6 @@
 import { type GPT, getGrads, setGrads } from "../../model/index.ts";
 import { bench } from "../../bench/index.ts";
+import { idleSeconds } from "./idle.ts";
 import { add, backend, checkpoint, crossEntropy, noGrad, scale, softCrossEntropy, type Tensor } from "../../tensor/index.ts";
 import type { Batch } from "../domain/batch.ts";
 import type { AdamW, NesterovSGD } from "../helpers/optimizer.ts";
@@ -104,6 +105,8 @@ const outOfMemory = (e: unknown) => /out of memory|CUDA alloc failed/i.test(Stri
 type Settings = Pick<GPT["cfg"], "microBatch" | "checkpoint" | "headCheckpoint" | "lossChunk">;
 const settings = ({ microBatch, checkpoint, headCheckpoint, lossChunk }: GPT["cfg"]): Settings => ({ microBatch, checkpoint, headCheckpoint, lossChunk });
 
+export const IDLE_AFTER = 600; // seconds without input
+
 export const PROBE_STEPS = 200,
   PROBE_MAX = 3200,
   SWING = 512 * 2 ** 20;
@@ -148,6 +151,14 @@ export class Recovery {
     }
     return false;
   }
+  /** forget what was stepped down from: the settings were replaced from outside */
+  reset() {
+    this.above.length = 0;
+    this.calm = 0;
+    this.probing = false;
+    this.wait = PROBE_STEPS;
+    this.forget();
+  }
   /** our own memory use is about to change, so the next reading starts a new baseline: only others may move it after that */
   private forget() {
     this.avg = undefined;
@@ -170,6 +181,23 @@ export class Recovery {
 }
 
 const recoveries = new WeakMap<GPT, Recovery>();
+const lean = new WeakMap<GPT, Settings>(),
+  idling = new WeakSet<GPT>();
+
+/** Idle mode: after `IDLE_AFTER` s without input take the fast settings, on the next input go back to the lean ones the run started with. True when the settings changed. */
+const idleMode = (model: GPT, rec: Recovery) => {
+  const cfg = model.cfg,
+    base = lean.get(model) ?? (lean.set(model, settings(cfg)), lean.get(model)!),
+    s = idleSeconds(),
+    fast = s !== undefined && s >= IDLE_AFTER,
+    on = cfg.idleFast!;
+  if (fast === idling.has(model)) return false;
+  if (fast) idling.add(model);
+  else idling.delete(model);
+  Object.assign(cfg, fast ? { microBatch: on.microBatch || undefined, checkpoint: on.checkpoint || undefined, headCheckpoint: undefined, lossChunk: undefined } : base);
+  rec.reset();
+  return true;
+};
 
 /** Gradients of one batch. In safe mode a step that runs out of memory is retried leaner; the model keeps the setting until `Recovery` tries a faster one. */
 export const computeGrads = (model: GPT, b: Batch, kd?: Distill) => {
@@ -178,6 +206,7 @@ export const computeGrads = (model: GPT, b: Batch, kd?: Distill) => {
   const first = !rec; // before the first step the buffer pool is empty, so free memory then is no baseline
   if (!rec) recoveries.set(model, (rec = new Recovery()));
   const dev = backend().dev;
+  if (model.cfg.idleMemory && idleMode(model, rec)) dev?.trim?.(); // to or from the fast settings: the pool is the wrong size now
   if (rec.before(model.cfg, first ? undefined : dev?.free?.())) dev!.trim?.();
   for (;;) {
     try {

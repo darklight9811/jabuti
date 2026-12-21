@@ -4746,5 +4746,45 @@
  "Measuring this machine…": [
   "Medindo esta máquina…",
   "正在测量这台机器…"
+ ],
+ "When memory runs short": [
+  "Quando a memória acaba",
+  "内存不足时"
+ ],
+ "Other programs share the GPU. These keep the run alive instead of crashing or spilling into system RAM.": [
+  "Outros programas dividem a GPU. Isto mantém a execução viva em vez de travar ou usar a RAM do sistema.",
+  "其他程序共用 GPU。这些选项让运行保持存活，而不是崩溃或溢出到系统内存。"
+ ],
+ "Use less memory": [
+  "Usar menos memória",
+  "节省内存"
+ ],
+ "Slower, but long windows fit small GPUs and low-RAM machines.": [
+  "Mais lento, mas janelas longas cabem em GPUs pequenas e máquinas com pouca RAM.",
+  "更慢，但长窗口能放进小显卡和低内存机器。"
+ ],
+ "While you are away": [
+  "Enquanto você está fora",
+  "你不在时"
+ ],
+ "Share the machine with yourself: stay light while you use it, go fast while you do not.": [
+  "Divida a máquina com você mesmo: fique leve enquanto a usa, rápido enquanto não.",
+  "与自己共享机器：你使用时保持轻量，不用时全速运行。"
+ ],
+ "Idle mode": [
+  "Modo ocioso",
+  "空闲模式"
+ ],
+ "Runs in low memory mode while you work. After 10 minutes without a key or mouse input on this machine it starts grabbing memory and runs at full speed; the next input takes it back to low memory.": [
+  "Roda em modo de pouca memória enquanto você trabalha. Após 10 minutos sem teclado ou mouse nesta máquina, passa a pegar memória e roda a toda velocidade; o próximo movimento volta para pouca memória.",
+  "你工作时以低内存模式运行。本机 10 分钟没有键盘或鼠标输入后，开始占用内存并全速运行；下次输入时回到低内存模式。"
+ ],
+ "Uses as much of the GPU as it can, and when a step does not fit, switches to leaner settings (smaller passes, then recomputing).": [
+  "Usa o máximo da GPU e, quando um passo não cabe, muda para configurações mais leves (passes menores, depois recomputar).",
+  "尽量使用 GPU，当某步放不下时切换到更省的设置（更小的批次，然后重算）。"
+ ],
+ "Recomputes attention one head at a time, runs one sequence per pass and builds the output layer in slices. Works with every model type. Same result, several times slower.": [
+  "Recalcula a atenção uma cabeça por vez, roda uma sequência por passe e monta a camada de saída em fatias. Funciona com todo tipo de modelo. Mesmo resultado, várias vezes mais lento.",
+  "逐个注意力头重算，每次处理一个序列，并分块构建输出层。适用于所有模型。结果相同，但慢数倍。"
  ]
 }

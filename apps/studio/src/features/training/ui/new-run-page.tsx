@@ -74,6 +74,7 @@ export function NewRun() {
     lowMem: false,
     safeMemory: true,
     greedyMemory: false,
+    idleMemory: false,
     cleanData: false,
     microBatch: "0",
   });
@@ -145,7 +146,7 @@ export function NewRun() {
       <Input type="number" step="any" {...f.bind(k)} />
     </Field>
   );
-  const check = (k: "checkpointing" | "secure" | "lowMem" | "safeMemory" | "greedyMemory" | "cleanData", label: string, hint: string) => (
+  const check = (k: "checkpointing" | "secure" | "lowMem" | "safeMemory" | "greedyMemory" | "idleMemory" | "cleanData", label: string, hint: string) => (
     <label className="flex items-start gap-3 text-sm">
       <Input type="checkbox" className="mt-0.5" {...f.check(k)} />
       <span>
@@ -329,24 +330,31 @@ export function NewRun() {
           This size will be slow without CUDA or the native kernels (run <code>bun run build:native</code>).
         </p>
       )}
-      {check(
-        "safeMemory",
-        "Memory safe mode",
-        "Uses as much of the GPU as it can, and when a step does not fit, switches to leaner settings (smaller passes, then recomputing) instead of crashing or spilling into system RAM.",
-      )}
-      {v.safeMemory &&
-        check(
-          "greedyMemory",
-          "Greedy mode",
-          "When other programs free GPU memory, go straight back to the fastest settings instead of waiting for the next periodic retry. A try that does not fit costs part of a step.",
+      <Group title="When memory runs short" hint="Other programs share the GPU. These keep the run alive instead of crashing or spilling into system RAM.">
+        {check("safeMemory", "Memory safe mode", "Uses as much of the GPU as it can, and when a step does not fit, switches to leaner settings (smaller passes, then recomputing).")}
+        {v.safeMemory &&
+          check(
+            "greedyMemory",
+            "Greedy mode",
+            "When other programs free GPU memory, go straight back to the fastest settings instead of waiting for the next periodic retry. A try that does not fit costs part of a step.",
+          )}
+      </Group>
+      <Group title="Use less memory" hint="Slower, but long windows fit small GPUs and low-RAM machines.">
+        {check(
+          "lowMem",
+          "Low memory mode",
+          "Recomputes attention one head at a time, runs one sequence per pass and builds the output layer in slices. Works with every model type. Same result, several times slower.",
         )}
-      {check(
-        "lowMem",
-        "Low memory mode",
-        "Fits long windows on small GPUs and low-RAM machines by recomputing attention one head at a time, running one sequence per pass and building the output layer in slices. Works with every model type. Same result, but several times slower.",
-      )}
-      {!v.lowMem && n("ctx") >= 2048 && <p className="text-sm text-muted-foreground">Running out of memory at this window? Turn on low memory mode.</p>}
-      {check("checkpointing", "Gradient checkpointing", "Recompute activations in the backward pass: less memory, about a third more compute.")}
+        {!v.lowMem && n("ctx") >= 2048 && <p className="text-sm text-muted-foreground">Running out of memory at this window? Turn on low memory mode.</p>}
+        {check("checkpointing", "Gradient checkpointing", "Recompute activations in the backward pass: less memory, about a third more compute.")}
+      </Group>
+      <Group title="While you are away" hint="Share the machine with yourself: stay light while you use it, go fast while you do not.">
+        {check(
+          "idleMemory",
+          "Idle mode",
+          "Runs in low memory mode while you work. After 10 minutes without a key or mouse input on this machine it starts grabbing memory and runs at full speed; the next input takes it back to low memory.",
+        )}
+      </Group>
       <details className="grid gap-4">
         <summary className="cursor-pointer text-sm font-medium">Sharing the run with other machines, privacy and distillation</summary>
         <div className="mt-4 grid gap-4">
@@ -499,4 +507,13 @@ const Knob = ({ label, value, hint, children }: { label: string; value: string; 
     {children}
     <p className="min-h-8 text-xs text-muted-foreground">{hint}</p>
   </div>
+);
+
+/** A titled group of options. */
+const Group = ({ title, hint, children }: { title: string; hint: string; children: ReactNode }) => (
+  <fieldset className="grid gap-3 rounded-lg border p-4">
+    <legend className="px-2 text-sm font-medium">{title}</legend>
+    <p className="-mt-1 text-xs text-muted-foreground">{hint}</p>
+    {children}
+  </fieldset>
 );

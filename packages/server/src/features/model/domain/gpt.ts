@@ -65,6 +65,9 @@ export interface GPTConfig {
   safeMemory?: boolean;
   /** with `safeMemory`: go back to the fastest settings as soon as other programs free GPU memory, without waiting for the periodic retry */
   greedyMemory?: boolean;
+  /** with `safeMemory`: run lean (the settings it starts with) while someone is at the machine, and take the fast settings (`idleFast`) once there has been no input for `IDLE_AFTER` s; back to lean on the next input */
+  idleMemory?: boolean;
+  idleFast?: { microBatch?: number; checkpoint?: boolean };
   /** training only: compute the loss over this many rows of logits at a time, recomputing each slice in backward, so [tokens, vocab] never exists whole */
   lossChunk?: number;
 }

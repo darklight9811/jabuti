@@ -1,7 +1,7 @@
 import { TrainForm } from "../domain/schemas";
 
 type V = Record<"mixture" | "init" | "strategy" | "codec" | "teacher" | "backend" | "alpha" | "span", string> &
-  Record<"checkpointing" | "secure" | "lowMem" | "safeMemory" | "greedyMemory" | "cleanData" | "rope", boolean>;
+  Record<"checkpointing" | "secure" | "lowMem" | "safeMemory" | "greedyMemory" | "idleMemory" | "cleanData" | "rope", boolean>;
 /** What the form sends. `n` reads a numeric field. The alpha is the LoRA alpha with a rank, the distillation weight with a teacher. */
 export const trainBody = (v: V, n: (k: string) => number, mixture: string | undefined) => ({
   mixture,
@@ -31,6 +31,7 @@ export const trainBody = (v: V, n: (k: string) => number, mixture: string | unde
   lowMem: v.lowMem,
   safeMemory: v.safeMemory,
   greedyMemory: v.greedyMemory,
+  idleMemory: v.idleMemory,
   cleanData: v.cleanData,
   microBatch: n("microBatch"),
   ...(v.init ? { init: v.init } : {}),
