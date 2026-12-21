@@ -21,6 +21,7 @@ import { mcpEndpoint } from "./features/mcp/api/endpoint.ts";
 import { routes as modelRoutes } from "./features/model/api/routes.ts";
 import { routes as networkRoutes } from "./features/network/api/routes.ts";
 import { routes as onboardingRoutes } from "./features/onboarding/api/routes.ts";
+import { routes as reachRoutes } from "./features/reach/api/routes.ts";
 import { routes as qualityRoutes } from "./features/quality/api/routes.ts";
 import { routes as ragRoutes } from "./features/rag/api/routes.ts";
 import { routes as simulatorRoutes } from "./features/simulator/api/routes.ts";
@@ -75,6 +76,7 @@ export const startServer = ({
     onboardingRoutes(c),
     qualityRoutes(c),
     ragRoutes(c),
+    reachRoutes(c),
     simulatorRoutes(c),
     tokenizersRoutes(c),
     trainingRoutes(c),

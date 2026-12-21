@@ -6,7 +6,7 @@ export * from "./join-key.ts";
 
 /** This machine's first address on its network, for the link an owner shares: "localhost" means nothing to anyone else.
  *  ponytail: with several networks (VPN, virtual adapters) it may pick the wrong one; let the owner choose if that bites. */
-const lanAddress = () =>
+export const lanAddress = () =>
   Object.values(networkInterfaces())
     .flat()
     .find((i) => i?.family === "IPv4" && !i.internal)?.address;

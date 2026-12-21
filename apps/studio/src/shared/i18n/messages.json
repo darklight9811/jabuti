@@ -4786,5 +4786,37 @@
  "Recomputes attention one head at a time, runs one sequence per pass and builds the output layer in slices. Works with every model type. Same result, several times slower.": [
   "Recalcula a atenção uma cabeça por vez, roda uma sequência por passe e monta a camada de saída em fatias. Funciona com todo tipo de modelo. Mesmo resultado, várias vezes mais lento.",
   "逐个注意力头重算，每次处理一个序列，并分块构建输出层。适用于所有模型。结果相同，但慢数倍。"
+ ],
+ "Workers from the internet": [
+  "Workers pela internet",
+  "来自互联网的工作机"
+ ],
+ "Friends outside your network can lend their machines to your runs when this server can be reached from the internet. This checks your server, firewall and router.": [
+  "Amigos fora da sua rede podem emprestar suas máquinas às suas execuções quando este servidor é alcançável pela internet. Isto verifica seu servidor, firewall e roteador.",
+  "当此服务器可从互联网访问时，网络外的朋友可以把机器借给你的运行。这里会检查你的服务器、防火墙和路由器。"
+ ],
+ "Checking your connection…": [
+  "Verificando sua conexão…",
+  "正在检查你的连接…"
+ ],
+ "Workers can reach this server from the internet.": [
+  "Workers conseguem alcançar este servidor pela internet.",
+  "工作机可以从互联网访问此服务器。"
+ ],
+ "Workers outside your network cannot reach this server yet.": [
+  "Workers fora da sua rede ainda não conseguem alcançar este servidor.",
+  "网络外的工作机暂时无法访问此服务器。"
+ ],
+ "Let other machines connect to this server? Anyone who can reach this computer can then try to sign in or use the join key.": [
+  "Deixar outras máquinas se conectarem a este servidor? Qualquer um que alcance este computador poderá tentar entrar ou usar a chave de entrada.",
+  "允许其他机器连接此服务器？能访问这台电脑的人都可以尝试登录或使用加入密钥。"
+ ],
+ "Check again": [
+  "Verificar de novo",
+  "重新检查"
+ ],
+ "Public address": [
+  "Endereço público",
+  "公网地址"
  ]
 }

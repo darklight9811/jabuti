@@ -1,6 +1,7 @@
 import { Elysia } from "elysia";
 import { startServer } from "@jabuti/server/src/server.ts";
 import { COORDINATOR_LIMITS } from "@jabuti/server/src/features/distributed/index.ts";
+import { listener } from "@jabuti/server/src/features/reach/index.ts";
 import { storage } from "@jabuti/server/src/features/storage/index.ts";
 
 /** The model server's one public URL. The studio asks for it on first run (onboarding) and calls it directly. */
@@ -73,7 +74,20 @@ const fetch = async (req: Request, s: Bun.Server<undefined>) => {
 };
 
 export const listen = () => {
-  Bun.serve({ port, hostname: host, websocket: legacy.websocket, fetch, ...COORDINATOR_LIMITS });
+  const serve = (hostname: string) => Bun.serve({ port, hostname, websocket: legacy.websocket, fetch, ...COORDINATOR_LIMITS });
+  let server = serve(host);
+  Object.assign(listener, {
+    host,
+    port,
+    // the studio's "let other machines connect" fix: listen on every address from now on (until restart). Deferred so the request that asked still gets its answer.
+    rebind: (h: string) => {
+      listener.host = h;
+      setTimeout(() => {
+        void server.stop();
+        server = serve(h);
+      }, 50);
+    },
+  });
   console.log(`jabuti model server on ${url}`);
 };
 if (import.meta.main) listen();

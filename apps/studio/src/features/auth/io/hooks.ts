@@ -41,3 +41,16 @@ export const useSetShareStats = () => useMutation(act(Share, "POST", "auth/share
 const JoinKey = type({ key: "string", fixed: "boolean", "address?": "string" });
 export const useJoinKey = () => useQuery({ queryKey: ["auth", "join-key"], queryFn: () => api(JoinKey, "GET", "auth/join-key") });
 export const useNewJoinKey = () => useMutation(act(JoinKey, "POST", "auth/join-key", [["auth", "join-key"]])());
+
+const Check = type({
+  id: "string",
+  status: "'ok' | 'problem' | 'unknown'",
+  title: "string",
+  detail: "string",
+  "fix?": { id: "string", label: "string" },
+  "manual?": "string",
+});
+const Reach = type({ checks: Check.array(), "url?": "string", ok: "boolean", warning: "string" });
+/** Can machines on the internet reach this server? Asks the router and the firewall, so it takes a moment. */
+export const useReach = () => useQuery({ queryKey: ["reach"], queryFn: () => api(Reach, "GET", "reach"), staleTime: 0, refetchOnWindowFocus: false });
+export const useReachFix = () => useMutation(act(Reach, "POST", "reach/fix", [["reach"]])());
