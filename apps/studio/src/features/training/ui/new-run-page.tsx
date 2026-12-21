@@ -344,7 +344,6 @@ export function NewRun() {
         ))}
       </nav>
       <section className="flex-1">{panels[step]}</section>
-      // stays at the bottom of the page: under short steps it sits at the foot, over long ones it rides along
       <div className="sticky -bottom-4 z-10 -mb-4 flex items-center gap-2 border-t bg-background pt-3 pb-4 md:-bottom-6 md:-mb-6 md:pb-6">
         <Button variant="ghost" onClick={() => void go({ to: "/training" })}>
           Cancel
