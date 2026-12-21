@@ -1,12 +1,13 @@
 import { confirmAsk, promptAsk } from "@/shared/components/dialogs";
 import { Logo } from "@/shared/components/logo";
 import { Link } from "@tanstack/react-router";
-import { ArrowUp, BookOpen, Brain, Code2, FolderPlus, GitBranch, MessagesSquare, Paperclip, Pencil, Plug, Plus, RotateCcw, Search, SlidersHorizontal, Wrench, X } from "lucide-react";
+import { ArrowUp, BookOpen, Check, Brain, Code2, FolderPlus, GitBranch, MessagesSquare, Paperclip, Pencil, Plug, Plus, RotateCcw, Search, SlidersHorizontal, Wrench, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { CopyButton } from "@/shared/components/copy-button";
 import { DocsButton } from "@/features/shell/ui/docs-button";
 import { Resizer, useWidth } from "@/shared/components/resizer";
 import { Button } from "@/shared/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Input } from "@/shared/ui/input";
 import { NativeSelect } from "@/shared/ui/native-select";
 import { CHAT_RAIL, NAV_FOLDED, setFlag, useFlag } from "@/shared/lib/flag";
@@ -371,6 +372,13 @@ export function ChatPage() {
     }
   };
   const nTools = toolList.length;
+  /** The helpers under the message box: what each does, and whether it can be turned on now. */
+  const helpers = [
+    { key: "rag", label: "Search", icon: <Search />, disabled: !textSources.length, title: textSources.length ? "Search my text datasets before answering" : "Add a text dataset first" },
+    { key: "think", label: "Think", icon: <Brain />, disabled: false, title: "Write reasoning before the answer" },
+    { key: "tools", label: "Tools", icon: <Wrench />, disabled: !haveServers, title: haveServers ? "Let the model call MCP tools" : "Add an MCP server in Settings" },
+    { key: "code", label: "Code", icon: <Code2 />, disabled: !haveServers, title: "Let the model write and run TypeScript, in a sandbox in this page" },
+  ] as const;
 
   return (
     <div className="flex h-full min-h-0">
@@ -441,9 +449,6 @@ export function ChatPage() {
               onCompact={() => compactNow()}
               onUndo={() => active && patch(active.id, ({ compacted: _, ...c }) => c)}
             />
-            <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => setDlg("settings")}>
-              <SlidersHorizontal /> <span className="hidden lg:inline">Settings</span>
-            </Button>
             <DocsButton />
           </div>
         </header>
@@ -648,30 +653,38 @@ export function ChatPage() {
               >
                 <Paperclip />
               </Button>
-              <Chip
-                on={st.rag}
-                icon={<Search />}
-                disabled={!textSources.length}
-                title={textSources.length ? "Search my text datasets before answering" : "Add a text dataset first"}
-                onClick={() => set({ rag: !st.rag })}
-              >
-                Search
-              </Chip>
-              <Chip on={st.think} icon={<Brain />} title="Write reasoning before the answer" onClick={() => set({ think: !st.think })}>
-                Think
-              </Chip>
-              <Chip
-                on={st.tools}
-                icon={<Wrench />}
-                disabled={!haveServers}
-                title={haveServers ? "Let the model call MCP tools" : "Add an MCP server in Settings"}
-                onClick={() => set({ tools: !st.tools })}
-              >
-                Tools{st.tools && tools.isSuccess ? ` (${nTools})` : ""}
-              </Chip>
-              <Chip on={st.code} icon={<Code2 />} disabled={!haveServers} title="Let the model write and run TypeScript, in a sandbox in this page" onClick={() => set({ code: !st.code })}>
-                Code
-              </Chip>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant="ghost" className="h-8 px-2" aria-label="Chat settings" title="Chat settings">
+                    <SlidersHorizontal /> <span className="hidden sm:inline">Settings</span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" align="start" className="w-72">
+                  {helpers.map((h) => (
+                    // a toggle: the menu stays open so several can be set at once
+                    <DropdownMenuItem key={h.key} disabled={h.disabled} title={h.title} onSelect={(e) => (e.preventDefault(), set({ [h.key]: !st[h.key] }))} className="items-start">
+                      <span className="mt-0.5 [&_svg]:size-4">{h.icon}</span>
+                      <span className="grid flex-1">
+                        <span>{h.label}</span>
+                        <span className="text-xs text-muted-foreground">{h.title}</span>
+                      </span>
+                      {st[h.key] && <Check className="mt-0.5 text-primary" />}
+                    </DropdownMenuItem>
+                  ))}
+                  <div className="my-1 h-px bg-border" />
+                  <DropdownMenuItem onSelect={() => setDlg("settings")}>
+                    <SlidersHorizontal /> All chat settings…
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              {helpers
+                .filter((h) => st[h.key])
+                .map((h) => (
+                  <Chip key={h.key} on icon={h.icon} onClick={() => set({ [h.key]: false })} title={`Turn off: ${h.label}`}>
+                    {h.label}
+                    {h.key === "tools" && tools.isSuccess ? ` (${nTools})` : ""}
+                  </Chip>
+                ))}
               <Button className="ml-auto size-9 rounded-full p-0" aria-label="Send" disabled={!can || !!busy || (!draft.trim() && !files.length)} onClick={() => send()}>
                 <ArrowUp />
               </Button>
