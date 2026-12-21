@@ -4431,6 +4431,7 @@
   "Ocultar ações",
   "隐藏操作"
  ],
+<<<<<<< HEAD
  "This dataset does not exist (any more).": [
   "Este conjunto de dados não existe (mais).",
   "该数据集不存在（或已被删除）。"
@@ -4450,5 +4451,86 @@
  "Show the sidebar": [
   "Mostrar a barra lateral",
   "显示侧边栏"
+=======
+ "This model does not exist (any more).": [
+  "Este modelo não existe (mais).",
+  "该模型不存在（或已被删除）。"
+ ],
+ "Checkpoints": [
+  "Checkpoints",
+  "检查点"
+ ],
+ "Checkpoint": [
+  "Checkpoint",
+  "检查点"
+ ],
+ "this one": [
+  "este",
+  "当前"
+ ],
+ "best validation": [
+  "melhor validação",
+  "最佳验证"
+ ],
+ "Adapters made on this base model are listed with it.": [
+  "Os adaptadores feitos sobre este modelo base aparecem junto.",
+  "基于此基础模型的适配器会一同列出。"
+ ],
+ "An adapter needs its base model; both are listed.": [
+  "Um adaptador precisa do seu modelo base; os dois aparecem.",
+  "适配器需要其基础模型；二者都会列出。"
+ ],
+ "A run keeps its last weights and, when validation was measured, its best ones.": [
+  "Uma execução guarda os últimos pesos e, se a validação foi medida, os melhores.",
+  "一次运行保留最后的权重；如果测量了验证，还保留最佳权重。"
+ ],
+ "Train again": [
+  "Treinar de novo",
+  "再次训练"
+ ],
+ "Same file, new name. Evaluation results recorded under the old name are not carried over.": [
+  "Mesmo arquivo, novo nome. Resultados de avaliação gravados com o nome antigo não são levados.",
+  "同一文件，新名称。以旧名称记录的评测结果不会带过去。"
+ ],
+ "Shrink…": [
+  "Reduzir…",
+  "缩小…"
+ ],
+ "About 4× smaller, with a little rounding error. Saved as a new base model; this one stays.": [
+  "Cerca de 4× menor, com um pequeno erro de arredondamento. Salvo como novo modelo base; este continua.",
+  "约小 4 倍，有少量舍入误差。保存为新的基础模型；此模型保留。"
+ ],
+ "Merge into its base model": [
+  "Mesclar no modelo base",
+  "合并到基础模型"
+ ],
+ "Merge…": [
+  "Mesclar…",
+  "合并…"
+ ],
+ "Bakes the adapter into its base and saves a new base model.": [
+  "Incorpora o adaptador ao base e salva um novo modelo base.",
+  "将适配器并入基础模型并保存为新的基础模型。"
+ ],
+ "Peers fetch it with a reference.": [
+  "Os pares o buscam com uma referência.",
+  "对等节点通过引用获取。"
+ ],
+ "Download the model file.": [
+  "Baixar o arquivo do modelo.",
+  "下载模型文件。"
+ ],
+ "Export to Hugging Face": [
+  "Exportar para o Hugging Face",
+  "导出到 Hugging Face"
+ ],
+ "Export…": [
+  "Exportar…",
+  "导出…"
+ ],
+ "Upload it to a repository, private unless you say otherwise.": [
+  "Envia para um repositório, privado a menos que você diga o contrário.",
+  "上传到仓库，除非另行指定否则为私有。"
+>>>>>>> feat/model-page
  ]
 }
