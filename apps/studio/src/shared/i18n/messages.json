@@ -4598,5 +4598,13 @@
  "Remove dataset": [
   "Remover dataset",
   "移除数据集"
+ ],
+ "Sidebar": [
+  "Barra lateral",
+  "侧边栏"
+ ],
+ "Choose the pages the sidebar lists. An area with no page left is removed from it. The Services page still lists everything.": [
+  "Escolha as páginas que a barra lateral lista. Uma área sem páginas é removida dela. A página Serviços continua listando tudo.",
+  "选择侧边栏列出的页面。没有页面的区域会从中移除。服务页面仍会列出全部。"
  ]
 }
