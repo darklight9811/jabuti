@@ -1,13 +1,17 @@
 import { confirmAsk, promptAsk } from "@/shared/components/dialogs";
 import { useRef, useState, type ReactNode } from "react";
 import { ChevronRight, Folder as FolderIcon, MessageSquare, MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
+import { RowActions } from "@/shared/components/row-actions";
+import { Button } from "@/shared/ui/button";
 import type { Chat, Folder } from "@/features/chat/domain/types";
 import { byGroup } from "@/features/chat/helpers/groups";
 import { canMove, parentOf } from "@/features/chat/helpers/tree";
 import { saveFolders } from "@/features/chat/io/folders";
 
 const MIME = "text/jabuti-node";
-const act = "rounded-md p-1.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100";
+/** The ellipsis shows on hover; its buttons open over the row, as in the tables. */
+const more = "mr-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100";
+const btn = "h-7 px-2";
 
 export interface TreeProps {
   chats: Chat[];
@@ -95,12 +99,16 @@ export function ChatTree(p: TreeProps) {
             <span className="truncate">{c.title}</span>
             {p.naming === c.id && <span className="ml-auto">{p.dots}</span>}
           </button>
-          <button aria-label={`Start a thread under ${c.title}`} title="New thread" className={act} onClick={() => p.onThread(c)}>
-            <MessageSquarePlus className="size-3.5" />
-          </button>
-          <button aria-label={`Delete ${c.title}`} className={`${act} mr-1 hover:!text-destructive`} onClick={() => p.onDelete(c)}>
-            <Trash2 className="size-3.5" />
-          </button>
+          <div className={more}>
+            <RowActions>
+              <Button size="sm" variant="ghost" className={btn} onClick={() => p.onThread(c)}>
+                <MessageSquarePlus /> New thread
+              </Button>
+              <Button size="sm" variant="ghost" className={`${btn} text-destructive hover:bg-destructive/15`} onClick={() => p.onDelete(c)}>
+                <Trash2 /> Delete
+              </Button>
+            </RowActions>
+          </div>
         </div>
         {open && threads.map((t) => renderChat(t, depth + 1))}
       </div>
@@ -117,27 +125,33 @@ export function ChatTree(p: TreeProps) {
             <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
             <span className="truncate font-medium">{f.name}</span>
           </button>
-          <button
-            aria-label={`Rename ${f.name}`}
-            className={act}
-            onClick={async () => {
-              const name = (await promptAsk("Rename this folder", f.name))?.trim();
-              if (name) setFolder(f.id, (x) => ({ ...x, name }));
-            }}
-          >
-            <Pencil className="size-3.5" />
-          </button>
-          <button
-            aria-label={`Delete ${f.name}`}
-            className={`${act} mr-1 hover:!text-destructive`}
-            onClick={async () => {
-              if (!(await confirmAsk(`Delete the folder "${f.name}"? What is inside moves up one level.`))) return;
-              inside.forEach((c) => p.onMoveChat(c.id, f.parent));
-              saveFolders(folders.filter((x) => x.id !== f.id).map((x) => (x.parent === f.id ? { ...x, parent: f.parent } : x)));
-            }}
-          >
-            <Trash2 className="size-3.5" />
-          </button>
+          <div className={more}>
+            <RowActions>
+              <Button
+                size="sm"
+                variant="ghost"
+                className={btn}
+                onClick={async () => {
+                  const name = (await promptAsk("Rename this folder", f.name))?.trim();
+                  if (name) setFolder(f.id, (x) => ({ ...x, name }));
+                }}
+              >
+                <Pencil /> Rename
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className={`${btn} text-destructive hover:bg-destructive/15`}
+                onClick={async () => {
+                  if (!(await confirmAsk(`Delete the folder "${f.name}"? What is inside moves up one level.`))) return;
+                  inside.forEach((c) => p.onMoveChat(c.id, f.parent));
+                  saveFolders(folders.filter((x) => x.id !== f.id).map((x) => (x.parent === f.id ? { ...x, parent: f.parent } : x)));
+                }}
+              >
+                <Trash2 /> Delete
+              </Button>
+            </RowActions>
+          </div>
         </div>
         {!f.closed && (
           <>
