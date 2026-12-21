@@ -4,7 +4,9 @@
 
 # jabuti
 
-**An LLM from scratch in Bun, built to become a Brazilian flagship model.**
+**A studio for anyone to build their own LLM, with friends lending their machines to the training.**
+
+No machine-learning knowledge required, and training can be shared between machines, so AI brings people together instead of isolating them.
 
 Pure TypeScript, no ML dependencies. Optional Rust and NVIDIA GPU backends make it fast.
 
