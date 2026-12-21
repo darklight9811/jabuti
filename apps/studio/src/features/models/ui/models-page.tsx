@@ -1,3 +1,4 @@
+import { RowActions } from "@/shared/components/row-actions";
 import { ExportDialog } from "@/features/hub/ui/export-dialog";
 import type { HubTarget } from "@/features/hub/io/query";
 import { Sharing } from "@/features/sharing/ui/sharing";
@@ -14,6 +15,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
+import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/components/selection";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { api } from "@/shared/lib/api";
@@ -23,7 +25,7 @@ import { mb } from "@/shared/lib/format";
 import { Model, Models } from "@/features/models/domain/schemas";
 import { useModels, useDeleteModel, useRenameModel } from "@/features/models/io/hooks";
 import { quantize } from "@/features/models/io/query";
-import { count, deleteWarning } from "@/features/models/helpers/format";
+import { count, deleteWarning, modelRef } from "@/features/models/helpers/format";
 import { chatWith } from "@/features/models/app/chat-with";
 import { usePublish } from "@/features/sharing/io/hooks";
 
@@ -50,6 +52,7 @@ export function ModelsPage() {
     chatWith(m);
     void nav({ to: "/chat" });
   };
+  const sel = useSelection(list.map(modelRef));
   const remove = (m: Model) => confirm(deleteWarning(m)) && del.mutate({ m });
   const publish = (m: Model) =>
     share.mutate(
@@ -109,9 +112,18 @@ export function ModelsPage() {
             <div className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">No models yet. Train one on the Training page, or import a GPT-2 style base model.</div>
           )}
           {!!list.length && (
+            <SelectionBar
+              sel={sel}
+              what="models"
+              warn="Their files are removed; adapters made on a deleted base model stop working."
+              remove={(k) => del.mutateAsync({ m: list.find((m) => modelRef(m) === k)! })}
+            />
+          )}
+          {!!list.length && (
             <Table>
               <TableHeader>
                 <TableRow>
+                  <SelectHead sel={sel} />
                   <TableHead className="w-full">Model</TableHead>
                   <TableHead>Kind</TableHead>
                   <TableHead className="hidden text-right sm:table-cell">Parameters</TableHead>
@@ -122,7 +134,8 @@ export function ModelsPage() {
               </TableHeader>
               <TableBody>
                 {list.map((m) => (
-                  <TableRow key={`${m.kind}:${m.name}`}>
+                  <TableRow key={modelRef(m)}>
+                    <SelectCell sel={sel} id={modelRef(m)} />
                     <TableCell>
                       <div className="font-medium">{m.name}</div>
                       <div className="text-xs text-muted-foreground">
@@ -140,12 +153,15 @@ export function ModelsPage() {
                     <TableCell className="hidden text-right whitespace-nowrap tabular-nums sm:table-cell">{mb(m.bytes)}</TableCell>
                     <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">{new Date(m.at).toLocaleDateString()}</TableCell>
                     <TableCell className="w-px">
-                      <div className="flex items-center justify-end gap-1">
+                      <RowActions>
                         <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => chat(m)}>
                           <MessageSquare /> Chat
                         </Button>
                         <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setViewing(m)}>
                           <Eye /> Details
+                        </Button>
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-destructive hover:bg-destructive/15" disabled={del.isPending} onClick={() => remove(m)}>
+                          <Trash2 /> Delete
                         </Button>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
@@ -187,7 +203,7 @@ export function ModelsPage() {
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
-                      </div>
+                      </RowActions>
                     </TableCell>
                   </TableRow>
                 ))}

@@ -1,3 +1,4 @@
+import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Download, Eye, MoreHorizontal, Plus, Trash2 } from "lucide-react";
@@ -11,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/shared/ui/textarea";
 import { Err } from "@/shared/components/bits";
 import { ENTRIES_PAGE } from "@/features/datasets/io/query";
+import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/components/selection";
 import { useDatasets, useEntries, useEntryText, useCreateEntry, useDeleteEntry } from "@/features/datasets/io/hooks";
 import { entrySize, exportable } from "@/features/datasets/helpers/format";
 import { ConfigButton } from "@/features/datasets/ui/source-config";
@@ -38,6 +40,7 @@ export function EntryListPage({ id }: { id: string }) {
     setText("");
     create.reset();
   };
+  const sel = useSelection((list.data?.items ?? []).map((e) => e.name));
   const n = list.data?.total,
     pages = Math.max(1, Math.ceil((n ?? 0) / ENTRIES_PAGE));
   useEffect(() => {
@@ -71,10 +74,12 @@ export function EntryListPage({ id }: { id: string }) {
           </div>
         </div>
       )}
+      {!!n && <SelectionBar sel={sel} what="entries" remove={(name) => del.mutateAsync({ name })} />}
       {!!n && (
         <Table>
           <TableHeader>
             <TableRow>
+              <SelectHead sel={sel} />
               <TableHead>Entry</TableHead>
               <TableHead className="w-full">Preview</TableHead>
               <TableHead className="text-right">Size</TableHead>
@@ -84,23 +89,26 @@ export function EntryListPage({ id }: { id: string }) {
           <TableBody>
             {list.data!.items.map((e) => (
               <TableRow key={e.name}>
+                <SelectCell sel={sel} id={e.name} />
                 <TableCell className="font-mono text-[13px] whitespace-nowrap">{e.name}</TableCell>
                 <TableCell className="max-w-0 truncate text-muted-foreground">{e.preview || "(empty)"}</TableCell>
                 <TableCell className="text-right whitespace-nowrap text-muted-foreground">{entrySize(e.bytes)}</TableCell>
                 <TableCell className="w-px text-right">
-                  <div className="hidden items-center justify-end gap-1 md:flex">
-                    <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setViewing(e.name)}>
-                      <Eye /> View
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-destructive hover:bg-destructive/15"
-                      disabled={del.isPending}
-                      onClick={() => confirm(`Delete ${e.name}?`) && del.mutate({ name: e.name })}
-                    >
-                      <Trash2 /> Delete
-                    </Button>
+                  <div className="hidden md:block">
+                    <RowActions>
+                      <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setViewing(e.name)}>
+                        <Eye /> View
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-destructive hover:bg-destructive/15"
+                        disabled={del.isPending}
+                        onClick={() => confirm(`Delete ${e.name}?`) && del.mutate({ name: e.name })}
+                      >
+                        <Trash2 /> Delete
+                      </Button>
+                    </RowActions>
                   </div>
                   <div className="md:hidden">
                     <DropdownMenu>

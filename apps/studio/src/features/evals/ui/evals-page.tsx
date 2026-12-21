@@ -1,3 +1,4 @@
+import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { Eye, Play, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -6,6 +7,7 @@ import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Label } from "@/shared/ui/label";
 import { NativeSelect } from "@/shared/ui/native-select";
+import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/components/selection";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Err, Empty } from "@/shared/components/bits";
@@ -39,6 +41,8 @@ export function Evaluation() {
     families = [...new Set(all.map((t) => t.family ?? "general"))],
     tasks = family ? all.filter((t) => (t.family ?? "general") === family) : all,
     cks = [...new Set(e?.results.map((r) => r.ckpt))];
+  const ckSel = useSelection(cks),
+    taskSel = useSelection(all.filter((t) => (t.family ?? "general") === "general").map((t) => t.id));
   const score = (c: string, t: string) => e?.results.find((r) => r.ckpt === c && r.task === t);
   const scores = (t: string) => e!.results.filter((r) => r.task === t && r.score != null).map((r) => r.score!);
   const best = (t: string) => {
@@ -146,9 +150,11 @@ export function Evaluation() {
                   </NativeSelect>
                 </div>
               )}
+              <SelectionBar sel={ckSel} what="models' stored scores" warn="The models themselves are kept." remove={(ckpt) => del.mutateAsync({ ckpt })} />
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <SelectHead sel={ckSel} />
                     <TableHead className="w-full">Model</TableHead>
                     {tasks.map((t) => (
                       <TableHead key={t.id} className="text-right whitespace-nowrap" title={`${KIND[t.kind] ?? t.kind}, ${t.n} items`}>
@@ -161,6 +167,7 @@ export function Evaluation() {
                 <TableBody>
                   {cks.map((c) => (
                     <TableRow key={c}>
+                      <SelectCell sel={ckSel} id={c} />
                       <TableCell className="font-mono font-medium whitespace-nowrap">{c}</TableCell>
                       {tasks.map((t) => {
                         const r = score(c, t.id),
@@ -178,7 +185,7 @@ export function Evaluation() {
                         );
                       })}
                       <TableCell className="w-px">
-                        <div className="flex items-center justify-end gap-1">
+                        <RowActions>
                           <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setDetail(c)}>
                             <Eye /> Details
                           </Button>
@@ -191,7 +198,7 @@ export function Evaluation() {
                           >
                             <Trash2 /> Delete
                           </Button>
-                        </div>
+                        </RowActions>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -204,10 +211,12 @@ export function Evaluation() {
         </TabsContent>
         <TabsContent value="tasks" className="grid gap-3">
           {all.length === 0 && <Empty>No tasks yet.</Empty>}
+          {all.length > 0 && <SelectionBar sel={taskSel} what="tasks" warn="Their files are removed; stored scores stay." remove={(id) => delTask.mutateAsync({ id })} />}
           {all.length > 0 && (
             <Table>
               <TableHeader>
                 <TableRow>
+                  <SelectHead sel={taskSel} />
                   <TableHead className="w-full">Task</TableHead>
                   <TableHead>Family</TableHead>
                   <TableHead>Kind</TableHead>
@@ -219,6 +228,7 @@ export function Evaluation() {
               <TableBody>
                 {all.map((t) => (
                   <TableRow key={t.id}>
+                    <SelectCell sel={taskSel} id={t.id} disabled={(t.family ?? "general") !== "general"} />
                     <TableCell className="font-mono font-medium">{t.id}</TableCell>
                     <TableCell>
                       <Badge variant="outline">{t.family ?? "general"}</Badge>
@@ -227,7 +237,7 @@ export function Evaluation() {
                     <TableCell className="text-right tabular-nums">{t.n}</TableCell>
                     <TableCell className={`text-right tabular-nums ${t.rejected?.length ? "text-amber-500" : "text-muted-foreground"}`}>{t.rejected?.length ?? 0}</TableCell>
                     <TableCell className="w-px">
-                      <div className="flex items-center justify-end gap-1">
+                      <RowActions>
                         <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setTask(t)}>
                           <Eye /> View
                         </Button>
@@ -242,7 +252,7 @@ export function Evaluation() {
                             <Trash2 /> Delete
                           </Button>
                         )}
-                      </div>
+                      </RowActions>
                     </TableCell>
                   </TableRow>
                 ))}

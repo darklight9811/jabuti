@@ -1,3 +1,4 @@
+import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { Layers, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -7,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
+import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/components/selection";
 import { HfMark } from "@/features/datasets/ui/hf-mark";
 import { createMixture, deleteMixture } from "@/features/mixtures/app/mixtures";
 import { MixtureSettings } from "@/features/mixtures/ui/mixture-config";
@@ -17,7 +19,8 @@ import { useServerState, useMixtures } from "@/features/workspace/io/hooks";
 
 /** All mixtures: what each blends, language targets, create / settings / delete. */
 export function MixturesPage() {
-  const mixes = useMixtures();
+  const mixes = useMixtures(),
+    sel = useSelection(mixes.map((m) => m.id));
   const { data: state } = useServerState();
   const [creating, setCreating] = useState(false),
     [id, setId] = useState(""),
@@ -52,10 +55,12 @@ export function MixturesPage() {
           </div>
         </div>
       )}
+      {mixes.length > 0 && <SelectionBar sel={sel} what="mixtures" remove={(id) => deleteMixture(id).when("settled")} />}
       {mixes.length > 0 && (
         <Table>
           <TableHeader>
             <TableRow>
+              <SelectHead sel={sel} />
               <TableHead>Mixture</TableHead>
               <TableHead className="w-full">Sources</TableHead>
               <TableHead>Language targets</TableHead>
@@ -67,6 +72,7 @@ export function MixturesPage() {
               const total = m.entries.reduce((n, e) => n + e.weight, 0) || 1;
               return (
                 <TableRow key={m.id}>
+                  <SelectCell sel={sel} id={m.id} />
                   <TableCell className="font-mono font-medium whitespace-nowrap">{m.id}</TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
@@ -89,12 +95,12 @@ export function MixturesPage() {
                       : "–"}
                   </TableCell>
                   <TableCell className="w-px">
-                    <div className="flex items-center justify-end gap-1">
+                    <RowActions>
                       <MixtureSettings m={m} />
                       <Button size="sm" variant="ghost" className="h-7 px-2 text-destructive hover:bg-destructive/15" onClick={() => confirm(`Delete mixture ${m.id}?`) && deleteMixture(m.id)}>
                         <Trash2 /> Delete
                       </Button>
-                    </div>
+                    </RowActions>
                   </TableCell>
                 </TableRow>
               );

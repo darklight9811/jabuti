@@ -1,7 +1,9 @@
+import { RowActions } from "@/shared/components/row-actions";
+import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/components/selection";
 import { NewRun } from "@/features/training/ui/new-run-dialog";
 import { fileSize } from "@/features/training/helpers/format";
 import { PageHeader } from "@/features/shell/ui/page-header";
-import { Loader2, LogOut, Pause, Play, Plus, Square, Trash2, TriangleAlert, Users } from "lucide-react";
+import { LineChart, Loader2, LogOut, Pause, Play, Plus, Square, Trash2, TriangleAlert, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -32,6 +34,8 @@ export function Training() {
     resume = useResumeTraining(),
     discard = useDiscardPaused();
   const { data: paused } = usePaused();
+  const pausedSel = useSelection((paused ?? []).map((r) => r.id)),
+    runSel = useSelection((runs.data ?? []).map((r) => `${r.kind}:${r.name}`));
   const url = getServerUrl(),
     local = /\/\/(localhost|127\.0\.0\.1)\b/.test(url);
   const running = !!job && !job.done;
@@ -110,9 +114,11 @@ export function Training() {
             Paused runs <span className="font-normal text-muted-foreground">({paused.length})</span>
           </h2>
           <p className="text-sm text-muted-foreground">Saved to disk. A run also lands here if the server or the computer is turned off, at its last save (every level and every 10 minutes).</p>
+          <SelectionBar sel={pausedSel} what="paused runs" warn="Their progress is deleted." remove={(id) => discard.mutateAsync({ id })} />
           <Table>
             <TableHeader>
               <TableRow>
+                <SelectHead sel={pausedSel} />
                 <TableHead className="w-full">Run</TableHead>
                 <TableHead>Progress</TableHead>
                 <TableHead className="text-right">Size</TableHead>
@@ -123,6 +129,7 @@ export function Training() {
             <TableBody>
               {paused.map((r) => (
                 <TableRow key={r.id}>
+                  <SelectCell sel={pausedSel} id={r.id} />
                   <TableCell className="font-mono font-medium">{r.name}</TableCell>
                   <TableCell className="whitespace-nowrap tabular-nums">
                     {r.levelSteps ? `Level ${Math.floor(r.step / r.levelSteps) + 1} of ${Math.ceil(r.steps / r.levelSteps)} · ` : ""}step {r.step}/{r.steps}
@@ -130,24 +137,26 @@ export function Training() {
                   <TableCell className="text-right whitespace-nowrap text-muted-foreground tabular-nums">{fileSize(r.bytes)}</TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">{new Date(r.savedAt).toLocaleString()}</TableCell>
                   <TableCell className="w-px whitespace-nowrap">
-                    <Button
-                      size="sm"
-                      className="h-7 px-2"
-                      disabled={running || resume.isPending}
-                      title={running ? "Pause the run in progress first" : undefined}
-                      onClick={() => resume.mutate({ id: r.id })}
-                    >
-                      <Play /> Resume
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-destructive hover:bg-destructive/15"
-                      disabled={discard.isPending}
-                      onClick={() => confirm(`Discard the paused run ${r.name}? Its progress is deleted.`) && discard.mutate({ id: r.id })}
-                    >
-                      <Trash2 /> Discard
-                    </Button>
+                    <RowActions>
+                      <Button
+                        size="sm"
+                        className="h-7 px-2"
+                        disabled={running || resume.isPending}
+                        title={running ? "Pause the run in progress first" : undefined}
+                        onClick={() => resume.mutate({ id: r.id })}
+                      >
+                        <Play /> Resume
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-destructive hover:bg-destructive/15"
+                        disabled={discard.isPending}
+                        onClick={() => confirm(`Discard the paused run ${r.name}? Its progress is deleted.`) && discard.mutate({ id: r.id })}
+                      >
+                        <Trash2 /> Discard
+                      </Button>
+                    </RowActions>
                   </TableCell>
                 </TableRow>
               ))}
@@ -164,9 +173,16 @@ export function Training() {
           <h2 className="text-sm font-semibold">
             Finished runs <span className="font-normal text-muted-foreground">({runs.data.length})</span>
           </h2>
+          <SelectionBar
+            sel={runSel}
+            what="runs"
+            warn="The files are removed from the server."
+            remove={(k) => del.mutateAsync({ kind: k.split(":")[0]!, name: k.slice(k.indexOf(":") + 1) } as never)}
+          />
           <Table>
             <TableHeader>
               <TableRow>
+                <SelectHead sel={runSel} />
                 <TableHead className="w-full">Run</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead className="text-right">Size</TableHead>
@@ -177,6 +193,7 @@ export function Training() {
             <TableBody>
               {runs.data.map((r) => (
                 <TableRow key={r.kind + r.name}>
+                  <SelectCell sel={runSel} id={`${r.kind}:${r.name}`} />
                   <TableCell className="font-mono font-medium">{r.name}</TableCell>
                   <TableCell>
                     <Badge variant={r.kind === "adapter" ? "outline" : "secondary"}>{r.kind === "adapter" ? "LoRA adapter" : "checkpoint"}</Badge>
@@ -184,18 +201,20 @@ export function Training() {
                   <TableCell className="text-right whitespace-nowrap text-muted-foreground tabular-nums">{fileSize(r.bytes)}</TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">{new Date(r.at).toLocaleString()}</TableCell>
                   <TableCell className="w-px whitespace-nowrap">
-                    <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setReport(r.name)}>
-                      Loss report
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-destructive hover:bg-destructive/15"
-                      disabled={del.isPending}
-                      onClick={() => confirm(`Delete ${r.name}? The file is removed from the server.`) && del.mutate({ name: r.name, kind: r.kind })}
-                    >
-                      <Trash2 /> Delete
-                    </Button>
+                    <RowActions>
+                      <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setReport(r.name)}>
+                        <LineChart /> Loss report
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-destructive hover:bg-destructive/15"
+                        disabled={del.isPending}
+                        onClick={() => confirm(`Delete ${r.name}? The file is removed from the server.`) && del.mutate({ name: r.name, kind: r.kind })}
+                      >
+                        <Trash2 /> Delete
+                      </Button>
+                    </RowActions>
                   </TableCell>
                 </TableRow>
               ))}

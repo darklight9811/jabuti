@@ -1,9 +1,12 @@
+import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { Link } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { ArrowUpRight, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
+import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/components/selection";
+import { removeSource } from "@/features/datasets/app/sources";
 import { useDatasets } from "@/features/datasets/io/hooks";
 import { datasetSize, exportable } from "@/features/datasets/helpers/format";
 import { ConfigButton } from "@/features/datasets/ui/source-config";
@@ -13,6 +16,7 @@ import { HfMark } from "@/features/datasets/ui/hf-mark";
 /** All datasets with their headline numbers; folder datasets open their entries. */
 export function EntriesPage() {
   const { data, error } = useDatasets();
+  const sel = useSelection((data ?? []).map((d) => d.id));
   const totalEntries = data?.reduce((n, d) => n + (d.entries ?? 0), 0) ?? 0,
     totalBytes = data?.reduce((n, d) => n + (d.bytes ?? 0), 0) ?? 0;
   return (
@@ -38,10 +42,12 @@ export function EntriesPage() {
           .
         </div>
       )}
+      {!!data?.length && <SelectionBar sel={sel} what="datasets" warn="They leave the workspace and its mixtures; files on disk stay." remove={(id) => removeSource(id).when("settled")} />}
       {!!data?.length && (
         <Table>
           <TableHeader>
             <TableRow>
+              <SelectHead sel={sel} />
               <TableHead>Dataset</TableHead>
               <TableHead>Type</TableHead>
               <TableHead className="text-right">Entries</TableHead>
@@ -54,6 +60,7 @@ export function EntriesPage() {
           <TableBody>
             {data.map((d) => (
               <TableRow key={d.id}>
+                <SelectCell sel={sel} id={d.id} />
                 <TableCell className="font-mono font-medium whitespace-nowrap">
                   {d.id}
                   {d.dedup && (
@@ -71,17 +78,25 @@ export function EntriesPage() {
                 <TableCell className="whitespace-nowrap">{d.license ?? <span className="text-[#e6b35a]">none</span>}</TableCell>
                 <TableCell className="hidden max-w-0 truncate text-muted-foreground lg:table-cell">{d.origin ?? "–"}</TableCell>
                 <TableCell className="w-px">
-                  <div className="flex items-center justify-end gap-1">
+                  <RowActions>
                     <ConfigButton id={d.id} />
                     {exportable(d) && <ExportButton small target={{ kind: "dataset", name: d.id }} />}
                     {d.entries !== null && (
                       <Button asChild size="sm" variant="ghost" className="h-7 px-2">
                         <Link to="/entries/$id" params={{ id: d.id }}>
-                          Open
+                          <ArrowUpRight /> Open
                         </Link>
                       </Button>
                     )}
-                  </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-destructive hover:bg-destructive/15"
+                      onClick={() => confirm(`Remove source ${d.id}? Its files stay on disk.`) && removeSource(d.id)}
+                    >
+                      <Trash2 /> Delete
+                    </Button>
+                  </RowActions>
                 </TableCell>
               </TableRow>
             ))}
