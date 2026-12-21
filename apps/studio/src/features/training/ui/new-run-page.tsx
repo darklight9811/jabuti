@@ -318,7 +318,7 @@ export function NewRun() {
 
   const last = step === STEPS.length - 1;
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
+    <div className="mx-auto flex min-h-full max-w-4xl flex-col gap-8">
       <PageHeader
         crumbs={[{ label: "Training", to: "/training" }, { label: "New run" }]}
         title="New training run"
@@ -343,8 +343,9 @@ export function NewRun() {
           </div>
         ))}
       </nav>
-      <section className="min-h-64">{panels[step]}</section>
-      <div className="flex items-center gap-2 border-t pt-4">
+      <section className="flex-1">{panels[step]}</section>
+      // stays at the bottom of the page: under short steps it sits at the foot, over long ones it rides along
+      <div className="sticky -bottom-4 z-10 -mb-4 flex items-center gap-2 border-t bg-background pt-3 pb-4 md:-bottom-6 md:-mb-6 md:pb-6">
         <Button variant="ghost" onClick={() => void go({ to: "/training" })}>
           Cancel
         </Button>
