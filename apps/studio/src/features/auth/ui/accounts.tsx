@@ -1,6 +1,6 @@
 import { confirmAsk } from "@/shared/components/dialogs";
 import { CommunityLink } from "@/shared/components/community-link";
-import { LogOut, Trash2 } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleHelp, LogOut, RefreshCw, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -8,7 +8,21 @@ import { Err } from "@/shared/components/bits";
 import { Field } from "@/shared/components/field";
 import { Panel } from "@/features/settings/ui/panel";
 import { CopyButton } from "@/shared/components/copy-button";
-import { signOut, useAddUser, useAuthStatus, useChangePassword, useJoinKey, useNewJoinKey, useRemoveUser, useSetShareStats, useShareStats, useUsers, useScriptToken } from "@/features/auth/io/hooks";
+import {
+  signOut,
+  useAddUser,
+  useAuthStatus,
+  useChangePassword,
+  useJoinKey,
+  useNewJoinKey,
+  useRemoveUser,
+  useSetShareStats,
+  useShareStats,
+  useUsers,
+  useScriptToken,
+  useReach,
+  useReachFix,
+} from "@/features/auth/io/hooks";
 
 function Members() {
   const users = useUsers(true),
@@ -165,6 +179,73 @@ function JoinKey() {
   );
 }
 
+/** Can workers from the internet, not only this network, reach the server? Each problem says what is wrong and, when jabuti can fix it, has a button. */
+function Reachability() {
+  const reach = useReach(),
+    fix = useReachFix();
+  const icon = { ok: <CircleCheck className="size-5 text-emerald-500" />, problem: <CircleAlert className="size-5 text-destructive" />, unknown: <CircleHelp className="size-5 text-amber-500" /> };
+  return (
+    <Panel
+      title="Workers from the internet"
+      note="Friends outside your network can lend their machines to your runs when this server can be reached from the internet. This checks your server, firewall and router."
+    >
+      {reach.isPending && <p className="text-sm text-muted-foreground">Checking your connection…</p>}
+      {reach.data && (
+        <>
+          <p className={reach.data.ok ? "text-sm text-emerald-500" : "text-sm text-destructive"}>
+            {reach.data.ok ? "Workers can reach this server from the internet." : "Workers outside your network cannot reach this server yet."}
+          </p>
+          {reach.data.url && (
+            <div className="flex items-center gap-2">
+              <Input readOnly value={reach.data.url} aria-label="Public address" />
+              <CopyButton text={reach.data.url} />
+            </div>
+          )}
+          <ul className="grid gap-3">
+            {reach.data.checks.map((c) => (
+              <li key={c.id} className="flex gap-3 text-sm">
+                <span className="mt-0.5 shrink-0">{icon[c.status]}</span>
+                <div className="grid gap-1.5">
+                  <span className="font-medium">{c.title}</span>
+                  <span className="text-muted-foreground">{c.detail}</span>
+                  {c.manual && c.status !== "ok" && (
+                    <span className="flex items-start gap-2 text-xs text-muted-foreground">
+                      <code className="rounded bg-muted px-1.5 py-1 break-all">{c.manual}</code>
+                      <CopyButton text={c.manual} />
+                    </span>
+                  )}
+                  {c.fix && c.status !== "ok" && (
+                    <div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={fix.isPending}
+                        onClick={async () =>
+                          (c.fix!.id !== "bind" || (await confirmAsk("Let other machines connect to this server? Anyone who can reach this computer can then try to sign in or use the join key."))) &&
+                          fix.mutate({ fix: c.fix!.id })
+                        }
+                      >
+                        {c.fix.label}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted-foreground">{reach.data.warning}</p>
+        </>
+      )}
+      <Err m={fix.error ? fix : reach} />
+      <div>
+        <Button variant="outline" size="sm" disabled={reach.isFetching || fix.isPending} onClick={() => void reach.refetch()}>
+          <RefreshCw className={reach.isFetching ? "animate-spin" : ""} /> Check again
+        </Button>
+      </div>
+    </Panel>
+  );
+}
+
 function ShareStats() {
   const { data, error } = useShareStats(),
     set = useSetShareStats();
@@ -203,6 +284,7 @@ export function Accounts() {
         <>
           <Members />
           <JoinKey />
+          <Reachability />
           <ShareStats />
         </>
       )}
