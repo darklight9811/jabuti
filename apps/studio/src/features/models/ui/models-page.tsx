@@ -160,6 +160,9 @@ export function ModelsPage() {
                         <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setViewing(m)}>
                           <Eye /> Details
                         </Button>
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-destructive hover:bg-destructive/15" disabled={del.isPending} onClick={() => remove(m)}>
+                          <Trash2 /> Delete
+                        </Button>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button size="sm" variant="ghost" className="h-7 px-2" aria-label={`More actions for ${m.name}`}>

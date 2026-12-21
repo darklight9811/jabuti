@@ -1,7 +1,7 @@
 import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Plus } from "lucide-react";
+import { ArrowUpRight, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
@@ -88,6 +88,14 @@ export function EntriesPage() {
                         </Link>
                       </Button>
                     )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-destructive hover:bg-destructive/15"
+                      onClick={() => confirm(`Remove source ${d.id}? Its files stay on disk.`) && removeSource(d.id)}
+                    >
+                      <Trash2 /> Delete
+                    </Button>
                   </RowActions>
                 </TableCell>
               </TableRow>
