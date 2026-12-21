@@ -4442,5 +4442,13 @@
  "no licence: the release gate blocks training on it": [
   "sem licença: a barreira de liberação bloqueia o treino com ele",
   "无许可证：发布关卡将阻止用它训练"
+ ],
+ "Hide the sidebar": [
+  "Ocultar a barra lateral",
+  "隐藏侧边栏"
+ ],
+ "Show the sidebar": [
+  "Mostrar a barra lateral",
+  "显示侧边栏"
  ]
 }

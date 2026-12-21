@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Activity, Bell, House, LayoutGrid, MessageSquare, Plus, Settings, Type, User } from "lucide-react";
+import { Activity, Bell, House, LayoutGrid, MessageSquare, PanelLeftClose, Plus, Settings, Type, User } from "lucide-react";
 import { mb } from "@/shared/lib/format";
 import { Logo } from "@/shared/components/logo";
 import { useAuthStatus } from "@/features/auth/io/hooks";
@@ -63,16 +63,29 @@ const NeutralLink = ({ to, label, icon }: { to: string; label: string; icon: Rea
 );
 
 /** The sidebar: chat first, then the pages in the order of the process. Its width is resizable and remembered. */
-export function Sidebar({ open, onNavigate, width }: { open: boolean; onNavigate: () => void; width: number }) {
+export function Sidebar({ open, onNavigate, width, onFold }: { open: boolean; onNavigate: () => void; width: number; onFold: () => void }) {
   return (
     <nav
       onClick={onNavigate}
       className={`${open ? "flex" : "hidden"} min-h-0 flex-1 flex-col overflow-y-auto border-r p-4 md:flex md:w-[var(--nav)] md:flex-none md:shrink-0`}
       style={{ "--nav": `${width}px` } as React.CSSProperties}
     >
-      <h1 className="mb-3 hidden items-center gap-2 text-lg font-semibold text-primary md:flex">
-        <Logo className="size-7" /> jabuti
-      </h1>
+      <div className="mb-3 hidden items-center justify-between md:flex">
+        <h1 className="flex items-center gap-2 text-lg font-semibold text-primary">
+          <Logo className="size-7" /> jabuti
+        </h1>
+        <button
+          title="Hide the sidebar"
+          aria-label="Hide the sidebar"
+          onClick={(e) => {
+            e.stopPropagation();
+            onFold();
+          }}
+          className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <PanelLeftClose className="size-4" />
+        </button>
+      </div>
       <div className="mb-2">
         <ChatButton />
       </div>

@@ -2,7 +2,7 @@ import { WebMcpBridge } from "@/features/webmcp/ui/bridge";
 import { queryClient } from "@/shared/lib/query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, useRouterState } from "@tanstack/react-router";
-import { Menu, X } from "lucide-react";
+import { Menu, PanelLeftOpen, X } from "lucide-react";
 import { useState } from "react";
 import { Resizer, useWidth } from "@/shared/components/resizer";
 import { getServerUrl } from "@/shared/lib/server-url";
@@ -15,7 +15,12 @@ import { AuthGate } from "@/features/auth/ui/gate";
 /** The frame of every page: sidebar, content, and the onboarding gate until a model server is chosen. */
 export function AppShell() {
   const [menu, setMenu] = useState(false),
-    nav = useWidth("jabuti-nav-w", 224, 160, 360);
+    nav = useWidth("jabuti-nav-w", 224, 160, 360),
+    [folded, setFolded] = useState(() => localStorage.getItem("jabuti-nav-folded") === "1");
+  const fold = (v: boolean) => {
+    localStorage.setItem("jabuti-nav-folded", v ? "1" : "0");
+    setFolded(v);
+  };
   const theme = themeOf(useRouterState({ select: (s) => s.location.pathname }));
   return (
     <QueryClientProvider client={queryClient}>
@@ -35,9 +40,19 @@ export function AppShell() {
                 {menu ? <X className="size-5" /> : <Menu className="size-5" />}
               </button>
             </div>
-            <Sidebar open={menu} onNavigate={() => setMenu(false)} width={nav.w} />
-            <Resizer width={nav.w} onChange={nav.set} onReset={nav.reset} label="Resize the sidebar" />
-            <main style={themeVars(theme)} className={`${menu ? "hidden md:block" : ""} min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-8 md:py-6`}>
+            {!folded && <Sidebar open={menu} onNavigate={() => setMenu(false)} width={nav.w} onFold={() => fold(true)} />}
+            {!folded && <Resizer width={nav.w} onChange={nav.set} onReset={nav.reset} label="Resize the sidebar" />}
+            <main style={themeVars(theme)} className={`${menu ? "hidden md:block" : ""} relative min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-8 md:py-6`}>
+              {folded && (
+                <button
+                  title="Show the sidebar"
+                  aria-label="Show the sidebar"
+                  onClick={() => fold(false)}
+                  className="fixed top-3 left-3 z-20 hidden rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground md:block"
+                >
+                  <PanelLeftOpen className="size-4" />
+                </button>
+              )}
               <Outlet />
             </main>
           </div>
