@@ -372,6 +372,14 @@ export function ChatPage() {
     }
   };
   const nTools = toolList.length;
+  /** The models that can answer, as the settings dialog lists them. */
+  const models = [
+    { value: "latest", label: "latest run" },
+    ...(data?.training ? [{ value: "training", label: "run in progress" }] : []),
+    ...(data?.adapters ?? []).map((a) => ({ value: `adapter:${a.name}`, label: `adapter ${a.name}` })),
+    ...(data?.runs ?? []).map((r) => ({ value: `run:${r}`, label: `run ${r}` })),
+    ...(data?.bases ?? []).map((b) => ({ value: `base:${b}`, label: `base ${b}` })),
+  ];
   /** The helpers under the message box: what each does, and whether it can be turned on now. */
   const helpers = [
     { key: "rag", label: "Search", icon: <Search />, disabled: !textSources.length, title: textSources.length ? "Search my text datasets before answering" : "Add a text dataset first" },
@@ -656,10 +664,20 @@ export function ChatPage() {
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button size="sm" variant="ghost" className="h-8 px-2" aria-label="Chat settings" title="Chat settings">
-                    <SlidersHorizontal /> <span className="hidden sm:inline">Settings</span>
+                    <SlidersHorizontal />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side="top" align="start" className="w-72">
+                  <div className="max-h-44 overflow-y-auto">
+                    <p className="px-2 pt-1 pb-0.5 text-[11px] font-medium tracking-widest text-muted-foreground uppercase">Model</p>
+                    {models.map((m) => (
+                      <DropdownMenuItem key={m.value} onSelect={() => set({ model: m.value })}>
+                        <span className="flex-1 truncate">{m.label}</span>
+                        {model === m.value && <Check className="text-primary" />}
+                      </DropdownMenuItem>
+                    ))}
+                  </div>
+                  <div className="my-1 h-px bg-border" />
                   {helpers.map((h) => (
                     // a toggle: the menu stays open so several can be set at once
                     <DropdownMenuItem key={h.key} disabled={h.disabled} title={h.title} onSelect={(e) => (e.preventDefault(), set({ [h.key]: !st[h.key] }))} className="items-start">
@@ -680,10 +698,7 @@ export function ChatPage() {
               {helpers
                 .filter((h) => st[h.key])
                 .map((h) => (
-                  <Chip key={h.key} on icon={h.icon} onClick={() => set({ [h.key]: false })} title={`Turn off: ${h.label}`}>
-                    {h.label}
-                    {h.key === "tools" && tools.isSuccess ? ` (${nTools})` : ""}
-                  </Chip>
+                  <Chip key={h.key} on icon={h.icon} onClick={() => set({ [h.key]: false })} title={`Turn off: ${h.label}${h.key === "tools" && tools.isSuccess ? ` (${nTools})` : ""}`} />
                 ))}
               <Button className="ml-auto size-9 rounded-full p-0" aria-label="Send" disabled={!can || !!busy || (!draft.trim() && !files.length)} onClick={() => send()}>
                 <ArrowUp />
