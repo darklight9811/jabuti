@@ -42,7 +42,7 @@ export function AppShell() {
             </div>
             {!folded && <Sidebar open={menu} onNavigate={() => setMenu(false)} width={nav.w} onFold={() => fold(true)} />}
             {!folded && <Resizer width={nav.w} onChange={nav.set} onReset={nav.reset} label="Resize the sidebar" />}
-            <main style={themeVars(theme)} className={`${menu ? "hidden md:block" : ""} relative min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-8 md:py-6`}>
+            <main style={themeVars(theme)} className={`${menu ? "hidden md:block" : ""} ${folded ? "md:pl-16" : ""} relative min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-8 md:py-6`}>
               {folded && (
                 <button
                   title="Show the sidebar"
