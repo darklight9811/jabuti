@@ -52,5 +52,6 @@ export const hfSearchQuery = (term: string) =>
     retry: false,
   });
 export const startHfImport = act(HfStarted, "POST", "datasets/huggingface", [["hf-jobs"], ...REFRESH]);
+export const switchToStream = act(type({ id: "string" }), "POST", "datasets/stream", [["datasets"], ["state"], ["state", "sources"], ["entries"]]);
 export const retryJob = act(type({ ok: "boolean" }), "POST", (b: { id: string }) => `jobs/retry?id=${b.id}`, [["hf-jobs"], ["notifications"]]);
 export const dismissJob = act(type({ ok: "boolean" }), "DELETE", (b: { id: string }) => `jobs?id=${b.id}`, [["hf-jobs"], ["datasets"], ["state"]]);

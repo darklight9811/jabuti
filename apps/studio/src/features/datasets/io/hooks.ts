@@ -13,6 +13,7 @@ import {
   hfSampleQuery,
   hfJobsQuery,
   importGit,
+  switchToStream,
   importOpenRouter,
   importScrape,
   importText,
@@ -43,6 +44,7 @@ export const useHfSearch = (term: string) => useQuery(hfSearchQuery(term));
 export const useHfCard = (dataset: string) => useQuery(hfCardQuery(dataset));
 export const useHfSample = (source: string, enabled: boolean) => useQuery(hfSampleQuery(source, enabled));
 export const useHfInfo = (dataset: string) => useQuery(hfInfoQuery(dataset));
+export const useSwitchToStream = () => useMutation(switchToStream());
 export const useStartHfImport = () => useMutation(startHfImport());
 export const useDismissJob = () => useMutation(dismissJob());
 export const useRetryJob = () => useMutation(retryJob());

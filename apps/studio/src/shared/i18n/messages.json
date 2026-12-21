@@ -4578,5 +4578,17 @@
  "Show less": [
   "Mostrar menos",
   "收起"
+ ],
+ "Dataset settings": [
+  "Configurações do dataset",
+  "数据集设置"
+ ],
+ "Copy into the workspace (in-house)": [
+  "Copiar para o workspace (interno)",
+  "复制到工作区（本地）"
+ ],
+ "Stream from Hugging Face": [
+  "Ler em streaming do Hugging Face",
+  "从 Hugging Face 流式读取"
  ]
 }

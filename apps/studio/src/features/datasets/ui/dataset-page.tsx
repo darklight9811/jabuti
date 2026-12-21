@@ -6,6 +6,7 @@ import { useDatasets } from "@/features/datasets/io/hooks";
 import { datasetSize, exportable, hfId, hfUrl } from "@/features/datasets/helpers/format";
 import { EntryList } from "@/features/datasets/ui/entry-list-page";
 import { SourceSettings } from "@/features/datasets/ui/source-config";
+import { HfMenu } from "@/features/datasets/ui/hf-menu";
 import { HfAbout } from "@/features/datasets/ui/hf-about";
 import { HfMark } from "@/features/datasets/ui/hf-mark";
 import { ExportButton } from "@/features/hub/ui/export-dialog";
@@ -31,6 +32,7 @@ export function DatasetPage({ id }: { id: string }) {
           <>
             {id}
             {d && <HfMark kind={d.kind} origin={d.origin} />}
+            {d && hfId(d.origin) && <HfMenu id={id} streamed={d.kind === "huggingface"} license={d.license} />}
           </>
         }
         description={
