@@ -70,12 +70,12 @@ export function IconRail({ onExpand }: { onExpand: () => void }) {
   const can = !!data && (!!data.training || data.runs.length + data.bases.length + data.adapters.length > 0);
   const item = "relative grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground";
   const neutral = (to: string, label: string, icon: React.ReactNode) => (
-    <Link key={to} to={to} title={label} aria-label={label} activeOptions={{ exact: true }} className={item} activeProps={{ className: "bg-accent text-foreground" }}>
+    <Link key={to} to={to} title={label} aria-label={label} activeOptions={{ exact: true }} className={item} activeProps={{ className: "bg-primary/15 text-primary ring-1 ring-primary/60" }}>
       {icon}
     </Link>
   );
   return (
-    <nav className="hidden w-16 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r py-4 md:flex">
+    <nav className="rail hidden w-16 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r py-4 md:flex">
       <button title="Show the sidebar" aria-label="Show the sidebar" onClick={onExpand} className="mb-2 grid size-10 shrink-0 place-items-center rounded-lg bg-primary shadow-md hover:bg-primary/90">
         <span aria-hidden className="block size-5 bg-primary-foreground [mask:url(/logo.svg)_center/contain_no-repeat]" />
       </button>
@@ -112,10 +112,10 @@ export function IconRail({ onExpand }: { onExpand: () => void }) {
       {neutral("/settings", "Settings", <Settings className="size-5" />)}
       {neutral("/tokenizers", "Tokenizers", <Type className="size-5" />)}
       <div className="mt-auto flex flex-col items-center gap-1">
-        <Link to="/operations" title="Operations" aria-label="Operations" className={item} activeProps={{ className: "bg-accent text-foreground" }}>
+        <Link to="/operations" title="Operations" aria-label="Operations" className={item} activeProps={{ className: "bg-primary/15 text-primary ring-1 ring-primary/60" }}>
           <Activity className={`size-5 ${n > 0 ? "animate-pulse text-primary" : ""}`} />
         </Link>
-        <Link to="/notifications" title="Notifications" aria-label="Notifications" className={item} activeProps={{ className: "bg-accent text-foreground" }}>
+        <Link to="/notifications" title="Notifications" aria-label="Notifications" className={item} activeProps={{ className: "bg-primary/15 text-primary ring-1 ring-primary/60" }}>
           <Bell className={`size-5 ${unread > 0 ? "text-destructive" : ""}`} />
           {unread > 0 && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive" />}
         </Link>
