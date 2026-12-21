@@ -1,7 +1,7 @@
 import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { Link } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { ArrowUpRight, Plus } from "lucide-react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
@@ -84,7 +84,7 @@ export function EntriesPage() {
                     {d.entries !== null && (
                       <Button asChild size="sm" variant="ghost" className="h-7 px-2">
                         <Link to="/entries/$id" params={{ id: d.id }}>
-                          Open
+                          <ArrowUpRight /> Open
                         </Link>
                       </Button>
                     )}

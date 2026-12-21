@@ -3,7 +3,7 @@ import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/com
 import { NewRun } from "@/features/training/ui/new-run-dialog";
 import { fileSize } from "@/features/training/helpers/format";
 import { PageHeader } from "@/features/shell/ui/page-header";
-import { Loader2, LogOut, Pause, Play, Plus, Square, Trash2, TriangleAlert, Users } from "lucide-react";
+import { LineChart, Loader2, LogOut, Pause, Play, Plus, Square, Trash2, TriangleAlert, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -203,7 +203,7 @@ export function Training() {
                   <TableCell className="w-px whitespace-nowrap">
                     <RowActions>
                       <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setReport(r.name)}>
-                        Loss report
+                        <LineChart /> Loss report
                       </Button>
                       <Button
                         size="sm"

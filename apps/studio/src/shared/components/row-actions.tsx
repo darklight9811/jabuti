@@ -23,7 +23,10 @@ export function RowActions({ children }: { children: ReactNode }) {
       </div>
     );
   return (
-    <div ref={box} className="flex items-center justify-end gap-1 [&_a]:gap-0 [&_a]:text-[0px] [&_button]:gap-0 [&_button]:text-[0px]">
+    <div
+      ref={box}
+      className="flex items-center justify-end gap-1 motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in motion-safe:slide-in-from-right-6 [&_button:not(.text-destructive)_svg]:text-primary [&_a_svg]:text-primary [&_a]:gap-0 [&_a]:text-[0px] [&_button]:gap-0 [&_button]:text-[0px]"
+    >
       {children}
       <Button size="icon" variant="ghost" className="size-7" aria-label="Hide actions" title="Hide actions" onClick={() => setOpen(false)}>
         <X />
