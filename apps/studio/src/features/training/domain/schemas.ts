@@ -61,6 +61,7 @@ export const TrainForm = type({
   lowMem: "boolean",
   safeMemory: "boolean",
   greedyMemory: "boolean",
+  "idleMemory?": "boolean",
   microBatch: "number.integer >= 0",
   localSteps: "number.integer >= 1",
   codec: "string",

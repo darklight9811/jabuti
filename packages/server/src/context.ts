@@ -400,13 +400,15 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
             ...(kvRank ? { mla: { kvRank, ...(qRank ? { qRank } : {}) } } : {}),
           };
     // low memory: recompute blocks and single heads in backward, and run the batch one sequence at a time (slower, but long windows fit small GPUs and RAM)
-    const lean = !!b.lowMem,
+    const lean = !!(b.lowMem || b.idleMemory),
       micro = Math.floor(+b.microBatch) || (lean ? 1 : 0);
     const moe = !!(model as { moe?: unknown }).moe; // expert routing cannot be replayed block by block; heads, micro-batches and the loss slices still apply
     if (b.checkpointing || (lean && !moe)) Object.assign(model, { checkpoint: true });
     if (lean) Object.assign(model, { headCheckpoint: true, lossChunk: 1024 });
     if (micro) Object.assign(model, { microBatch: micro });
-    if (b.safeMemory) Object.assign(model, { safeMemory: true, ...(b.greedyMemory ? { greedyMemory: true } : {}) }); // step down when a step does not fit, rather than assuming everything up front
+    // idle mode: lean while someone is at the machine, the settings asked for (without low memory) once it is idle
+    if (b.idleMemory) Object.assign(model, { idleMemory: true, idleFast: { microBatch: Math.floor(+b.microBatch) || 0, checkpoint: !!b.checkpointing } });
+    if (b.safeMemory || b.idleMemory) Object.assign(model, { safeMemory: true, ...(b.greedyMemory ? { greedyMemory: true } : {}) }); // step down when a step does not fit, rather than assuming everything up front
     if (base && ctx > model.ctx) {
       // training on from a model at a longer window than it has; an adapter has to fit its base as it is
       if (rank) throw new Error(`window ${ctx} > base model ctx ${model.ctx}: widen the base with a training run first`);

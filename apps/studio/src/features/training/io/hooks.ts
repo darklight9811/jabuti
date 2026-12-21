@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, keepPreviousData } from "@tanstack/react-query";
 import {
   backendsQuery,
   estimateQuery,
@@ -34,4 +34,5 @@ export const usePauseTraining = () => useMutation(pauseTraining());
 export const useResumeTraining = () => useMutation(resumeTraining());
 export const useDiscardPaused = () => useMutation(discardPaused());
 
-export const useEstimate = (p: EstimateIn, enabled: boolean) => useQuery(estimateQuery(p, enabled));
+/** The last answer stays while the next one is measured, so what shows it does not jump. */
+export const useEstimate = (p: EstimateIn, enabled: boolean) => useQuery({ ...estimateQuery(p, enabled), placeholderData: keepPreviousData });

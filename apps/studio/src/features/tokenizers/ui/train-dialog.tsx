@@ -2,7 +2,7 @@ import { type } from "arktype";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Err } from "@/shared/components/bits";
 import { useFields } from "@/shared/lib/form";
 import { Field } from "@/shared/components/field";
@@ -43,34 +43,34 @@ export function TrainDialog({ open, onClose }: { open: boolean; onClose: () => v
             </Field>
           </div>
           <Field label="Dataset">
-            <NativeSelect className="h-9" {...f.bind("src")} value={src}>
+            <Select className="h-9" {...f.bind("src")} value={src}>
               {data?.workspace.sources
                 .filter((s) => s.modality === "text")
                 .map((s) => (
                   <option key={s.id}>{s.id}</option>
                 ))}
-            </NativeSelect>
+            </Select>
           </Field>
           <Field label="Mixture (optional)" hint="Trains on the mixture's text datasets, with its shares. Overrides the dataset above.">
-            <NativeSelect className="h-9" {...f.bind("mixture")}>
+            <Select className="h-9" {...f.bind("mixture")}>
               <option value="">No, use the dataset</option>
               {data?.workspace.mixtures.map((m) => (
                 <option key={m.id}>{m.id}</option>
               ))}
-            </NativeSelect>
+            </Select>
           </Field>
           <Field label="Weighted mix (optional)" hint="Overrides the dataset and mixture above. Format dataset:weight, comma separated.">
             <Input placeholder="pt:3, en:1, code:1" {...f.bind("mix")} />
           </Field>
           <Field label="Extend an existing tokenizer (optional)" hint="Keeps its token ids and adds new merges.">
-            <NativeSelect className="h-9" {...f.bind("extend")}>
+            <Select className="h-9" {...f.bind("extend")}>
               <option value="">No, train from scratch</option>
               {data?.tokenizers
                 .filter((t) => t.id.startsWith("bpe/"))
                 .map((t) => (
                   <option key={t.id}>{t.id}</option>
                 ))}
-            </NativeSelect>
+            </Select>
           </Field>
         </form>
         {train.data && (

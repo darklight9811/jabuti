@@ -4654,5 +4654,137 @@
  "All chat settings…": [
   "Todas as configurações do chat…",
   "全部聊天设置…"
+ ],
+ "Goal": [
+  "Objetivo",
+  "目标"
+ ],
+ "Size and schedule": [
+  "Tamanho e cronograma",
+  "规模与计划"
+ ],
+ "Machine": [
+  "Máquina",
+  "机器"
+ ],
+ "Review": [
+  "Revisão",
+  "检查"
+ ],
+ "Step by step: what to build, on what data, how big, and on which machine. The run starts on the model server and stays visible under Training.": [
+  "Passo a passo: o que construir, com quais dados, de que tamanho e em qual máquina. A execução começa no servidor de modelos e fica visível em Treinamento.",
+  "分步设置：构建什么、用什么数据、多大、在哪台机器上。运行在模型服务器上开始，并在“训练”中可见。"
+ ],
+ "Pick a starting point. It fills in a model size and a schedule that fit the goal; you can change them in the next steps.": [
+  "Escolha um ponto de partida. Ele preenche um tamanho de modelo e um cronograma adequados ao objetivo; você pode mudá-los nos próximos passos.",
+  "选择起点。它会填入适合目标的模型规模和计划，之后的步骤中可以修改。"
+ ],
+ "Starting…": [
+  "Iniciando…",
+  "启动中…"
+ ],
+ "What the model reads: datasets and how much of each.": [
+  "O que o modelo lê: datasets e quanto de cada um.",
+  "模型读取的内容：数据集及各自的比例。"
+ ],
+ "The fastest one this machine has is chosen for you.": [
+  "O mais rápido desta máquina já está escolhido.",
+  "已为你选择本机最快的后端。"
+ ],
+ "Options": [
+  "Opções",
+  "选项"
+ ],
+ "More: adapters, latent attention, local attention": [
+  "Mais: adaptadores, atenção latente, atenção local",
+  "更多：适配器、潜在注意力、局部注意力"
+ ],
+ "Sharing the run with other machines, privacy and distillation": [
+  "Compartilhar a execução com outras máquinas, privacidade e destilação",
+  "与其他机器共享运行、隐私与蒸馏"
+ ],
+ "Other machines that can reach this server can join the run and download its data; these settings decide how their work is combined.": [
+  "Outras máquinas que alcançam este servidor podem entrar na execução e baixar seus dados; estas opções definem como o trabalho delas é combinado.",
+  "能连到此服务器的其他机器可以加入运行并下载其数据；这些设置决定如何合并它们的工作。"
+ ],
+ "Fine-tune it": [
+  "Ajuste fino",
+  "微调"
+ ],
+ "(the sliders move each other: a bigger model or a longer window means fewer steps in the same time)": [
+  "(os controles se influenciam: um modelo maior ou uma janela mais longa significam menos passos no mesmo tempo)",
+  "（滑块会相互影响：更大的模型或更长的窗口意味着相同时间内更少的步数）"
+ ],
+ "Training time": [
+  "Tempo de treino",
+  "训练时间"
+ ],
+ "How much text the model reads at once. Longer is more capable and slower, and needs more memory.": [
+  "Quanto texto o modelo lê de uma vez. Mais longa é mais capaz e mais lenta, e exige mais memória.",
+  "模型一次读取的文本量。越长能力越强，但更慢且需要更多内存。"
+ ],
+ "More parameters learn more, and take longer and more memory.": [
+  "Mais parâmetros aprendem mais, e levam mais tempo e memória.",
+  "参数越多学得越多，但耗时更长、占用更多内存。"
+ ],
+ "Sequences per step. Bigger is steadier and uses more memory.": [
+  "Sequências por passo. Maior é mais estável e usa mais memória.",
+  "每步的序列数。越大越稳定，占用内存越多。"
+ ],
+ "Ignored when you start from an existing model.": [
+  "Ignorado quando você começa de um modelo existente.",
+  "从现有模型开始时忽略。"
+ ],
+ "Time is estimated for new models only: you start from an existing one.": [
+  "O tempo é estimado só para modelos novos: você começa de um existente.",
+  "仅为新模型估算时间：你从现有模型开始。"
+ ],
+ "on this machine.": [
+  "nesta máquina.",
+  "在这台机器上。"
+ ],
+ "Measuring this machine…": [
+  "Medindo esta máquina…",
+  "正在测量这台机器…"
+ ],
+ "When memory runs short": [
+  "Quando a memória acaba",
+  "内存不足时"
+ ],
+ "Other programs share the GPU. These keep the run alive instead of crashing or spilling into system RAM.": [
+  "Outros programas dividem a GPU. Isto mantém a execução viva em vez de travar ou usar a RAM do sistema.",
+  "其他程序共用 GPU。这些选项让运行保持存活，而不是崩溃或溢出到系统内存。"
+ ],
+ "Use less memory": [
+  "Usar menos memória",
+  "节省内存"
+ ],
+ "Slower, but long windows fit small GPUs and low-RAM machines.": [
+  "Mais lento, mas janelas longas cabem em GPUs pequenas e máquinas com pouca RAM.",
+  "更慢，但长窗口能放进小显卡和低内存机器。"
+ ],
+ "While you are away": [
+  "Enquanto você está fora",
+  "你不在时"
+ ],
+ "Share the machine with yourself: stay light while you use it, go fast while you do not.": [
+  "Divida a máquina com você mesmo: fique leve enquanto a usa, rápido enquanto não.",
+  "与自己共享机器：你使用时保持轻量，不用时全速运行。"
+ ],
+ "Idle mode": [
+  "Modo ocioso",
+  "空闲模式"
+ ],
+ "Runs in low memory mode while you work. After 10 minutes without a key or mouse input on this machine it starts grabbing memory and runs at full speed; the next input takes it back to low memory.": [
+  "Roda em modo de pouca memória enquanto você trabalha. Após 10 minutos sem teclado ou mouse nesta máquina, passa a pegar memória e roda a toda velocidade; o próximo movimento volta para pouca memória.",
+  "你工作时以低内存模式运行。本机 10 分钟没有键盘或鼠标输入后，开始占用内存并全速运行；下次输入时回到低内存模式。"
+ ],
+ "Uses as much of the GPU as it can, and when a step does not fit, switches to leaner settings (smaller passes, then recomputing).": [
+  "Usa o máximo da GPU e, quando um passo não cabe, muda para configurações mais leves (passes menores, depois recomputar).",
+  "尽量使用 GPU，当某步放不下时切换到更省的设置（更小的批次，然后重算）。"
+ ],
+ "Recomputes attention one head at a time, runs one sequence per pass and builds the output layer in slices. Works with every model type. Same result, several times slower.": [
+  "Recalcula a atenção uma cabeça por vez, roda uma sequência por passe e monta a camada de saída em fatias. Funciona com todo tipo de modelo. Mesmo resultado, várias vezes mais lento.",
+  "逐个注意力头重算，每次处理一个序列，并分块构建输出层。适用于所有模型。结果相同，但慢数倍。"
  ]
 }

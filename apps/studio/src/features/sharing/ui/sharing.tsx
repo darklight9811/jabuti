@@ -5,7 +5,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Textarea } from "@/shared/ui/textarea";
 import { Err } from "@/shared/components/bits";
@@ -96,16 +96,16 @@ export function Sharing() {
             Shared from this node <span className="font-normal text-muted-foreground">({chunks.data?.refs.length ?? 0})</span>
           </h2>
           <div className="flex flex-wrap items-center gap-2">
-            <NativeSelect className="h-8 w-auto" aria-label="What to share" {...f.bind("kind")}>
+            <Select className="h-8 w-auto" aria-label="What to share" {...f.bind("kind")}>
               <option value="base">base model</option>
               <option value="adapter">adapter</option>
               <option value="dataset">dataset</option>
-            </NativeSelect>
-            <NativeSelect className="h-8 w-auto" aria-label="Name" value={name} onChange={(e) => f.set((p) => ({ ...p, name: e.target.value }))}>
+            </Select>
+            <Select className="h-8 w-auto" aria-label="Name" value={name} onChange={(e) => f.set((p) => ({ ...p, name: e.target.value }))}>
               {names?.map((n) => (
                 <option key={n}>{n}</option>
               ))}
-            </NativeSelect>
+            </Select>
             <Button size="sm" disabled={!name || pub.isPending} onClick={() => pub.mutate({ kind: f.v.kind, name })}>
               <Share2 /> Share
             </Button>

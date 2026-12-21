@@ -1,7 +1,7 @@
+import { Link } from "@tanstack/react-router";
 import { confirmAsk } from "@/shared/components/dialogs";
 import { RowActions } from "@/shared/components/row-actions";
 import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/components/selection";
-import { NewRun } from "@/features/training/ui/new-run-dialog";
 import { fileSize } from "@/features/training/helpers/format";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { LineChart, Loader2, LogOut, Pause, Play, Plus, Square, Trash2, TriangleAlert, Users } from "lucide-react";
@@ -25,8 +25,7 @@ export function Training() {
   const { data: job } = useJob();
   const runs = useRuns(!!job && !job.done);
   const { data: joined } = useJoined();
-  const [starting, setStarting] = useState(false),
-    [joining, setJoining] = useState(false),
+  const [joining, setJoining] = useState(false),
     [report, setReport] = useState<string | null>(null);
   const stop = useStopTraining(),
     del = useDeleteRun(),
@@ -46,8 +45,16 @@ export function Training() {
         <Button variant="outline" disabled={!!joined} title={joined ? "Leave the joined run first" : undefined} onClick={() => setJoining(true)}>
           <Users /> Join run
         </Button>
-        <Button disabled={running} title={running ? "A run is already in progress" : undefined} onClick={() => setStarting(true)}>
-          <Plus /> New run
+        <Button asChild={!running} disabled={running} title={running ? "A run is already in progress" : undefined}>
+          {running ? (
+            <>
+              <Plus /> New run
+            </>
+          ) : (
+            <Link to="/training/new">
+              <Plus /> New run
+            </Link>
+          )}
         </Button>
       </PageHeader>
       {joined && (
@@ -224,7 +231,6 @@ export function Training() {
         </section>
       )}
       <Err m={del} />
-      <NewRun open={starting} onClose={() => setStarting(false)} />
       <JoinRun open={joining} onClose={() => setJoining(false)} />
       {report && <LossReport name={report} onClose={() => setReport(null)} />}
     </div>

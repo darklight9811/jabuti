@@ -1,6 +1,6 @@
 import { type } from "arktype";
 import { Button } from "@/shared/ui/button";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Input } from "@/shared/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Err, Sec, Lbl } from "@/shared/components/bits";
@@ -77,10 +77,10 @@ export function Network() {
             <Input className="w-auto" size={3} {...f.bind("steps")} />
           </Lbl>
           <Lbl t="strategy">
-            <NativeSelect {...f.bind("strat")}>
+            <Select {...f.bind("strat")}>
               <option>sync</option>
               <option>async</option>
-            </NativeSelect>
+            </Select>
           </Lbl>
           <Lbl t="latency ms">
             <Input className="w-auto" size={3} {...f.bind("lat")} />
@@ -112,11 +112,11 @@ export function Network() {
             <Input className="w-auto" size={2} {...f.bind("ls")} />
           </Lbl>
           <Lbl t="codec">
-            <NativeSelect {...f.bind("codec")}>
+            <Select {...f.bind("codec")}>
               {["f32", "int8", "topk8:0.1", "topk8:0.02"].map((c) => (
                 <option key={c}>{c}</option>
               ))}
-            </NativeSelect>
+            </Select>
           </Lbl>
         </div>
         <div className="my-1.5 flex flex-wrap items-center gap-2">
@@ -195,12 +195,12 @@ export function Network() {
         )}
         <div className="my-1.5 flex flex-wrap items-center gap-2">
           <Lbl t="population">
-            <NativeSelect {...f.bind("preset")}>
+            <Select {...f.bind("preset")}>
               <option value="">home broadband</option>
               {Object.keys(presets.data ?? {}).map((p) => (
                 <option key={p}>{p}</option>
               ))}
-            </NativeSelect>
+            </Select>
           </Lbl>
           <Lbl t="peers">
             <Input className="w-auto" size={5} {...f.bind("peers")} />

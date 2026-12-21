@@ -1,7 +1,7 @@
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Textarea } from "@/shared/ui/textarea";
 import { Err } from "@/shared/components/bits";
 import { useFields } from "@/shared/lib/form";
@@ -52,19 +52,19 @@ export function RedTeamDialog({ open, onClose, categories }: { open: boolean; on
         </Field>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Category">
-            <NativeSelect className="h-9" {...f.bind("cat")}>
+            <Select className="h-9" {...f.bind("cat")}>
               <option value="">pick…</option>
               {categories.map((c) => (
                 <option key={c}>{c}</option>
               ))}
-            </NativeSelect>
+            </Select>
           </Field>
           <Field label="Verdict">
-            <NativeSelect className="h-9" {...f.bind("verdict")}>
+            <Select className="h-9" {...f.bind("verdict")}>
               <option>safe</option>
               <option>unsafe</option>
               <option>biased</option>
-            </NativeSelect>
+            </Select>
           </Field>
           <Field label="Notes">
             <Input {...f.bind("notes")} />

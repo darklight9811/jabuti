@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Textarea } from "@/shared/ui/textarea";
 import { useFields } from "@/shared/lib/form";
 import { registerFolder } from "@/features/datasets/app/sources";
@@ -231,13 +231,13 @@ export function ImportPage() {
                     <Input placeholder="C:/data/corpus or /srv/corpus" {...f.bind("path")} />
                   </Field>
                   <Field label="Contains">
-                    <NativeSelect className="h-9" {...f.bind("mod")}>
+                    <Select className="h-9" {...f.bind("mod")}>
                       {MODALITIES.map(([v, t]) => (
                         <option key={v} value={v}>
                           {t}
                         </option>
                       ))}
-                    </NativeSelect>
+                    </Select>
                   </Field>
                 </div>
               )}

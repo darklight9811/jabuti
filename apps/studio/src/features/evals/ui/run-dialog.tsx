@@ -2,7 +2,7 @@ import { type } from "arktype";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Err } from "@/shared/components/bits";
 import { useFields } from "@/shared/lib/form";
 import { Field } from "@/shared/components/field";
@@ -30,13 +30,13 @@ export function RunDialog({ open, onClose }: { open: boolean; onClose: () => voi
           <DialogDescription>Scores a model on every task and adds it to the table.</DialogDescription>
         </DialogHeader>
         <Field label="Model">
-          <NativeSelect className="h-9" {...f.bind("ckpt")}>
+          <Select className="h-9" {...f.bind("ckpt")}>
             {models.map(([v, t]) => (
               <option key={v} value={v}>
                 {t}
               </option>
             ))}
-          </NativeSelect>
+          </Select>
         </Field>
         <Field label="Items per task" hint="Fewer is faster; code tasks use at most 50.">
           <Input type="number" min={1} {...f.bind("limit")} />

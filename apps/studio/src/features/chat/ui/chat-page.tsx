@@ -9,7 +9,7 @@ import { Resizer, useWidth } from "@/shared/components/resizer";
 import { Button } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Input } from "@/shared/ui/input";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { CHAT_RAIL, NAV_FOLDED, setFlag, useFlag } from "@/shared/lib/flag";
 import { mb } from "@/shared/lib/format";
 import { Att, Ctx, Call, Msg, Chat, Settings, Part, SUGGESTIONS } from "@/features/chat/domain/types";
@@ -422,14 +422,14 @@ export function ChatPage() {
           >
             <MessagesSquare />
           </Button>
-          <NativeSelect className="h-9 w-40 md:hidden" aria-label="Conversation" value={activeId ?? ""} onChange={(e) => (e.target.value ? setActiveId(e.target.value) : newChat())}>
+          <Select className="h-9 w-40 md:hidden" aria-label="Conversation" value={activeId ?? ""} onChange={(e) => (e.target.value ? setActiveId(e.target.value) : newChat())}>
             <option value="">New chat</option>
             {chats.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.title}
               </option>
             ))}
-          </NativeSelect>
+          </Select>
           <div className="hidden min-w-0 flex-1 overflow-hidden md:block">
             <h1 className="block! truncate text-lg font-semibold">{active?.title ?? "New chat"}</h1>
             <p className="text-xs text-muted-foreground">

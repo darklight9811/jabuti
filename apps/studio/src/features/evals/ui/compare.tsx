@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Label } from "@/shared/ui/label";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Empty } from "@/shared/components/bits";
 import { Task, Row } from "@/features/evals/domain/schemas";
@@ -26,11 +26,11 @@ export function Compare({ cks, tasks, results }: { cks: string[]; tasks: Task[];
   const pick = (v: string, set: (s: string) => void, l: string) => (
     <div className="grid gap-1.5">
       <Label>{l}</Label>
-      <NativeSelect className="h-9" value={v} onChange={(x) => set(x.target.value)}>
+      <Select className="h-9" value={v} onChange={(x) => set(x.target.value)}>
         {cks.map((c) => (
           <option key={c}>{c}</option>
         ))}
-      </NativeSelect>
+      </Select>
     </div>
   );
   return (

@@ -5,7 +5,7 @@ import { CopyButton } from "@/shared/components/copy-button";
 import { Button } from "@/shared/ui/button";
 import { Label } from "@/shared/ui/label";
 import { Input } from "@/shared/ui/input";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Err } from "@/shared/components/bits";
 import { palette } from "@/shared/components/charts";
 import { useFields } from "@/shared/lib/form";
@@ -36,11 +36,11 @@ function SourceForm({ s, toks, onRemoved }: { s: Source; toks: string[]; onRemov
           <Input key={s.license ?? ""} placeholder="e.g. CC-BY-4.0" defaultValue={s.license ?? ""} onBlur={(e) => setLicense(s.id, e.target.value)} />
         </Field>
         <Field label="Tokenizer">
-          <NativeSelect className="h-9" {...f.bind("tok")}>
+          <Select className="h-9" {...f.bind("tok")}>
             {toks.map((t) => (
               <option key={t}>{t}</option>
             ))}
-          </NativeSelect>
+          </Select>
         </Field>
       </div>
       <label className="flex items-start gap-3 text-sm">
