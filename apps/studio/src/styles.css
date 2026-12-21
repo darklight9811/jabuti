@@ -63,6 +63,18 @@
       sans-serif;
     margin: 0;
   }
+  /* A thin scrollbar that is only there while you point at the thing that scrolls. Its space is always kept (the gutter), so nothing moves when it shows. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  *:hover {
+    scrollbar-color: color-mix(in oklab, var(--primary) 45%, transparent) transparent;
+  }
+  html,
+  .overflow-y-auto {
+    scrollbar-gutter: stable;
+  }
   /* page titles use the site's cyan to violet gradient */
   main h1 {
     background: linear-gradient(100deg, var(--glow-3), var(--glow) 40%, var(--glow-2));
