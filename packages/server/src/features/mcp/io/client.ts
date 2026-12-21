@@ -14,6 +14,7 @@ export interface McpTool {
   name: string;
   description?: string;
   inputSchema?: unknown;
+  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
 }
 export interface McpResult {
   text: string;

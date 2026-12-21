@@ -2867,14 +2867,6 @@
   "MCP",
   "MCP"
  ],
- "The studio offers its features as tools to an AI agent built into your browser, such as datasets, training, models, generation, chat, evaluation and annotation. The agent acts through this page, with your server and your data.": [
-  "O studio oferece suas funções como ferramentas para um agente de IA do seu navegador, como conjuntos, treino, modelos, geração, conversa, avaliação e anotação. O agente age por esta página, com seu servidor e seus dados.",
-  "studio 将其功能作为工具提供给浏览器内置的 AI 代理，如数据集、训练、模型、生成、对话、评测和标注。代理通过此页面、用你的服务器和数据执行操作。"
- ],
- "Active: {0} tools are offered while this page is open.": [
-  "Ativo: {0} ferramentas são oferecidas enquanto esta página está aberta.",
-  "已启用：本页打开时提供 {0} 个工具。"
- ],
  "Not available in this browser. It needs a browser with WebMCP (Chrome with the feature enabled).": [
   "Indisponível neste navegador. É preciso um navegador com WebMCP (Chrome com o recurso ativado).",
   "此浏览器不可用。需要支持 WebMCP 的浏览器（启用该功能的 Chrome）。"
@@ -4310,5 +4302,13 @@
  "GPU memory": [
   "Memória da GPU",
   "GPU 显存"
+ ],
+ "The studio offers its features as tools to an AI agent built into your browser, such as datasets, training, models, generation, chat, evaluation and annotation. The agent acts through this page, with your server and your data. The same tools are an MCP server at /mcp on your model server, and the chat uses them too.": [
+  "O studio oferece suas funções como ferramentas para um agente de IA do seu navegador, como conjuntos, treino, modelos, geração, conversa, avaliação e anotação. O agente age por esta página, com seu servidor e seus dados. As mesmas ferramentas são um servidor MCP em /mcp no seu servidor de modelos, e a conversa também as usa.",
+  "studio 将其功能作为工具提供给浏览器内置的 AI 代理，如数据集、训练、模型、生成、对话、评测和标注。代理通过此页面、用你的服务器和数据执行操作。同样的工具也是模型服务器 /mcp 上的 MCP 服务器，对话也会使用它们。"
+ ],
+ "Active: the studio's tools are offered while this page is open.": [
+  "Ativo: as ferramentas do studio são oferecidas enquanto esta página está aberta.",
+  "已启用：本页打开时提供 studio 的工具。"
  ]
 }

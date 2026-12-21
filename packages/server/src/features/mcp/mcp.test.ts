@@ -58,9 +58,18 @@ test("the built-in server is on by default, knows the signed-in user, and can be
     role: "owner",
   });
   expect(Date.parse(JSON.parse((await call("POST", "mcp/call", { server: "jabuti", tool: "time" })).text).iso)).toBeGreaterThan(0);
-  const [own] = (await call("GET", "settings/mcp")).servers;
-  await call("PUT", "settings/mcp", { servers: [{ ...own, enabled: false }] });
-  expect((await call("GET", "settings/mcp")).servers).toEqual([{ ...own, enabled: false }]);
+  const [own, studio] = (await call("GET", "settings/mcp")).servers;
+  expect(studio.id).toBe("studio");
+  await call("PUT", "settings/mcp", {
+    servers: [
+      { ...own, enabled: false },
+      { ...studio, enabled: false },
+    ],
+  });
+  expect((await call("GET", "settings/mcp")).servers).toEqual([
+    { ...own, enabled: false },
+    { ...studio, enabled: false },
+  ]);
   expect(await call("GET", "mcp/tools")).toEqual([]);
   expect((await call("POST", "mcp/call", { server: "jabuti", tool: "time" })).error).toContain("disabled");
   s.stop();
@@ -71,4 +80,37 @@ test("web search: the first results, without adverts, and an error when there ar
   const page = hit("//duckduckgo.com/y.js?ad=1", "Advert") + hit("//duckduckgo.com/l/?uddg=https%3A%2F%2Fa.org%2Fx&amp;rut=1", "Paris");
   expect(await searchWeb("capital of france", async () => new Response(page))).toEqual({ text: "1. Paris\nA short snippet & more\nhttps://a.org/x", isError: false });
   expect((await searchWeb("x", async () => new Response("<html>"))).isError).toBe(true);
+});
+
+test("the studio's tools are an MCP server at /mcp, bridged to the chat without the risky ones", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mcp-studio-")),
+    s = startServer({ port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") }),
+    url = `http://localhost:${s.server.port}`;
+  const reg = await fetch(`${url}/api/auth/register`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "ana@example.com", password: "password123" }),
+  }).then((r) => r.json() as Promise<any>);
+  const headers = { "content-type": "application/json", authorization: `Bearer ${reg.token}` },
+    rpc = (method: string, params?: object) => fetch(`${url}/mcp`, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }).then((r) => r.json() as Promise<any>);
+  expect((await fetch(`${url}/mcp`, { method: "POST", body: "{}" })).status).toBe(401);
+  expect((await rpc("initialize", { protocolVersion: "2025-03-26" })).result.capabilities.tools).toBeDefined();
+  const tools = (await rpc("tools/list")).result.tools;
+  expect(tools.find((t: any) => t.name === "delete_source").annotations.destructiveHint).toBe(true);
+  expect(tools.find((t: any) => t.name === "list_models").annotations.readOnlyHint).toBe(true);
+  // a tool runs the same JSON API as the pages
+  await rpc("tools/call", { name: "create_text_dataset", arguments: { name: "poem", text: "abc\n\ndef" } });
+  expect((await rpc("tools/call", { name: "list_datasets", arguments: {} })).result.content[0].text).toContain("poem");
+  expect((await rpc("tools/call", { name: "create_text_dataset", arguments: {} })).result.isError).toBe(true); // missing arguments
+  expect((await rpc("tools/call", { name: "nope" })).result.isError).toBe(true);
+  expect((await rpc("nope")).error.code).toBe(-32601);
+  // the chat gets the same tools, minus what deletes or starts long jobs
+  const chat = (await fetch(`${url}/api/mcp/tools`, { headers }).then((r) => r.json())) as any[],
+    names = chat.find((x) => x.server === "studio").tools.map((t: any) => t.name);
+  expect(names).toContain("list_datasets");
+  expect(names).not.toContain("delete_source");
+  const ask = (tool: string) => fetch(`${url}/api/mcp/call`, { method: "POST", headers, body: JSON.stringify({ server: "studio", tool, args: {} }) }).then((r) => r.json() as Promise<any>);
+  expect((await ask("list_datasets")).text).toContain("poem");
+  expect((await ask("stop_training")).isError).toBe(true);
+  s.stop();
 });
