@@ -1,6 +1,6 @@
 import { Logo } from "@/shared/components/logo";
 import { Link } from "@tanstack/react-router";
-import { ArrowUp, BookOpen, Brain, Code2, MessageSquare, Paperclip, PanelLeftClose, PanelLeftOpen, Pencil, Plug, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, Wrench, X } from "lucide-react";
+import { ArrowUp, BookOpen, Brain, Code2, MessageSquare, MessagesSquare, Paperclip, Pencil, Plug, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, Wrench, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { CopyButton } from "@/shared/components/copy-button";
 import { DocsButton } from "@/features/shell/ui/docs-button";
@@ -8,6 +8,7 @@ import { Resizer, useWidth } from "@/shared/components/resizer";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { NativeSelect } from "@/shared/ui/native-select";
+import { CHAT_RAIL, NAV_FOLDED, setFlag, useFlag } from "@/shared/lib/flag";
 import { mb } from "@/shared/lib/format";
 import { Att, Ctx, Call, Msg, Chat, Settings, Part, SUGGESTIONS } from "@/features/chat/domain/types";
 import { useStoredChats } from "@/features/chat/io/hooks";
@@ -82,12 +83,16 @@ export function ChatPage() {
     set({ model: "latest" });
   };
   const rail = useWidth("jabuti-chat-rail-w", 256, 200, 480),
-    [hidden, setHidden] = useState(() => localStorage.getItem("jabuti-chat-rail") === "off");
-  const toggleRail = () =>
-    setHidden((h) => {
-      localStorage.setItem("jabuti-chat-rail", h ? "on" : "off");
-      return !h;
-    });
+    hidden = useFlag(CHAT_RAIL) === "off",
+    navOpen = useFlag(NAV_FOLDED) !== "1";
+  // one sidebar at a time: opening the list folds the studio sidebar, and arriving with both open keeps the sidebar
+  const toggleRail = () => {
+    if (hidden) setFlag(NAV_FOLDED, "1");
+    setFlag(CHAT_RAIL, hidden ? "on" : "off");
+  };
+  useEffect(() => {
+    if (!hidden && navOpen) setFlag(CHAT_RAIL, "off");
+  }, []);
   const end = useRef<HTMLDivElement>(null),
     pick = useRef<HTMLInputElement>(null),
     box = useRef<HTMLTextAreaElement>(null),
@@ -381,14 +386,14 @@ export function ChatPage() {
       <section className={`flex min-w-0 flex-1 flex-col ${hidden ? "md:pl-0" : ""}`}>
         <header className="flex items-center gap-2 border-b pb-3">
           <Button
-            size="sm"
-            variant="ghost"
-            className="hidden h-8 px-2 md:inline-flex"
+            size="icon"
+            variant="secondary"
+            className="hidden size-10 self-start rounded-lg shadow-md md:inline-flex [&_svg:not([class*='size-'])]:size-5"
             aria-label={hidden ? "Show chat list" : "Hide chat list"}
             title={hidden ? "Show chat list" : "Hide chat list"}
             onClick={toggleRail}
           >
-            {hidden ? <PanelLeftOpen /> : <PanelLeftClose />}
+            <MessagesSquare />
           </Button>
           <NativeSelect className="h-9 w-40 md:hidden" aria-label="Conversation" value={activeId ?? ""} onChange={(e) => (e.target.value ? setActiveId(e.target.value) : newChat())}>
             <option value="">New chat</option>

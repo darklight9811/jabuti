@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { Menu, X } from "lucide-react";
 import { useState } from "react";
+import { CHAT_RAIL, NAV_FOLDED, setFlag, useFlag } from "@/shared/lib/flag";
 import { Resizer, useWidth } from "@/shared/components/resizer";
 import { getServerUrl } from "@/shared/lib/server-url";
 import { Logo } from "@/shared/components/logo";
@@ -16,12 +17,13 @@ import { AuthGate } from "@/features/auth/ui/gate";
 export function AppShell() {
   const [menu, setMenu] = useState(false),
     nav = useWidth("jabuti-nav-w", 224, 160, 360),
-    [folded, setFolded] = useState(() => localStorage.getItem("jabuti-nav-folded") === "1");
+    folded = useFlag(NAV_FOLDED) === "1",
+    path = useRouterState({ select: (s) => s.location.pathname });
   const fold = (v: boolean) => {
-    localStorage.setItem("jabuti-nav-folded", v ? "1" : "0");
-    setFolded(v);
+    setFlag(NAV_FOLDED, v ? "1" : "0");
+    if (!v && path.startsWith("/chat")) setFlag(CHAT_RAIL, "off"); // one sidebar at a time in the chat
   };
-  const theme = themeOf(useRouterState({ select: (s) => s.location.pathname }));
+  const theme = themeOf(path);
   return (
     <QueryClientProvider client={queryClient}>
       {!getServerUrl() ? (
@@ -48,9 +50,9 @@ export function AppShell() {
                   title="Show the sidebar"
                   aria-label="Show the sidebar"
                   onClick={() => fold(false)}
-                  className="fixed top-3 left-3 z-20 hidden rounded-md bg-primary p-2 shadow-md hover:bg-primary/90 md:block"
+                  className="fixed top-6 left-4 z-20 hidden size-10 place-items-center rounded-lg bg-primary shadow-md hover:bg-primary/90 md:grid"
                 >
-                  <span aria-hidden className="block size-6 bg-primary-foreground [mask:url(/logo.svg)_center/contain_no-repeat]" />
+                  <span aria-hidden className="block size-5 bg-primary-foreground [mask:url(/logo.svg)_center/contain_no-repeat]" />
                 </button>
               )}
               <Outlet />
