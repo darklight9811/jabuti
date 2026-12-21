@@ -1,9 +1,7 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { type } from "arktype";
-import { Settings } from "lucide-react";
 import { CopyButton } from "@/shared/components/copy-button";
 import { Button } from "@/shared/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { Label } from "@/shared/ui/label";
 import { Input } from "@/shared/ui/input";
 import { NativeSelect } from "@/shared/ui/native-select";
@@ -12,7 +10,6 @@ import { palette } from "@/shared/components/charts";
 import { useFields } from "@/shared/lib/form";
 import { useDescribe, useParallelReport } from "@/features/datasets/io/hooks";
 import { setLicense, setDedup, setNearDedup, removeSource } from "@/features/datasets/app/sources";
-import { HfMark } from "@/features/datasets/ui/hf-mark";
 import { Source, Tokenizer } from "@/features/workspace/domain/schemas";
 import { useServerState, useSources } from "@/features/workspace/io/hooks";
 
@@ -112,29 +109,11 @@ const Field = ({ label, hint, className, children }: { label: string; hint?: str
   </div>
 );
 
-/** Per-dataset "Config" button: that source's options (tokenizer, inspect, dedup, remove) in a dialog. */
-export function ConfigButton({ id }: { id: string }) {
+/** One dataset's settings: its options (licence, tokenizer, inspect, dedup, remove). */
+export function SourceSettings({ id, onRemoved }: { id: string; onRemoved: () => void }) {
   const src = useSources(),
-    { data: state } = useServerState();
-  const [open, setOpen] = useState(false),
+    { data: state } = useServerState(),
     s = src.find((x) => x.id === id);
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button size="sm" variant="ghost" className="h-7 px-2" disabled={!s}>
-          <Settings /> Config
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>
-            {id}
-            {s && <HfMark kind={s.kind} origin={s.origin} />}
-          </DialogTitle>
-          <DialogDescription>Settings for this dataset.</DialogDescription>
-        </DialogHeader>
-        {s && <SourceForm s={s} toks={(state?.tokenizers ?? []).filter((t) => t.modality === s.modality).map((t) => t.id)} onRemoved={() => setOpen(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
+  if (!s) return null;
+  return <SourceForm s={s} toks={(state?.tokenizers ?? []).filter((t) => t.modality === s.modality).map((t) => t.id)} onRemoved={onRemoved} />;
 }

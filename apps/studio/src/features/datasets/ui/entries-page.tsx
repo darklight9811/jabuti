@@ -1,7 +1,7 @@
 import { RowActions } from "@/shared/components/row-actions";
 import { PageHeader } from "@/features/shell/ui/page-header";
-import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Plus, Trash2 } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
@@ -9,13 +9,13 @@ import { SelectCell, SelectHead, SelectionBar, useSelection } from "@/shared/com
 import { removeSource } from "@/features/datasets/app/sources";
 import { useDatasets } from "@/features/datasets/io/hooks";
 import { datasetSize, exportable } from "@/features/datasets/helpers/format";
-import { ConfigButton } from "@/features/datasets/ui/source-config";
 import { ExportButton } from "@/features/hub/ui/export-dialog";
 import { HfMark } from "@/features/datasets/ui/hf-mark";
 
 /** All datasets with their headline numbers; folder datasets open their entries. */
 export function EntriesPage() {
-  const { data, error } = useDatasets();
+  const { data, error } = useDatasets(),
+    go = useNavigate();
   const sel = useSelection((data ?? []).map((d) => d.id));
   const totalEntries = data?.reduce((n, d) => n + (d.entries ?? 0), 0) ?? 0,
     totalBytes = data?.reduce((n, d) => n + (d.bytes ?? 0), 0) ?? 0;
@@ -59,7 +59,11 @@ export function EntriesPage() {
           </TableHeader>
           <TableBody>
             {data.map((d) => (
-              <TableRow key={d.id}>
+              <TableRow
+                key={d.id}
+                className="cursor-pointer"
+                onClick={(e) => !(e.target as HTMLElement).closest("button, a, input, [role=dialog]") && void go({ to: "/entries/$id", params: { id: d.id } })}
+              >
                 <SelectCell sel={sel} id={d.id} />
                 <TableCell className="font-mono font-medium whitespace-nowrap">
                   {d.id}
@@ -79,15 +83,7 @@ export function EntriesPage() {
                 <TableCell className="hidden max-w-0 truncate text-muted-foreground lg:table-cell">{d.origin ?? "–"}</TableCell>
                 <TableCell className="w-px">
                   <RowActions>
-                    <ConfigButton id={d.id} />
                     {exportable(d) && <ExportButton small target={{ kind: "dataset", name: d.id }} />}
-                    {d.entries !== null && (
-                      <Button asChild size="sm" variant="ghost" className="h-7 px-2">
-                        <Link to="/entries/$id" params={{ id: d.id }}>
-                          <ArrowUpRight /> Open
-                        </Link>
-                      </Button>
-                    )}
                     <Button
                       size="sm"
                       variant="ghost"
