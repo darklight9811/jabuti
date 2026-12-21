@@ -3,6 +3,9 @@ import type { McpResult, McpTool } from "./client.ts";
 /** The MCP server that ships with jabuti: answered in process (nothing to start), on unless switched off in Settings. */
 export const BUILTIN = { id: "jabuti", name: "jabuti (built in)", transport: "builtin" } as const;
 
+/** The studio's own features for the chat (what the studio offers over MCP at /mcp, minus the tools that delete or start long jobs): also in process, on unless switched off. */
+export const STUDIO = { id: "studio", name: "jabuti studio (built in)", transport: "builtin" } as const;
+
 export const builtinTools: McpTool[] = [
   { name: "time", description: "Current date and time.", inputSchema: { type: "object", properties: {} } },
   { name: "whoami", description: "Name, display name and email of the signed-in user you are talking to.", inputSchema: { type: "object", properties: {} } },

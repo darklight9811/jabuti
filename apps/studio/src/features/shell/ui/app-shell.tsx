@@ -1,9 +1,9 @@
-import { registerWebMcp } from "@/features/webmcp/app/register";
+import { WebMcpBridge } from "@/features/webmcp/ui/bridge";
 import { queryClient } from "@/shared/lib/query";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Outlet, useRouterState } from "@tanstack/react-router";
 import { Menu, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Resizer, useWidth } from "@/shared/components/resizer";
 import { getServerUrl } from "@/shared/lib/server-url";
 import { Logo } from "@/shared/components/logo";
@@ -16,9 +16,7 @@ import { AuthGate } from "@/features/auth/ui/gate";
 export function AppShell() {
   const [menu, setMenu] = useState(false),
     nav = useWidth("jabuti-nav-w", 224, 160, 360);
-  const go = useNavigate(),
-    theme = themeOf(useRouterState({ select: (s) => s.location.pathname }));
-  useEffect(() => registerWebMcp((to) => void go({ to })), [go]); // the studio's features as WebMCP tools for a browser agent
+  const theme = themeOf(useRouterState({ select: (s) => s.location.pathname }));
   return (
     <QueryClientProvider client={queryClient}>
       {!getServerUrl() ? (
@@ -27,6 +25,7 @@ export function AppShell() {
         </main>
       ) : (
         <AuthGate>
+          <WebMcpBridge />
           <div className="flex h-screen flex-col md:flex-row">
             <div className="flex items-center justify-between border-b bg-card px-4 py-2 md:hidden">
               <span className="flex items-center gap-2 font-semibold text-primary">

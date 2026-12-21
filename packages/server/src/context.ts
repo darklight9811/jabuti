@@ -1,4 +1,5 @@
 import { cliCommand } from "./self.ts";
+import type { Caller } from "./features/mcp/domain/studio-tools.ts";
 import { addPath, chunkRoutes, ChunkStore, type Kind } from "./features/chunks/index.ts";
 import { joinHeaders, makeAuth } from "./features/auth/index.ts";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, renameSync } from "node:fs";
@@ -616,6 +617,8 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     pausedDir,
     joinJob,
     leaveJob,
+    /** set by the server once its router exists: the JSON API called from inside, as the person who made a request (what the MCP tools use) */
+    internal: { of: undefined as ((req: Request) => Caller) | undefined },
   };
 };
 /** The line of a dead worker's output that says what went wrong. */

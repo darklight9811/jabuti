@@ -2,6 +2,7 @@ import { COORDINATOR_LIMITS } from "./features/distributed/index.ts";
 import { fileURLToPath } from "node:url";
 import { json, makeContext } from "./context.ts";
 import { hasKey, workerPath } from "./features/auth/index.ts";
+import type { Caller } from "./features/mcp/domain/studio-tools.ts";
 import { routes as annotationsRoutes } from "./features/annotations/api/routes.ts";
 import { routes as benchRoutes } from "./features/bench/api/routes.ts";
 import { routes as bilingualRoutes } from "./features/bilingual/api/routes.ts";
@@ -16,6 +17,7 @@ import { routes as governanceRoutes } from "./features/governance/api/routes.ts"
 import { routes as hubRoutes } from "./features/hub/api/routes.ts";
 import { routes as inferenceRoutes } from "./features/inference/api/routes.ts";
 import { routes as mcpRoutes } from "./features/mcp/api/routes.ts";
+import { mcpEndpoint } from "./features/mcp/api/endpoint.ts";
 import { routes as modelRoutes } from "./features/model/api/routes.ts";
 import { routes as networkRoutes } from "./features/network/api/routes.ts";
 import { routes as onboardingRoutes } from "./features/onboarding/api/routes.ts";
@@ -110,6 +112,25 @@ export const startServer = ({
     }
   };
 
+  /** The JSON API called from inside as whoever made `req`: what the MCP tools run on. */
+  const callerOf = (req: Request): Caller => ({
+    user: accounts.userOf(req)?.name,
+    call: async (method, path, body) => {
+      const res = await api(
+        new Request(new URL(`/api/${path}`, req.url), {
+          method,
+          headers: { authorization: req.headers.get("authorization") ?? "", ...(body === undefined ? {} : { "content-type": "application/json" }) },
+          body: body === undefined || method === "GET" ? undefined : JSON.stringify(body),
+        }),
+        `/api/${path.split("?")[0]}`,
+      );
+      const j = await res.json();
+      if (j && typeof j === "object" && "error" in j) throw new Error(String(j.error));
+      return j;
+    },
+  });
+  c.internal.of = callerOf;
+
   const websocket = { message: (ws: Bun.ServerWebSocket<undefined>, d: string | Buffer) => st.job?.ws.websocket.message(ws, d) };
   /** The whole HTTP surface. `s` (the listening server) is needed only for the /ws upgrade; hosts like apps/server pass their own. */
   const handle = async (req: Request, s?: Bun.Server<undefined>) => {
@@ -121,6 +142,7 @@ export const startServer = ({
       if (r) return r;
       const sr = await seed(req);
       if (sr) return sr;
+      if (path === "/mcp") return mcpEndpoint(req, allowed(req), callerOf);
       if (path.startsWith("/api/")) return api(req, path, s?.requestIP(req)?.address).catch((e) => json({ error: String(e.message ?? e) }, 400));
       return json({ error: "not found" }, 404); // API only: the UI lives in apps/studio
     }
