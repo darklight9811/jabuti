@@ -98,11 +98,11 @@ Environment variables read by `bun run serve`:
 | `JABUTI_PUBLIC_URL` | `http://localhost:<PORT>` | the URL the server reports as its own |
 | `JABUTI_ORIGINS` | `http://localhost:3001,http://127.0.0.1:3001` | browser origins allowed to call the API |
 | `JABUTI_JOIN_KEY` | made on first use | key other machines use to join runs |
-| `JABUTI_STATS_URL` | `https://highscore-prod.apps.upuai.cloud` | where opted-in runs are sent ([community statistics](#-community-statistics)); empty sends nothing |
+| `JABUTI_STATS_URL` | `https://jabuti.yamiassu.com.br` | where opted-in runs are sent ([community statistics](#-community-statistics)); empty sends nothing |
 
 ## 📊 Community statistics
 
-[**jabuti community**](https://highscore-prod.apps.upuai.cloud) shows what shared training runs have taught: trainings, tokens and time so far, extra workers lent to each other's runs, settings to start from and, on its data page, every run. It is cooperation, not a contest.
+[**jabuti community**](https://jabuti.yamiassu.com.br) shows what shared training runs have taught: trainings, tokens and time so far, extra workers lent to each other's runs, settings to start from and, on its data page, every run. It is cooperation, not a contest.
 
 Sharing is off unless the owner ticks the box at sign-up or turns it on in Settings. A shared run is anonymous: model shape, settings, losses, duration, helper count and the ids of public Hugging Face datasets. Never your data, names or files. `JABUTI_STATS_URL` sends runs to another instance, or nowhere when set empty; [run your own](apps/leaderboard/README.md) with `bun run leaderboard`.
 
