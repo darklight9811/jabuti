@@ -62,12 +62,74 @@ const NeutralLink = ({ to, label, icon }: { to: string; label: string; icon: Rea
   </Link>
 );
 
+/** The folded sidebar: one icon per page, so you can still move around. The logo opens the full sidebar again. */
+export function IconRail({ onExpand }: { onExpand: () => void }) {
+  const { data } = useServerState(),
+    n = useOperations().ops.length,
+    unread = useNotifications().data?.unread ?? 0;
+  const can = !!data && (!!data.training || data.runs.length + data.bases.length + data.adapters.length > 0);
+  const item = "relative grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground";
+  const neutral = (to: string, label: string, icon: React.ReactNode) => (
+    <Link key={to} to={to} title={label} aria-label={label} activeOptions={{ exact: true }} className={item} activeProps={{ className: "bg-accent text-foreground" }}>
+      {icon}
+    </Link>
+  );
+  return (
+    <nav className="hidden w-16 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r py-4 md:flex">
+      <button title="Show the sidebar" aria-label="Show the sidebar" onClick={onExpand} className="mb-2 grid size-10 shrink-0 place-items-center rounded-lg bg-primary shadow-md hover:bg-primary/90">
+        <span aria-hidden className="block size-5 bg-primary-foreground [mask:url(/logo.svg)_center/contain_no-repeat]" />
+      </button>
+      {can ? (
+        <Link to="/chat" title="Chat" aria-label="Chat" className={`${item} !bg-primary/15 !text-primary hover:!bg-primary/25`} activeProps={{ className: "ring-2 ring-ring" }}>
+          <MessageSquare className="size-5" />
+        </Link>
+      ) : (
+        <span aria-disabled="true" title="Train or import a model first" className={`${item} cursor-not-allowed opacity-40`}>
+          <MessageSquare className="size-5" />
+        </span>
+      )}
+      {neutral("/", "Home", <House className="size-5" />)}
+      {neutral("/services", "Services", <LayoutGrid className="size-5" />)}
+      {CATEGORIES.map((c) => (
+        <div key={c.id} className="flex flex-col items-center gap-1">
+          <span className="my-1 h-px w-6 bg-border" />
+          {c.services.map((s) => (
+            <Link
+              key={s.path}
+              to={s.path}
+              title={s.label}
+              aria-label={s.label}
+              activeOptions={{ exact: s.path !== "/entries" }}
+              style={{ "--a": s.a, "--b": s.b } as React.CSSProperties}
+              className="svc grid size-10 shrink-0 place-items-center rounded-lg"
+            >
+              <ThemeIcon name={s.icon} from={s.a} to={s.b} className="size-5" />
+            </Link>
+          ))}
+        </div>
+      ))}
+      <span className="my-1 h-px w-6 bg-border" />
+      {neutral("/settings", "Settings", <Settings className="size-5" />)}
+      {neutral("/tokenizers", "Tokenizers", <Type className="size-5" />)}
+      <div className="mt-auto flex flex-col items-center gap-1">
+        <Link to="/operations" title="Operations" aria-label="Operations" className={item} activeProps={{ className: "bg-accent text-foreground" }}>
+          <Activity className={`size-5 ${n > 0 ? "animate-pulse text-primary" : ""}`} />
+        </Link>
+        <Link to="/notifications" title="Notifications" aria-label="Notifications" className={item} activeProps={{ className: "bg-accent text-foreground" }}>
+          <Bell className={`size-5 ${unread > 0 ? "text-destructive" : ""}`} />
+          {unread > 0 && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive" />}
+        </Link>
+      </div>
+    </nav>
+  );
+}
+
 /** The sidebar: chat first, then the pages in the order of the process. Its width is resizable and remembered. */
-export function Sidebar({ open, onNavigate, width, onFold }: { open: boolean; onNavigate: () => void; width: number; onFold: () => void }) {
+export function Sidebar({ open, onNavigate, width, onFold, folded }: { open: boolean; onNavigate: () => void; width: number; onFold: () => void; folded: boolean }) {
   return (
     <nav
       onClick={onNavigate}
-      className={`${open ? "flex" : "hidden"} min-h-0 flex-1 flex-col overflow-y-auto border-r p-4 md:flex md:w-[var(--nav)] md:flex-none md:shrink-0`}
+      className={`${open ? "flex" : "hidden"} min-h-0 flex-1 flex-col overflow-y-auto border-r p-4 ${folded ? "md:hidden" : "md:flex"} md:w-[var(--nav)] md:flex-none md:shrink-0`}
       style={{ "--nav": `${width}px` } as React.CSSProperties}
     >
       <div className="mb-3 hidden items-center justify-between md:flex">
