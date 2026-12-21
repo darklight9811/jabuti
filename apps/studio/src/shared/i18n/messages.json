@@ -4139,6 +4139,26 @@
   "Com atenção latente, comprime também as consultas por essa largura. 0 deixa as consultas completas.",
   "使用潜在注意力时，也让查询经过这个宽度压缩。0 表示保持完整。"
  ],
+ "Browse and import the datasets your models learn from. Each entry is one file and one training sample.": [
+  "Veja e importe os conjuntos de dados dos quais seus modelos aprendem. Cada entrada é um arquivo e uma amostra de treino.",
+  "浏览并导入模型学习所用的数据集。每个条目是一个文件，也是一个训练样本。"
+ ],
+ "Services": [
+  "Serviços",
+  "服务"
+ ],
+ "Everything the studio does, by area. Pick one to open it.": [
+  "Tudo o que o estúdio faz, por área. Escolha um para abri-lo.",
+  "工作室的全部功能，按领域划分。选择一个即可打开。"
+ ],
+ "Search services": [
+  "Buscar serviços",
+  "搜索服务"
+ ],
+ "No service matches that search.": [
+  "Nenhum serviço corresponde a essa busca.",
+  "没有符合该搜索的服务。"
+ ],
  "Local attention (tokens)": [
   "Atenção local (tokens)",
   "局部注意力（词元）"
