@@ -28,7 +28,8 @@ export const parseCall = (s: string) => {
 export const toolBlock = (tools: { server: string; tool: McpToolT }[]) =>
   !tools.length
     ? ""
-    : `### Ferramentas:\n${tools
+    : `### Ferramentas:\n${[...tools]
+        .sort((a, b) => +(b.server === "jabuti") - +(a.server === "jabuti")) // the built-in search must always fit in the twelve a small window shows
         .slice(0, 12)
         .map(
           ({ server, tool }) =>
