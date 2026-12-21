@@ -36,7 +36,7 @@ export function HfMenu({ id, streamed, license }: { id: string; streamed: boolea
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="ml-2 align-middle text-muted-foreground" aria-label="Dataset settings">
+          <Button variant="ghost" size="icon" className="ml-auto text-muted-foreground" aria-label="Dataset settings">
             <Settings />
           </Button>
         </DropdownMenuTrigger>

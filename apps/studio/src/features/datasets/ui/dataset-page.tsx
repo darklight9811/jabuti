@@ -32,7 +32,6 @@ export function DatasetPage({ id }: { id: string }) {
           <>
             {id}
             {d && <HfMark kind={d.kind} origin={d.origin} />}
-            {d && hfId(d.origin) && <HfMenu id={id} streamed={d.kind === "huggingface"} license={d.license} />}
           </>
         }
         description={
@@ -64,6 +63,7 @@ export function DatasetPage({ id }: { id: string }) {
         }
       >
         {d && exportable(d) && <ExportButton target={{ kind: "dataset", name: id }} />}
+        {d && hfId(d.origin) && <HfMenu id={id} streamed={d.kind === "huggingface"} license={d.license} />}
       </PageHeader>
       {d && (
         <Tabs defaultValue={d.entries === null ? (hfId(d.origin) ? "about" : "settings") : "data"}>
