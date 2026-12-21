@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { makeBatcher, type Mixture, type SourceConfig } from "../datasets/index.ts";
+import { makeBatcher, type FlatMixture, type SourceConfig } from "../datasets/index.ts";
 import { isCodeSwitched, langOf, PRESETS } from "./index.ts";
 
 test("language id: PT-BR, English, code, mixed", () => {
@@ -22,7 +22,7 @@ const entries = ["pt1", "pt2", "en", "code"].map((s) => ({ source: s, weight: s 
 
 test("realized language shares match the targets within tolerance (language auto-detected), weights only split within a language", async () => {
   const targets = PRESETS["adapt-to-PT-BR"]!,
-    mix: Mixture = { id: "m", entries, targets: { pt: 0.6, en: 0.25, code: 0.15 } };
+    mix: FlatMixture = { id: "m", entries, targets: { pt: 0.6, en: 0.25, code: 0.15 } };
   const d = await makeBatcher(sources, mix, { ctx: 8, B: 8, seed: 3 });
   for (let i = 0; i < 300; i++) d.next();
   const r = d.realized();
@@ -31,7 +31,7 @@ test("realized language shares match the targets within tolerance (language auto
 });
 
 test("explicit lang tags win over detection; a language with no sources is skipped, not starved", async () => {
-  const mix: Mixture = {
+  const mix: FlatMixture = {
     id: "m",
     entries: [
       { ...entries[0]!, lang: "pt" },

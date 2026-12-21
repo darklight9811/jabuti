@@ -4139,6 +4139,22 @@
   "Com atenção latente, comprime também as consultas por essa largura. 0 deixa as consultas completas.",
   "使用潜在注意力时，也让查询经过这个宽度压缩。0 表示保持完整。"
  ],
+ "Add a dataset or mixture…": [
+  "Adicionar um conjunto de dados ou mistura…",
+  "添加数据集或混合…"
+ ],
+ "Another mixture, used whole. Its weight is its share of this one; inside, its own weights split that share.": [
+  "Outra mistura, usada inteira. O peso dela é a fatia desta; por dentro, os pesos dela dividem essa fatia.",
+  "另一个混合，整体使用。它的权重就是它在本混合中的份额；其内部再按它自己的权重分配这份份额。"
+ ],
+ "Mixtures inside it": [
+  "Misturas dentro dela",
+  "其中包含的混合"
+ ],
+ "A mixture used whole": [
+  "Uma mistura usada inteira",
+  "整体使用的混合"
+ ],
  "Browse and import the datasets your models learn from. Each entry is one file and one training sample.": [
   "Veja e importe os conjuntos de dados dos quais seus modelos aprendem. Cada entrada é um arquivo e uma amostra de treino.",
   "浏览并导入模型学习所用的数据集。每个条目是一个文件，也是一个训练样本。"

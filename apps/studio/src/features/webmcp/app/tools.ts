@@ -184,7 +184,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "save_mixture",
-    description: "Create or replace a mixture.",
+    description: "Create or replace a mixture. An entry is {source, weight, tokenizer} or {mixture, weight} to take another mixture whole (loops are refused).",
     props: {
       id: s("Mixture name"),
       entries: a("Entries", { type: "object", properties: { source: { type: "string" }, weight: { type: "number" }, tokenizer: { type: "string" } }, required: ["source", "weight", "tokenizer"] }),
@@ -204,6 +204,9 @@ export const TOOLS: Tool[] = [
     run: ({ id }) =>
       edit((w) => {
         w.mixtures = w.mixtures.filter((y) => y.id !== id);
+        w.mixtures.forEach((m) => {
+          m.entries = (m.entries as Json[]).filter((y) => y.mixture !== id); // and from the mixtures it was inside
+        });
       }),
   },
 

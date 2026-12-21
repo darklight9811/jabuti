@@ -1,6 +1,22 @@
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { addEntry, checkRepo, deleteEntry, describeSource, folderSource, fromGit, fromText, entryTotals, pageEntries, loadWorkspace, saveDataset, readEntry, saveWorkspace, scrape } from "../index.ts";
+import {
+  addEntry,
+  checkMixtures,
+  checkRepo,
+  deleteEntry,
+  describeSource,
+  folderSource,
+  fromGit,
+  fromText,
+  entryTotals,
+  pageEntries,
+  loadWorkspace,
+  saveDataset,
+  readEntry,
+  saveWorkspace,
+  scrape,
+} from "../index.ts";
 import { PRESETS } from "../../bilingual/index.ts";
 import { generate } from "../../inference/index.ts";
 import { hfInfo, openParquet, runImport, searchHf, type HfJob, columnReader, popularHf } from "../io/huggingface.ts";
@@ -320,9 +336,12 @@ export const routes =
         await deleteEntry(src.path, String(q.get("name")));
         return json({ ok: true });
       }
-      case "PUT /api/workspace":
+      case "PUT /api/workspace": {
+        const bad = checkMixtures(body.mixtures ?? []);
+        if (bad) return json({ error: bad }, 400);
         await saveWorkspace(workspacePath, body);
         return json({ ok: true });
+      }
       case "GET /api/describe": {
         const cfg = (await loadWorkspace(workspacePath)).sources.find((s) => s.id === q.get("source"));
         return cfg ? json(await describeSource(cfg, q.get("tokenizer")!)) : json({ error: "unknown source" }, 404);

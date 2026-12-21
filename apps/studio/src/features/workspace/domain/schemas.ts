@@ -17,7 +17,9 @@ export const Source = type({
   "nearDedup?": "number",
 });
 export const Entry = type({ source: "string", weight: "number", "weightEnd?": "number", tokenizer: "string", "lang?": "string" });
-export const Mixture = type({ id: "string", entries: Entry.array(), "targets?": "Record<string, number>" });
+/** Another mixture used whole as one part of this one. */
+export const MixtureRef = type({ mixture: "string", weight: "number", "weightEnd?": "number" });
+export const Mixture = type({ id: "string", entries: type(Entry, "|", MixtureRef).array(), "targets?": "Record<string, number>" });
 export const Workspace = type({ sources: Source.array(), mixtures: Mixture.array() });
 export const Tokenizer = type({ id: "string", modality: "string", vocabSize: "number" });
 /** Everything the studio needs to know at once: the workspace plus the models and tokenizers on the server. */
@@ -33,3 +35,4 @@ export const State = type({
 export type Workspace = typeof Workspace.infer;
 export type Source = typeof Source.infer;
 export type Mixture = typeof Mixture.infer;
+export type MixtureRef = typeof MixtureRef.infer;

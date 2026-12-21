@@ -5,7 +5,7 @@ import { rng } from "../../tensor/index.ts";
 import { langOf } from "../../bilingual/index.ts";
 import { openSource } from "../io/sources.ts";
 import { cachedTokens, encodeDocument, inMemory, streamTokens, type Tokens } from "../io/token-cache.ts";
-import type { Mixture, SourceConfig } from "../domain/source.ts";
+import type { FlatMixture, SourceConfig } from "../domain/source.ts";
 
 /** `training` closes each document with the end marker; counting and inspecting a source leave it out. */
 export const tokenizeSource = async (c: SourceConfig, tok: Tokenizer<any>, training = false) => {
@@ -48,7 +48,7 @@ export interface BatcherOpts {
 const VAL_WINDOWS = 8;
 
 /** Weighted sampling over a mixture; random windows of ctx+1 tokens. Different seeds = different shards (one per worker). */
-export const makeBatcher = async (sources: SourceConfig[], mix: Mixture, { ctx, B, seed, holdout }: BatcherOpts) => {
+export const makeBatcher = async (sources: SourceConfig[], mix: FlatMixture, { ctx, B, seed, holdout }: BatcherOpts) => {
   const entries = await Promise.all(
     mix.entries.map(async (e) => {
       const cfg = sources.find((s) => s.id === e.source);

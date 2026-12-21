@@ -4,7 +4,7 @@ import { joinHeaders, makeAuth } from "./features/auth/index.ts";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { cleanCopy, loadWorkspace, openSource } from "./features/datasets/index.ts";
+import { cleanCopy, loadWorkspace, openSource, resolveMixture } from "./features/datasets/index.ts";
 import { T } from "./features/onboarding/index.ts";
 import { asynchronous, Coordinator, httpHandler, sync, wsRoutes, type JobConfig } from "./features/distributed/index.ts";
 import { loadDb, loadTasks, record, runCodeTask, runTask, saveDb } from "./features/evals/index.ts";
@@ -355,8 +355,7 @@ export const makeContext = ({ workspacePath, ckptPath }: { workspacePath: string
     killWorkers();
     bench.reset();
     const w = await loadWorkspace(workspacePath),
-      mix = w.mixtures.find((m) => m.id === b.mixture);
-    if (!mix) throw new Error(`unknown mixture ${b.mixture}`);
+      mix = resolveMixture(w.mixtures, String(b.mixture)); // nested mixtures worked out: training reads sources only
     await ensureTokenizers(w.tokenizers);
     const policy = await policyOf(),
       reqs = (await requestsOf()).filter((r) => r.status === "approved");

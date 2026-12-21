@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeBatcher, openSource, type Mixture, type SourceConfig } from "../datasets/index.ts";
+import { makeBatcher, openSource, type FlatMixture, type SourceConfig } from "../datasets/index.ts";
 import { filterPairs, loadPairs, pairTasks, pairTexts, type Pair } from "./index.ts";
 
 const good: Pair[] = [
@@ -47,7 +47,7 @@ test("a parallel source feeds mixtures: tagged both-direction samples carrying t
   expect(ids[0]).toBe("par:pair:1:0");
   expect(texts[0]).toBe("[pt] A educação é um direito de todos os cidadãos.\n[en] Education is a right of all citizens.");
   expect(texts[1]!.startsWith("[en] Education")).toBe(true);
-  const mix: Mixture = { id: "m", targets: { parallel: 1 }, entries: [{ source: "par", weight: 1, tokenizer: "text/bytes" }] };
+  const mix: FlatMixture = { id: "m", targets: { parallel: 1 }, entries: [{ source: "par", weight: 1, tokenizer: "text/bytes" }] };
   const d = await makeBatcher([{ ...cfg, license: lic.license, origin: lic.origin }], mix, { ctx: 8, B: 2, seed: 1 });
   d.next();
   expect(d.realized()).toEqual({ parallel: 1 });

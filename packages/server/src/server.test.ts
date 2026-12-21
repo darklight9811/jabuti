@@ -724,3 +724,30 @@ test("api: pause a run, resume it, then continue the finished model", async () =
   await until((j) => j.done);
   s.stop();
 }, 60_000);
+
+test("api: mixtures can nest, cycles are refused, and training reads the nested sources", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jabuti-nest-")),
+    s = startServer({ auth: false, port: 0, workspacePath: join(dir, "w.json"), ckptPath: join(dir, "m.ckpt") });
+  const url = `http://localhost:${s.server.port}`,
+    call = (m: string, p: string, b?: unknown) => fetch(`${url}/api/${p}`, { method: m, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json()) as Promise<any>;
+  const sources = [
+    { id: "a", kind: "inline", modality: "text", text: "abcabcabc ".repeat(40) },
+    { id: "b", kind: "inline", modality: "text", text: "xyzxyzxyz ".repeat(40) },
+  ];
+  const e = (source: string) => ({ source, weight: 1, tokenizer: "text/bytes" });
+  const loop = [
+    { id: "x", entries: [{ mixture: "y", weight: 1 }] },
+    { id: "y", entries: [{ mixture: "x", weight: 1 }, e("a")] },
+  ];
+  expect((await call("PUT", "workspace", { sources, mixtures: loop })).error).toContain("x > y > x");
+  expect((await call("PUT", "workspace", { sources, mixtures: [{ id: "x", entries: [{ mixture: "ghost", weight: 1 }] }] })).error).toContain("ghost");
+  const mixtures = [
+    { id: "inner", entries: [e("a"), e("b")] },
+    { id: "outer", entries: [{ mixture: "inner", weight: 1 }] },
+  ];
+  expect((await call("PUT", "workspace", { sources, mixtures })).ok).toBe(true);
+  expect((await call("GET", "state")).workspace.mixtures[1].entries[0].mixture).toBe("inner");
+  expect((await call("POST", "train", { mixture: "outer", steps: 2, strategy: "sync", workers: 0, batch: 2, ctx: 8, dim: 16, heads: 2, layers: 1, lr: 0.001 })).ok).toBe(true);
+  await call("POST", "stop", {});
+  s.stop();
+}, 30_000);

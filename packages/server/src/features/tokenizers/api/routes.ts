@@ -1,5 +1,5 @@
 import { dirname, join } from "node:path";
-import { loadWorkspace, openSource, saveWorkspace } from "../../datasets/index.ts";
+import { isRef, loadWorkspace, openSource, resolveMixture, saveWorkspace } from "../../datasets/index.ts";
 import { langOf } from "../../bilingual/index.ts";
 import { imported } from "../../hub/index.ts";
 import { refused } from "../../evals/index.ts";
@@ -46,8 +46,7 @@ export const routes =
       case "POST /api/tokenizer/train": {
         if (!/^[\w.-]+$/.test(body.name)) throw new Error("name: letters, digits, . _ -");
         const w = await loadWorkspace(workspacePath),
-          mix = body.mixture ? w.mixtures.find((m) => m.id === body.mixture) : undefined;
-        if (body.mixture && !mix) throw new Error(`unknown mixture ${body.mixture}`);
+          mix = body.mixture ? resolveMixture(w.mixtures, String(body.mixture)) : undefined;
         // a mixture means its text entries with any weight; a curriculum counts by its mean weight over training
         const picks: { source: string; weight: number; lang?: string }[] = mix
           ? mix.entries
@@ -107,7 +106,7 @@ export const routes =
             vocabSize,
             custom: custom.has(id),
             imported: imported(c, w.tokenizers, id),
-            usedBy: w.mixtures.filter((m) => m.entries.some((e) => e.tokenizer === id)).map((m) => m.id),
+            usedBy: w.mixtures.filter((m) => m.entries.some((e) => !isRef(e) && e.tokenizer === id)).map((m) => m.id),
           })),
         );
       }
@@ -116,7 +115,7 @@ export const routes =
         const id = String(q.get("id") ?? ""),
           w = await loadWorkspace(workspacePath);
         if (!(w.tokenizers ?? []).some((t) => t.id === id)) throw new Error("only trained or imported tokenizers can be removed");
-        const users = w.mixtures.filter((m) => m.entries.some((e) => e.tokenizer === id)).map((m) => m.id);
+        const users = w.mixtures.filter((m) => m.entries.some((e) => !isRef(e) && e.tokenizer === id)).map((m) => m.id);
         if (users.length) throw new Error(`used by mixture(s): ${users.join(", ")}`);
         w.tokenizers = w.tokenizers!.filter((t) => t.id !== id);
         await saveWorkspace(workspacePath, w);

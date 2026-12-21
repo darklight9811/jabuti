@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { loadWorkspace, makeBatcher } from "../../datasets/index.ts";
+import { loadWorkspace, makeBatcher, resolveMixture } from "../../datasets/index.ts";
 import { filterPairs, loadPairs, pairTasks } from "../index.ts";
 import { ensureTokenizers, get } from "../../tokenizers/index.ts";
 import { json, type Ctx } from "../../../context.ts";
@@ -35,8 +35,7 @@ export const routes =
       case "GET /api/ratios": {
         // target vs realized language shares of a mixture, measured over real batches
         const w = await loadWorkspace(workspacePath),
-          mix = w.mixtures.find((m) => m.id === q.get("mixture"));
-        if (!mix) throw new Error("unknown mixture");
+          mix = resolveMixture(w.mixtures, String(q.get("mixture")));
         await ensureTokenizers(w.tokenizers);
         const d = await makeBatcher(w.sources, mix, { ctx: 8, B: 4, seed: 7 });
         for (let i = 0; i < Math.min(2000, +(q.get("batches") ?? 300)); i++) d.next();
