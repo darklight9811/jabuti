@@ -31,7 +31,7 @@ export const sources = createCollection(
       edit((w) => {
         for (const m of transaction.mutations) {
           w.sources = w.sources.filter((s) => s.id !== m.key);
-          w.mixtures.forEach((x) => (x.entries = x.entries.filter((e) => e.source !== m.key)));
+          w.mixtures.forEach((x) => (x.entries = x.entries.filter((e) => !("source" in e) || e.source !== m.key)));
         }
       }),
   }),
@@ -55,6 +55,7 @@ export const mixtures = createCollection(
       edit((w) => {
         const gone = new Set(transaction.mutations.map((m) => m.key));
         w.mixtures = w.mixtures.filter((x) => !gone.has(x.id));
+        w.mixtures.forEach((x) => (x.entries = x.entries.filter((e) => !("mixture" in e) || !gone.has(e.mixture)))); // a mixture inside another goes from it too
       }),
   }),
 );

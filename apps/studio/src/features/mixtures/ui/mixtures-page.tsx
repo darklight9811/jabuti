@@ -1,5 +1,5 @@
 import { PageHeader } from "@/features/shell/ui/page-header";
-import { Plus, Trash2 } from "lucide-react";
+import { Layers, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { HfMark } from "@/features/datasets/ui/hf-mark";
 import { createMixture, deleteMixture } from "@/features/mixtures/app/mixtures";
 import { MixtureSettings } from "@/features/mixtures/ui/mixture-config";
+import { isRef } from "@/features/mixtures/helpers/nesting";
 import { Mixture } from "@/features/workspace/domain/schemas";
 import { mixtures } from "@/features/workspace/io/collections";
 import { useServerState, useMixtures } from "@/features/workspace/io/hooks";
@@ -20,7 +21,8 @@ export function MixturesPage() {
   const { data: state } = useServerState();
   const [creating, setCreating] = useState(false),
     [id, setId] = useState(""),
-    [picked, setPicked] = useState<string[]>([]);
+    [picked, setPicked] = useState<string[]>([]),
+    [inside, setInside] = useState<string[]>([]);
   const srcs = state?.workspace.sources ?? [],
     toks = state?.tokenizers ?? [];
   const name = id.trim(),
@@ -29,9 +31,10 @@ export function MixturesPage() {
     setCreating(false);
     setId("");
     setPicked([]);
+    setInside([]);
   };
   const create = () => {
-    createMixture(name, picked, srcs, toks);
+    createMixture(name, picked, srcs, toks, inside);
     close();
   };
   return (
@@ -71,8 +74,8 @@ export function MixturesPage() {
                         <span className="text-muted-foreground">none</span>
                       ) : (
                         m.entries.map((e) => (
-                          <Badge key={e.source} variant="secondary">
-                            {e.source} {Math.round((e.weight / total) * 100)}%
+                          <Badge key={isRef(e) ? `m:${e.mixture}` : e.source} variant={isRef(e) ? "outline" : "secondary"} title={isRef(e) ? "A mixture used whole" : undefined}>
+                            {isRef(e) ? <Layers className="size-3" /> : null} {isRef(e) ? e.mixture : e.source} {Math.round((e.weight / total) * 100)}%
                           </Badge>
                         ))
                       )}
@@ -124,6 +127,17 @@ export function MixturesPage() {
               </label>
             ))}
           </div>
+          {mixes.length > 0 && (
+            <div className="grid gap-2">
+              <Label>Mixtures inside it</Label>
+              {mixes.map((m) => (
+                <label key={m.id} className="flex items-center gap-3 rounded-md border px-3 py-2 text-sm">
+                  <Input type="checkbox" checked={inside.includes(m.id)} onChange={(e) => setInside((p) => (e.target.checked ? [...p, m.id] : p.filter((x) => x !== m.id)))} />
+                  <span className="font-mono">{m.id}</span>
+                </label>
+              ))}
+            </div>
+          )}
           <DialogFooter>
             <Button variant="ghost" onClick={close}>
               Cancel

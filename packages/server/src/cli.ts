@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { parseArgs } from "node:util";
 import { newKey } from "./features/auth/index.ts";
-import { loadWorkspace, makeBatcher, type Mixture, type SourceConfig } from "./features/datasets/index.ts";
+import { loadWorkspace, makeBatcher, resolveMixture, type FlatMixture, type SourceConfig } from "./features/datasets/index.ts";
 import { asynchronous, connect, Coordinator, runWorker, serve, sync } from "./features/distributed/index.ts";
 import { GossipNode, GossipPeer } from "./features/gossip/index.ts";
 import { generate } from "./features/inference/index.ts";
@@ -51,14 +51,14 @@ const {
 });
 
 /** Data from --folder (ad-hoc) or --mixture (from the workspace file). */
-const dataArgs = async (): Promise<{ sources: SourceConfig[]; mix: Mixture }> => {
+const dataArgs = async (): Promise<{ sources: SourceConfig[]; mix: FlatMixture }> => {
   if (a.folder)
     return {
       sources: [{ id: "folder", kind: "folder", modality: "text", path: a.folder }],
       mix: { id: "adhoc", entries: [{ source: "folder", weight: 1, tokenizer: a.tokenizer! }] },
     };
   const w = await loadWorkspace(a.workspace!),
-    mix = w.mixtures.find((m) => m.id === a.mixture);
+    mix = w.mixtures.some((m) => m.id === a.mixture) ? resolveMixture(w.mixtures, a.mixture!) : undefined;
   await ensureTokenizers(w.tokenizers);
   if (!mix) throw new Error("pass --folder, or --mixture from the workspace");
   return { sources: w.sources, mix };

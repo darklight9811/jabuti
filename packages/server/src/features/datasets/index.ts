@@ -1,4 +1,5 @@
 export * from "./domain/source.ts";
+export { checkMixtures, isRef, resolveMixture } from "./domain/mixture.ts";
 export { openSource } from "./io/sources.ts";
 export { cleanCopy } from "./io/clean.ts";
 export { makeBatcher, tokenizeSource, type BatcherOpts } from "./app/batcher.ts";

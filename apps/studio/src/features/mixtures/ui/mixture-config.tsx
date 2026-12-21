@@ -1,6 +1,6 @@
 import { type } from "arktype";
 import { type ReactNode } from "react";
-import { Settings } from "lucide-react";
+import { Layers, Settings } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
@@ -16,6 +16,7 @@ import { useRatios } from "@/features/mixtures/io/hooks";
 import { tokenizerFor } from "@/features/mixtures/helpers/tokenizer";
 import { editMixture } from "@/features/mixtures/app/mixtures";
 import { Mixture, Tokenizer } from "@/features/workspace/domain/schemas";
+import { isRef, joinable, sourcesOf, type SourceEntry } from "@/features/mixtures/helpers/nesting";
 import { sources } from "@/features/workspace/io/collections";
 import { useServerState } from "@/features/workspace/io/hooks";
 
@@ -35,6 +36,7 @@ export function MixtureForm({ m }: { m: Mixture }) {
   const total = m.entries.reduce((n, e) => n + e.weight, 0) || 1,
     srcs = state?.workspace.sources ?? [];
   const edit = (fn: (d: Mixture) => void) => editMixture(m.id, fn);
+  const others = joinable(state?.workspace.mixtures ?? [], m.id);
   const langs = [...new Set([...Object.keys(m.targets ?? {}), ...Object.keys(ratios.data?.realized ?? {})])];
   return (
     <form className="grid gap-6" onSubmit={(e) => e.preventDefault()}>
@@ -42,18 +44,23 @@ export function MixtureForm({ m }: { m: Mixture }) {
         <h3 className="text-sm font-medium">Sources</h3>
         <div className="flex h-6 overflow-hidden rounded [&>div]:overflow-hidden [&>div]:px-1.5 [&>div]:py-1 [&>div]:text-[11px] [&>div]:whitespace-nowrap [&>div]:text-black">
           {m.entries.map((e, i) => (
-            <div key={e.source} style={{ width: `${(e.weight / total) * 100}%`, background: palette[i % 5] }}>
-              {e.source} {((e.weight / total) * 100).toFixed(0)}%
+            <div key={isRef(e) ? `m:${e.mixture}` : e.source} style={{ width: `${(e.weight / total) * 100}%`, background: palette[i % 5] }}>
+              {isRef(e) ? e.mixture : e.source} {((e.weight / total) * 100).toFixed(0)}%
             </div>
           ))}
         </div>
         {m.entries.length === 0 && <p className="text-sm text-muted-foreground">No sources yet. Add one below.</p>}
         {m.entries.map((e, i) => {
-          const mod = srcs.find((s) => s.id === e.source)?.modality;
+          const mod = isRef(e) ? undefined : srcs.find((s) => s.id === e.source)?.modality,
+            part = (d: Mixture) => d.entries[i]!,
+            own = (d: Mixture) => d.entries[i] as SourceEntry;
           return (
-            <div className="grid gap-3 rounded-md border p-3" key={e.source}>
+            <div className="grid gap-3 rounded-md border p-3" key={isRef(e) ? `m:${e.mixture}` : e.source}>
               <div className="flex items-center justify-between">
-                <span className="font-mono text-sm font-medium">{e.source}</span>
+                <span className="flex items-center gap-2 font-mono text-sm font-medium">
+                  {isRef(e) && <Layers className="size-4 text-muted-foreground" />}
+                  {isRef(e) ? e.mixture : e.source}
+                </span>
                 <Button
                   type="button"
                   size="sm"
@@ -79,7 +86,7 @@ export function MixtureForm({ m }: { m: Mixture }) {
                     value={e.weight}
                     onChange={(ev) =>
                       edit((d) => {
-                        d.entries[i]!.weight = +ev.target.value;
+                        part(d).weight = +ev.target.value;
                       })
                     }
                   />
@@ -94,65 +101,92 @@ export function MixtureForm({ m }: { m: Mixture }) {
                     value={e.weightEnd ?? e.weight}
                     onChange={(ev) =>
                       edit((d) => {
-                        d.entries[i]!.weightEnd = +ev.target.value;
+                        part(d).weightEnd = +ev.target.value;
                       })
                     }
                   />
                 </Field>
-                <Field label="Language">
-                  <NativeSelect
-                    className="h-9"
-                    value={e.lang ?? ""}
-                    onChange={(ev) =>
-                      edit((d) => {
-                        d.entries[i]!.lang = ev.target.value || undefined;
-                      })
-                    }
-                  >
-                    <option value="">auto-detect</option>
-                    {LANGS.map((l) => (
-                      <option key={l}>{l}</option>
-                    ))}
-                  </NativeSelect>
-                </Field>
-                <Field label="Tokenizer">
-                  <NativeSelect
-                    className="h-9"
-                    value={e.tokenizer}
-                    onChange={(ev) =>
-                      edit((d) => {
-                        d.entries[i]!.tokenizer = ev.target.value;
-                      })
-                    }
-                  >
-                    {toks
-                      .filter((t) => t.modality === mod)
-                      .map((t) => (
-                        <option key={t.id}>{t.id}</option>
-                      ))}
-                  </NativeSelect>
-                </Field>
+                {isRef(e) ? (
+                  <p className="text-xs text-muted-foreground sm:col-span-2">Another mixture, used whole. Its weight is its share of this one; inside, its own weights split that share.</p>
+                ) : (
+                  <>
+                    <Field label="Language">
+                      <NativeSelect
+                        className="h-9"
+                        value={isRef(e) ? "" : (e.lang ?? "")}
+                        onChange={(ev) =>
+                          edit((d) => {
+                            own(d).lang = ev.target.value || undefined;
+                          })
+                        }
+                      >
+                        <option value="">auto-detect</option>
+                        {LANGS.map((l) => (
+                          <option key={l}>{l}</option>
+                        ))}
+                      </NativeSelect>
+                    </Field>
+                    <Field label="Tokenizer">
+                      <NativeSelect
+                        className="h-9"
+                        value={isRef(e) ? "" : e.tokenizer}
+                        onChange={(ev) =>
+                          edit((d) => {
+                            own(d).tokenizer = ev.target.value;
+                          })
+                        }
+                      >
+                        {toks
+                          .filter((t) => t.modality === mod)
+                          .map((t) => (
+                            <option key={t.id}>{t.id}</option>
+                          ))}
+                      </NativeSelect>
+                    </Field>
+                  </>
+                )}
               </div>
             </div>
           );
         })}
         <div className="flex items-center gap-2">
           <NativeSelect className="h-9" {...f.bind("add")}>
-            <option value="">Add a dataset…</option>
-            {srcs
-              .filter((s) => !m.entries.some((e) => e.source === s.id))
-              .map((s) => (
-                <option key={s.id}>{s.id}</option>
-              ))}
+            <option value="">Add a dataset or mixture…</option>
+            <optgroup label="Datasets">
+              {srcs
+                .filter((s) => !m.entries.some((e) => !isRef(e) && e.source === s.id))
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.id}
+                  </option>
+                ))}
+            </optgroup>
+            {others.length > 0 && (
+              <optgroup label="Mixtures">
+                {others.map((x) => (
+                  <option key={x.id} value={`mixture:${x.id}`}>
+                    {x.id}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </NativeSelect>
           <Button
             type="button"
             variant="outline"
             disabled={!f.v.add}
             onClick={() => {
-              const s = srcs.find((x) => x.id === f.v.add)!;
+              const nested = f.v.add.startsWith("mixture:") ? f.v.add.slice(8) : "";
               edit((d) => {
-                d.entries.push({ source: s.id, weight: 1, tokenizer: tokenizerFor(s.modality, toks, d.entries) });
+                if (nested) d.entries.push({ mixture: nested, weight: 1 });
+                else {
+                  const s = srcs.find((x) => x.id === f.v.add)!;
+                  d.entries.push({
+                    source: s.id,
+                    weight: 1,
+                    tokenizer: tokenizerFor(s.modality, toks, sourcesOf(d.entries)),
+                  });
+                }
               });
               f.set((p) => ({ ...p, add: "" }));
             }}

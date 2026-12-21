@@ -1,4 +1,4 @@
-import type { Mixture, SourceConfig } from "../../datasets/index.ts";
+import type { FlatMixture, SourceConfig } from "../../datasets/index.ts";
 import type { GPTConfig } from "../../model/index.ts";
 import type { TokenizerSpec } from "../../tokenizers/index.ts";
 import type { Payload } from "../helpers/codecs.ts";
@@ -12,7 +12,7 @@ export interface JobConfig {
   steps: number;
   batch: number;
   sources: SourceConfig[];
-  mixture: Mixture;
+  mixture: FlatMixture;
   tokenizers?: TokenizerSpec[];
   /** Training window (tokens per sequence); defaults to model.ctx. Smaller than ctx when fine-tuning a long-context base. */
   window?: number;

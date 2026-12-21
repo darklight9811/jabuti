@@ -39,19 +39,29 @@ export type SourceConfig = (
   nearDedup?: number;
 };
 
-/** A recipe: which sources, relative weight of each, which tokenizer reads it. */
+/** One source in a mixture. */
+export interface SourceEntry {
+  source: string;
+  weight: number;
+  /** curriculum: weight moves linearly from `weight` to this over training */ weightEnd?: number;
+  tokenizer: string;
+  /** "pt" | "en" | "code" | "parallel" | ...; omitted = detected from the source's text */ lang?: string;
+}
+/** Another mixture taken whole as one part of this one: its `weight` is the share of this mixture the other one fills, split inside it by the other's own weights. */
+export interface MixtureEntry {
+  mixture: string;
+  weight: number;
+  /** curriculum, as for a source */ weightEnd?: number;
+}
+/** A recipe: which sources (or other mixtures), relative weight of each, which tokenizer reads it. */
 export interface Mixture {
   id: string;
-  entries: {
-    source: string;
-    weight: number;
-    /** curriculum: weight moves linearly from `weight` to this over training */ weightEnd?: number;
-    tokenizer: string;
-    /** "pt" | "en" | "code" | "parallel" | ...; omitted = detected from the source's text */ lang?: string;
-  }[];
-  /** Target share per language (fractions). When set, the batcher draws a language first, then an entry of that language by weight; weights only matter within a language. */
+  entries: (SourceEntry | MixtureEntry)[];
+  /** Target share per language (fractions). When set, the batcher draws a language first, then an entry of that language by weight; weights only matter within a language. A nested mixture's own targets are ignored: the outer ones rule. */
   targets?: Record<string, number>;
 }
+/** A mixture with its nested mixtures worked out: sources only. What training reads. */
+export type FlatMixture = Omit<Mixture, "entries"> & { entries: SourceEntry[] };
 
 export interface Workspace {
   sources: SourceConfig[];
