@@ -5,9 +5,8 @@ import { Sharing } from "@/features/sharing/ui/sharing";
 import { ImportBase } from "@/features/models/ui/import-base";
 import { ImportAdapter } from "@/features/models/ui/import-adapter";
 import { Namer } from "@/features/models/ui/rename-dialog";
-import { Details } from "@/features/models/ui/model-details";
 import { useNavigate } from "@tanstack/react-router";
-import { Download, Eye, FolderInput, MessageSquare, MoreHorizontal, Pencil, Share2, Shrink, Trash2, Merge, Upload } from "lucide-react";
+import { Download, FolderInput, MessageSquare, MoreHorizontal, Pencil, Share2, Shrink, Trash2, Merge, Upload } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { CopyButton } from "@/shared/components/copy-button";
 import { PageHeader } from "@/features/shell/ui/page-header";
@@ -34,7 +33,6 @@ export function ModelsPage() {
   const models = useModels();
   const nav = useNavigate();
   const [dlg, setDlg] = useState<"base" | "adapter" | null>(null),
-    [viewing, setViewing] = useState<Model | null>(null),
     [namer, setNamer] = useState<{ kind: "quantize" | "merge"; m: Model } | null>(null),
     [notice, setNotice] = useState<ReactNode>(null);
   const del = useDeleteModel(),
@@ -134,7 +132,13 @@ export function ModelsPage() {
               </TableHeader>
               <TableBody>
                 {list.map((m) => (
-                  <TableRow key={modelRef(m)}>
+                  <TableRow
+                    key={modelRef(m)}
+                    className="cursor-pointer"
+                    onClick={(e) =>
+                      !(e.target as HTMLElement).closest("button, a, input, [role=dialog], [role=menu]") && void nav({ to: "/models/$kind/$name", params: { kind: m.kind, name: m.name } })
+                    }
+                  >
                     <SelectCell sel={sel} id={modelRef(m)} />
                     <TableCell>
                       <div className="font-medium">{m.name}</div>
@@ -156,9 +160,6 @@ export function ModelsPage() {
                       <RowActions>
                         <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => chat(m)}>
                           <MessageSquare /> Chat
-                        </Button>
-                        <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setViewing(m)}>
-                          <Eye /> Details
                         </Button>
                         <Button size="sm" variant="ghost" className="h-7 px-2 text-destructive hover:bg-destructive/15" disabled={del.isPending} onClick={() => remove(m)}>
                           <Trash2 /> Delete
@@ -219,7 +220,6 @@ export function ModelsPage() {
       <ImportAdapter open={dlg === "adapter"} onClose={() => setDlg(null)} />
       <Namer target={namer} onClose={() => setNamer(null)} />
       <ExportDialog target={exporting} onClose={() => setExporting(null)} />
-      <Details m={viewing} onClose={() => setViewing(null)} />
     </div>
   );
 }
