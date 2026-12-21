@@ -1,13 +1,13 @@
 import { confirmAsk, promptAsk } from "@/shared/components/dialogs";
 import { Logo } from "@/shared/components/logo";
 import { Link } from "@tanstack/react-router";
-import { ArrowUp, BookOpen, Check, Brain, Code2, FolderPlus, GitBranch, MessagesSquare, Paperclip, Pencil, Plug, Plus, RotateCcw, Search, SlidersHorizontal, Wrench, X } from "lucide-react";
+import { ArrowUp, BookOpen, Check, Brain, Code2, Cpu, FolderPlus, GitBranch, MessagesSquare, Paperclip, Pencil, Plug, Plus, RotateCcw, Search, SlidersHorizontal, Wrench, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { CopyButton } from "@/shared/components/copy-button";
 import { DocsButton } from "@/features/shell/ui/docs-button";
 import { Resizer, useWidth } from "@/shared/components/resizer";
 import { Button } from "@/shared/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Input } from "@/shared/ui/input";
 import { NativeSelect } from "@/shared/ui/native-select";
 import { CHAT_RAIL, NAV_FOLDED, setFlag, useFlag } from "@/shared/lib/flag";
@@ -668,15 +668,21 @@ export function ChatPage() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side="top" align="start" className="w-72">
-                  <div className="max-h-44 overflow-y-auto">
-                    <p className="px-2 pt-1 pb-0.5 text-[11px] font-medium tracking-widest text-muted-foreground uppercase">Model</p>
-                    {models.map((m) => (
-                      <DropdownMenuItem key={m.value} onSelect={() => set({ model: m.value })}>
-                        <span className="flex-1 truncate">{m.label}</span>
-                        {model === m.value && <Check className="text-primary" />}
-                      </DropdownMenuItem>
-                    ))}
-                  </div>
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      <Cpu />
+                      <span className="shrink-0">Model</span>
+                      <span className="ml-auto max-w-32 truncate text-xs text-muted-foreground">{models.find((m) => m.value === model)?.label}</span>
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                      {models.map((m) => (
+                        <DropdownMenuItem key={m.value} onSelect={() => set({ model: m.value })}>
+                          <span className="flex-1 truncate">{m.label}</span>
+                          {model === m.value && <Check className="text-primary" />}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
                   <div className="my-1 h-px bg-border" />
                   {helpers.map((h) => (
                     // a toggle: the menu stays open so several can be set at once
