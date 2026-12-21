@@ -2,7 +2,7 @@ import { WebMcpBridge } from "@/features/webmcp/ui/bridge";
 import { queryClient } from "@/shared/lib/query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, useRouterState } from "@tanstack/react-router";
-import { Menu, PanelLeftOpen, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { useState } from "react";
 import { Resizer, useWidth } from "@/shared/components/resizer";
 import { getServerUrl } from "@/shared/lib/server-url";
@@ -50,7 +50,7 @@ export function AppShell() {
                   onClick={() => fold(false)}
                   className="fixed top-3 left-3 z-20 hidden rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground md:block"
                 >
-                  <PanelLeftOpen className="size-4" />
+                  <Logo className="size-6" />
                 </button>
               )}
               <Outlet />
