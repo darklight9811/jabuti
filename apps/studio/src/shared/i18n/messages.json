@@ -4654,5 +4654,57 @@
  "All chat settings…": [
   "Todas as configurações do chat…",
   "全部聊天设置…"
+ ],
+ "Goal": [
+  "Objetivo",
+  "目标"
+ ],
+ "Size and schedule": [
+  "Tamanho e cronograma",
+  "规模与计划"
+ ],
+ "Machine": [
+  "Máquina",
+  "机器"
+ ],
+ "Review": [
+  "Revisão",
+  "检查"
+ ],
+ "Step by step: what to build, on what data, how big, and on which machine. The run starts on the model server and stays visible under Training.": [
+  "Passo a passo: o que construir, com quais dados, de que tamanho e em qual máquina. A execução começa no servidor de modelos e fica visível em Treinamento.",
+  "分步设置：构建什么、用什么数据、多大、在哪台机器上。运行在模型服务器上开始，并在“训练”中可见。"
+ ],
+ "Pick a starting point. It fills in a model size and a schedule that fit the goal; you can change them in the next steps.": [
+  "Escolha um ponto de partida. Ele preenche um tamanho de modelo e um cronograma adequados ao objetivo; você pode mudá-los nos próximos passos.",
+  "选择起点。它会填入适合目标的模型规模和计划，之后的步骤中可以修改。"
+ ],
+ "Starting…": [
+  "Iniciando…",
+  "启动中…"
+ ],
+ "What the model reads: datasets and how much of each.": [
+  "O que o modelo lê: datasets e quanto de cada um.",
+  "模型读取的内容：数据集及各自的比例。"
+ ],
+ "The fastest one this machine has is chosen for you.": [
+  "O mais rápido desta máquina já está escolhido.",
+  "已为你选择本机最快的后端。"
+ ],
+ "Options": [
+  "Opções",
+  "选项"
+ ],
+ "More: adapters, latent attention, local attention": [
+  "Mais: adaptadores, atenção latente, atenção local",
+  "更多：适配器、潜在注意力、局部注意力"
+ ],
+ "Sharing the run with other machines, privacy and distillation": [
+  "Compartilhar a execução com outras máquinas, privacidade e destilação",
+  "与其他机器共享运行、隐私与蒸馏"
+ ],
+ "Other machines that can reach this server can join the run and download its data; these settings decide how their work is combined.": [
+  "Outras máquinas que alcançam este servidor podem entrar na execução e baixar seus dados; estas opções definem como o trabalho delas é combinado.",
+  "能连到此服务器的其他机器可以加入运行并下载其数据；这些设置决定如何合并它们的工作。"
  ]
 }
