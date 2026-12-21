@@ -5,7 +5,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Slider } from "@/shared/ui/slider";
-import { NativeSelect } from "@/shared/ui/native-select";
+import { Select } from "@/shared/ui/select";
 import { Err } from "@/shared/components/bits";
 import { useFields } from "@/shared/lib/form";
 import { Field } from "@/shared/components/field";
@@ -157,9 +157,9 @@ export function NewRun() {
   );
   const mixtureField = (
     <Field label="Mixture" hint="What the model reads: datasets and how much of each.">
-      <NativeSelect className="h-9" {...f.bind("mixture")} value={mixture ?? ""}>
+      <Select className="h-9" {...f.bind("mixture")} value={mixture ?? ""}>
         {opt(mixtures?.map((m) => m.id) ?? [])}
-      </NativeSelect>
+      </Select>
     </Field>
   );
   const needsMixture = !chosenMixture || !chosenMixture.entries.length;
@@ -244,9 +244,9 @@ export function NewRun() {
       <div className="grid gap-4 sm:grid-cols-2">
         {mixtureField}
         <Field label="Start from" hint="A base model or a finished run to continue from, or a fresh one.">
-          <NativeSelect className="h-9" {...f.bind("init")}>
+          <Select className="h-9" {...f.bind("init")}>
             {from}
-          </NativeSelect>
+          </Select>
         </Field>
       </div>
       {needsMixture && (
@@ -313,7 +313,7 @@ export function NewRun() {
     <div key="machine" className="grid gap-6">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Backend" hint="The fastest one this machine has is chosen for you.">
-          <NativeSelect
+          <Select
             className="h-9"
             {...f.bind("backend")}
             onChange={(e) => {
@@ -322,7 +322,7 @@ export function NewRun() {
             }}
           >
             {opt(backends.data ?? ["cpu", "blocked"])}
-          </NativeSelect>
+          </Select>
         </Field>
       </div>
       {slow && (
@@ -361,22 +361,22 @@ export function NewRun() {
           <p className="text-sm text-muted-foreground">Other machines that can reach this server can join the run and download its data; these settings decide how their work is combined.</p>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <Field label="Strategy">
-              <NativeSelect className="h-9" {...f.bind("strategy")}>
+              <Select className="h-9" {...f.bind("strategy")}>
                 {opt(["sync", "async"])}
-              </NativeSelect>
+              </Select>
             </Field>
             {num("workers", "Workers")}
             {num("localSteps", "Local steps (DiLoCo)", "Steps each worker takes before syncing.")}
             <Field label="Update codec">
-              <NativeSelect className="h-9" {...f.bind("codec")}>
+              <Select className="h-9" {...f.bind("codec")}>
                 {opt(["f32", "bf16", "int8", "topk8:0.1", "topk8:0.02"])}
-              </NativeSelect>
+              </Select>
             </Field>
             <Field label="Teacher (distillation)">
-              <NativeSelect className="h-9" {...f.bind("teacher")}>
+              <Select className="h-9" {...f.bind("teacher")}>
                 <option value="">none</option>
                 {opt(state?.bases ?? [])}
-              </NativeSelect>
+              </Select>
             </Field>
             {num("temp", "Temperature")}
           </div>
