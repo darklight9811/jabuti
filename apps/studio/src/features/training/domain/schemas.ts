@@ -67,5 +67,7 @@ export const TrainForm = type({
   checkpointing: "boolean",
   "rope?": "boolean",
   "span?": "number.integer >= 0",
+  "kvRank?": "number.integer >= 0",
+  "qRank?": "number.integer >= 0",
 });
 export type TrainForm = typeof TrainForm.infer;

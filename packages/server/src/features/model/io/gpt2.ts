@@ -58,6 +58,7 @@ export const fromGPT2 = (t: Tensors, cfg: GPTConfig) => {
 /** Inverse of fromGPT2 (lets us export, and test the mapping by round trip). */
 export const toGPT2 = (m: GPT): Tensors => {
   if (m.cfg.span) throw new Error("the GPT-2 format has no local attention: this model cannot be exported in it");
+  if (m.cfg.mla) throw new Error("the GPT-2 format has no latent attention: this model cannot be exported in it");
   if (m.cfg.rope) throw new Error("the GPT-2 format has no rotary positions: this model cannot be exported in it");
   const { dim: D, heads: H, layers: L, ctx } = m.cfg,
     hs = D / H,

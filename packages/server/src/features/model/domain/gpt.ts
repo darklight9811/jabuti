@@ -29,10 +29,12 @@ export interface LoraConfig {
   alpha: number;
   targets: LoraTarget[];
 }
-/** Multi-head latent attention: keys and values are rebuilt per head from one shared `kvRank`-wide latent per token (`x*Wdkv`, then `c*Wuk_h`, `c*Wuv_h`), and queries optionally pass through a `qRank` bottleneck. Fewer parameters, and a decoder only has to keep the latent per token (`kvRank` floats per layer instead of `2*dim`). */
+/** Multi-head latent attention: keys and values are rebuilt per head from one shared `kvRank`-wide latent per token (`x*Wdkv`, then `c*Wuk_h`, `c*Wuv_h`), and queries optionally pass through a `qRank` bottleneck. Fewer parameters, and a decoder only has to keep the latent per token (`kvRank` floats per layer instead of `2*dim`).
+ *  With `rope` the positions are decoupled as in DeepSeek's MLA: each head's query and key get `ropeDim` extra rotary dims (default half the head width, even) and the rotary key is one projection of `x` shared by all heads, so the decoder keeps `kvRank + ropeDim` floats per token. The content dims carry no position. */
 export interface MlaConfig {
   kvRank: number;
   qRank?: number;
+  ropeDim?: number;
 }
 /** Mixture of experts: every block's feed-forward becomes `experts` feed-forwards of `hidden` (default 4*dim) units, and each token goes through its `topk` best by a learned router. `aux` weights the load-balancing loss (default 0.01). */
 export interface MoeConfig {
@@ -95,6 +97,9 @@ export class GPT {
   /** Load-balancing loss of the last forward pass (MoE models), for the trainer to add to the loss. */
   aux: Tensor | null = null;
   private p = new Map<string, Tensor>();
+  /** Rotary dims added to every head by MLA with RoPE (0 otherwise), and the width a head's q, k and v rows have in the attention: content + rotary. */
+  ropeDim = 0;
+  private hw: number;
 
   /** `init: false` skips the random draw (zeros instead) for callers that overwrite every weight straight away: loading a checkpoint, importing GPT-2. */
   constructor(
@@ -106,6 +111,9 @@ export class GPT {
       hs = dim / heads,
       r = rng(seed);
     if (dim % heads) throw new Error("dim must be divisible by heads");
+    this.ropeDim = cfg.mla && cfg.rope ? (cfg.mla.ropeDim ?? 2 * Math.max(1, Math.floor(hs / 4))) : 0;
+    if (this.ropeDim % 2) throw new Error("mla ropeDim must be even");
+    const W = (this.hw = hs + this.ropeDim);
     if (cfg.moe && cfg.checkpoint) throw new Error("moe does not combine with activation checkpointing");
     const make = (name: string, shape: number[], std: number, fill?: number, adapter = false) => {
       const n = shape.reduce((a, b) => a * b, 1);
@@ -126,13 +134,18 @@ export class GPT {
       if (cfg.mla) {
         const { kvRank, qRank } = cfg.mla;
         make(`${l}.dkv`, [dim, kvRank], 0.02);
+        if (this.ropeDim) make(`${l}.kr`, [dim, this.ropeDim], 0.02); // the rotary key, one for all heads
         if (qRank) make(`${l}.dq`, [dim, qRank], 0.02);
+        for (const [n, k] of [["nkv", kvRank], ...(qRank ? [["nq", qRank]] : [])] as [string, number][]) {
+          make(`${l}.${n}.g`, [k], 0, 1); // each latent is normalised before it is used, so the two-stage projections start at the scale of one-stage ones
+          make(`${l}.${n}.b`, [k], 0, 0);
+        }
         for (let h = 0; h < heads; h++) {
-          make(`${l}.${h}.q`, [qRank ?? dim, hs], 0.02);
-          make(`${l}.${h}.uk`, [kvRank, hs], 0.02);
-          make(`${l}.${h}.uv`, [kvRank, hs], 0.02);
-          make(`${l}.${h}.o`, [hs, dim], proj);
-          make(`${l}.${h}.qb`, [hs], 0, 0);
+          make(`${l}.${h}.q`, [qRank ?? dim, W], 0.02); // content dims, then the rotary ones
+          make(`${l}.${h}.uk`, [kvRank, hs], 0.02); // content only: the rotary key does not come from the latent
+          make(`${l}.${h}.uv`, [kvRank, W], 0.02);
+          make(`${l}.${h}.o`, [W, dim], proj);
+          make(`${l}.${h}.qb`, [W], 0, 0);
         }
       } else
         for (let h = 0; h < heads; h++) {
@@ -194,28 +207,59 @@ export class GPT {
   }
 
   private turn?: Tensor;
-  /** RoPE: turns each pair of q or k values by an angle that grows with the position, so their dot product depends on the distance between the two tokens. `x` is [rows, hs], row r at position `first + r % T`. */
+  /** RoPE: turns each pair of q or k values by an angle that grows with the position, so their dot product depends on the distance between the two tokens. `x` is [rows, width], row r at position `first + r % T`. With decoupled MLA only the last `ropeDim` columns turn; the content columns pass through. */
   private rotary(first: number, T: number, rows: number) {
-    const hs = this.cfg.dim / this.cfg.heads,
-      cos = new Float32Array(rows * hs),
-      sin = new Float32Array(rows * hs);
+    const W = this.hw,
+      rd = this.ropeDim || W,
+      f = W - rd,
+      cos = new Float32Array(rows * W).fill(1),
+      sin = new Float32Array(rows * W);
     for (let r = 0; r < rows; r++)
-      for (let i = 0; i < hs; i += 2) {
-        const a = (first + (r % T)) / 10000 ** (i / hs);
-        cos[r * hs + i] = cos[r * hs + i + 1] = Math.cos(a);
-        sin[r * hs + i] = sin[r * hs + i + 1] = Math.sin(a);
+      for (let i = 0; i < rd; i += 2) {
+        const a = (first + (r % T)) / 10000 ** (i / rd);
+        cos[r * W + f + i] = cos[r * W + f + i + 1] = Math.cos(a);
+        sin[r * W + f + i] = sin[r * W + f + i + 1] = Math.sin(a);
       }
     if (!this.turn) {
-      const J = new Float32Array(hs * hs); // x·J = (-x1, x0, -x3, x2, …)
-      for (let i = 0; i < hs; i += 2) {
-        J[(i + 1) * hs + i] = -1;
-        J[i * hs + i + 1] = 1;
+      const J = new Float32Array(W * W); // x·J = (-x1, x0, -x3, x2, …) on the turning columns
+      for (let i = 0; i < rd; i += 2) {
+        J[(f + i + 1) * W + f + i] = -1;
+        J[(f + i) * W + f + i + 1] = 1;
       }
-      this.turn = new Tensor(J, [hs, hs]);
+      this.turn = new Tensor(J, [W, W]);
     }
-    const c = new Tensor(cos, [rows, hs]),
-      s = new Tensor(sin, [rows, hs]);
+    const c = new Tensor(cos, [rows, W]),
+      s = new Tensor(sin, [rows, W]);
     return (x: Tensor) => add(mul(x, c), mul(matmul(x, this.turn!), s));
+  }
+
+  /** MLA's shared latents of `h`: the key/value one (`"kv"`) or the query one (`"q"`), down-projected and layer-normalised. */
+  private latent(h: Tensor, l: number, which: "kv" | "q") {
+    const n = which === "kv" ? "nkv" : "nq";
+    return layerNorm(this.lin(h, `${l}.${which === "kv" ? "dkv" : "dq"}`), this.w(`${l}.${n}.g`), this.w(`${l}.${n}.b`));
+  }
+
+  private pad?: { keep: Tensor; rope: Tensor };
+  /** Constant 0/1 matrices that place [hs] content values or [ropeDim] rotary ones into a head's [hs + ropeDim] row, so concatenating is a matmul. */
+  private placers() {
+    if (!this.pad) {
+      const hs = this.cfg.dim / this.cfg.heads,
+        W = this.hw,
+        a = new Float32Array(hs * W),
+        b = new Float32Array(this.ropeDim * W);
+      for (let i = 0; i < hs; i++) a[i * W + i] = 1;
+      for (let i = 0; i < this.ropeDim; i++) b[i * W + hs + i] = 1;
+      this.pad = { keep: new Tensor(a, [hs, W]), rope: new Tensor(b, [this.ropeDim, W]) };
+    }
+    return this.pad;
+  }
+  /** The rotary key of MLA with RoPE for every row of `h`: one projection of x, turned, in the rotary columns of a [rows, hs + ropeDim] row (zeros elsewhere), shared by every head. */
+  private ropeKey(h: Tensor, l: number, turn: (x: Tensor) => Tensor) {
+    return turn(matmul(h, matmul(this.w(`${l}.kr`), this.placers().rope)));
+  }
+  /** Keys of head `i` from the latent: content from `uk`, plus the shared rotary key when the model has one. [rows, hs + ropeDim] */
+  private mlaKeys(c: Tensor, l: number, i: number, kr: Tensor | null) {
+    return kr ? add(matmul(c, matmul(this.w(`${l}.${i}.uk`), this.placers().keep)), kr) : matmul(c, this.w(`${l}.${i}.uk`));
   }
 
   /** x·W, plus the low-rank path when `name` has an adapter. */
@@ -259,27 +303,41 @@ export class GPT {
     );
   }
 
-  /** One decoding step for a latent-attention model: the token at position `pos` goes in, the logits of the next token come out. `cache` keeps only the latent (`kvRank` floats per layer per token); scores and values are taken against it directly
+  /** The buffers `stepMLA` fills: per layer, `ctx * kvRank` latents, then (decoupled RoPE) `ctx * ropeDim` rotary keys per layer after all of those. */
+  newLatentCache(): Float32Array[] {
+    const { ctx, layers, mla } = this.cfg;
+    return [...Array.from({ length: layers }, () => new Float32Array(ctx * mla!.kvRank)), ...(this.ropeDim ? Array.from({ length: layers }, () => new Float32Array(ctx * this.ropeDim)) : [])];
+  }
+
+  /** One decoding step for a latent-attention model: the token at position `pos` goes in, the logits of the next token come out. `cache` (see `newLatentCache`) keeps only the latent (`kvRank` floats per layer per token), plus `ropeDim` rotary-key floats with decoupled RoPE; scores and values are taken against it directly
    *  by folding the key and value up-projections into the query and the output (`q*Wuk^T`, `(p*C)*Wuv`), so keys and values are never rebuilt. Same numbers as `forward`, one token at a time. */
   stepMLA(id: number, pos: number, cache: Float32Array[]): Float32Array {
     const mla = this.cfg.mla;
-    if (!mla || this.cfg.rope || this.cfg.span) throw new Error("stepMLA needs a model with cfg.mla, learned positions and no local attention");
+    if (!mla || this.cfg.span) throw new Error("stepMLA needs a model with cfg.mla and no local attention");
     const { dim, heads, layers } = this.cfg,
       hs = dim / heads,
+      W = this.hw,
+      rd = this.ropeDim,
       w = this.w,
       lin = this.lin,
       r = mla.kvRank;
     let x = this.embed(Int32Array.of(id), () => Int32Array.of(pos));
+    const turn = rd ? this.rotary(pos, 1, 1) : null;
     for (let l = 0; l < layers; l++) {
       const h = layerNorm(x, w(`${l}.ln1.g`), w(`${l}.ln1.b`));
-      cache[l]!.set(lin(h, `${l}.dkv`).data, pos * r);
+      cache[l]!.set(this.latent(h, l, "kv").data, pos * r);
+      if (rd) cache[layers + l]!.set(this.ropeKey(h, l, turn!).data.subarray(hs), pos * rd);
       const C = new Tensor(cache[l]!.subarray(0, (pos + 1) * r), [pos + 1, r]),
-        cq = mla.qRank ? lin(h, `${l}.dq`) : h;
+        KR = rd ? new Tensor(cache[layers + l]!.subarray(0, (pos + 1) * rd), [pos + 1, rd]) : null,
+        cq = mla.qRank ? this.latent(h, l, "q") : h;
       let att: Tensor | null = null;
       for (let i = 0; i < heads; i++) {
-        const q = add(lin(cq, `${l}.${i}.q`), w(`${l}.${i}.qb`)),
-          qa = matmul(q, transpose(w(`${l}.${i}.uk`)));
-        const p = softmax(scale(matmul(qa, transpose(C)), 1 / Math.sqrt(hs))),
+        let q = add(lin(cq, `${l}.${i}.q`), w(`${l}.${i}.qb`));
+        if (turn) q = turn(q);
+        const qa = matmul(new Tensor(q.data.subarray(0, hs), [1, hs]), transpose(w(`${l}.${i}.uk`)));
+        let sc = matmul(qa, transpose(C));
+        if (KR) sc = add(sc, matmul(new Tensor(q.data.subarray(hs), [1, rd]), transpose(KR)));
+        const p = softmax(scale(sc, 1 / Math.sqrt(W))),
           o = lin(matmul(matmul(p, C), w(`${l}.${i}.uv`)), `${l}.${i}.o`);
         att = att ? add(att, o) : o;
       }
@@ -291,8 +349,8 @@ export class GPT {
   }
 
   newCache(): KVCache {
-    const { ctx, dim, heads, layers } = this.cfg,
-      make = () => Array.from({ length: layers * heads }, () => new Float32Array(ctx * (dim / heads)));
+    const { ctx, heads, layers } = this.cfg,
+      make = () => Array.from({ length: layers * heads }, () => new Float32Array(ctx * this.hw));
     return { len: 0, k: make(), v: make() };
   }
 
@@ -310,36 +368,37 @@ export class GPT {
 
   private mergeHeads(l: number): MergedHeads {
     const { heads, mla } = this.cfg,
-      of = (name: string) => Array.from({ length: heads }, (_, i) => this.p.get(`${l}.${i}.${name}`));
-    /** [rows, c] matrices (or [c] vectors) of every head -> [rows, heads*c]; heads without the parameter (MLA has no key or value bias) count as zeros */
+      of = (name: string) => Array.from({ length: heads }, (_, i) => this.p.get(`${l}.${i}.${name}`)),
+      W = this.hw;
+    /** [rows, c] matrices (or [c] vectors) of every head -> [rows, heads*W], a head's c columns first and zeros after (the rotary dims of keys); heads without the parameter (MLA has no key bias) count as zeros */
     const columns = (name: string, c: number) => {
       const ts = of(name),
         rows = ts[0]?.shape.length === 2 ? ts[0].shape[0]! : 1,
-        out = new Float32Array(rows * heads * c);
+        out = new Float32Array(rows * heads * W);
       ts.forEach((t, i) => {
-        for (let r = 0; t && r < rows; r++) out.set(t.data.subarray(r * c, (r + 1) * c), (r * heads + i) * c);
+        for (let r = 0; t && r < rows; r++) out.set(t.data.subarray(r * c, (r + 1) * c), (r * heads + i) * W);
       });
-      return new Tensor(out, ts[0]?.shape.length === 2 ? [rows, heads * c] : [heads * c]);
+      return new Tensor(out, ts[0]?.shape.length === 2 ? [rows, heads * W] : [heads * W]);
     };
     const hs = this.cfg.dim / heads,
       os = of("o") as Tensor[],
       o = new Float32Array(heads * os[0]!.size);
-    os.forEach((t, i) => o.set(t.data, i * t.size)); // one above the other: [heads*hs, dim]
+    os.forEach((t, i) => o.set(t.data, i * t.size)); // one above the other: [heads*W, dim]
     return {
-      q: columns("q", hs),
-      k: columns(mla ? "uk" : "k", hs),
-      v: columns(mla ? "uv" : "v", hs),
-      o: new Tensor(o, [heads * hs, this.cfg.dim]),
-      qb: columns("qb", hs),
-      kb: columns("kb", hs),
-      vb: columns("vb", hs),
+      q: columns("q", W),
+      k: columns(mla ? "uk" : "k", mla ? hs : W),
+      v: columns(mla ? "uv" : "v", W),
+      o: new Tensor(o, [heads * W, this.cfg.dim]),
+      qb: columns("qb", W),
+      kb: columns("kb", W),
+      vb: columns("vb", W),
     };
   }
 
   /** `hidden` for the one token that follows the cache, with each block's heads merged. */
   private decode(id: number, cache: KVCache): Tensor {
-    const { ctx, dim, heads, layers, mla } = this.cfg,
-      hs = dim / heads,
+    const { ctx, heads, layers, mla } = this.cfg,
+      hs = this.hw, // a head's row: content, plus the rotary dims of decoupled MLA
       w = this.w,
       lin = this.lin,
       past = cache.len,
@@ -348,16 +407,17 @@ export class GPT {
     cache.merged ??= Array.from({ length: layers }, (_, l) => this.mergeHeads(l));
     this.aux = null;
     let x = this.embed(Int32Array.of(id), () => Int32Array.of(past));
-    const turn = this.cfg.rope ? this.rotary(past, 1, heads) : null; // one row per head of the new token
+    const turn = this.cfg.rope ? this.rotary(past, 1, heads) : null, // one row per head of the new token
+      turn1 = this.ropeDim ? this.rotary(past, 1, 1) : null; // the shared rotary key
     for (let l = 0; l < layers; l++) {
       const h = layerNorm(x, w(`${l}.ln1.g`), w(`${l}.ln1.b`)),
         m = cache.merged[l]!,
-        c = mla ? lin(h, `${l}.dkv`) : h;
-      let q = add(matmul(mla?.qRank ? lin(h, `${l}.dq`) : h, m.q), m.qb),
+        c = mla ? this.latent(h, l, "kv") : h;
+      let q = add(matmul(mla?.qRank ? this.latent(h, l, "q") : h, m.q), m.qb),
         k = add(matmul(c, m.k), m.kb);
       if (turn) {
         q = reshape(turn(reshape(q, [heads, hs])), [1, heads * hs]);
-        k = reshape(turn(reshape(k, [heads, hs])), [1, heads * hs]);
+        k = turn1 ? reshape(add(reshape(k, [heads, hs]), reshape(this.ropeKey(h, l, turn1), [hs])), [1, heads * hs]) : reshape(turn(reshape(k, [heads, hs])), [1, heads * hs]);
       }
       const v = add(matmul(c, m.v), m.vb),
         from = this.spanOf(l) ? Math.max(0, past - this.spanOf(l)) : 0,
@@ -390,8 +450,8 @@ export class GPT {
 
   /** Final-layer-normed states [B*T, dim], before the output head. */
   hidden(ids: Int32Array, B: number, T: number, cache?: KVCache): Tensor {
-    const { ctx, dim, heads, layers } = this.cfg,
-      hs = dim / heads,
+    const { ctx, heads, layers } = this.cfg,
+      hs = this.hw, // a head's row in the attention: content, plus the rotary dims of decoupled MLA
       w = this.w,
       lin = this.lin;
     const past = cache?.len ?? 0;
@@ -399,16 +459,17 @@ export class GPT {
     this.aux = null;
     let x = this.embed(ids, () => new Int32Array(B * T).map((_, i) => past + (i % T)));
     const turn = this.cfg.rope ? this.rotary(past, T, B * T) : null;
+    const rd = this.ropeDim;
     const block = (l: number, x: Tensor) => {
       const h = layerNorm(x, w(`${l}.ln1.g`), w(`${l}.ln1.b`));
       let att: Tensor | null = null;
       const mla = this.cfg.mla;
       /** MLA's shared latent projections; a checkpointed head is replayed from `h` alone and cannot close over them, so it makes its own */
-      const proj = (h: Tensor) => ({ c: mla ? lin(h, `${l}.dkv`) : null, cq: mla?.qRank ? lin(h, `${l}.dq`) : h });
-      const head = (i: number, h: Tensor, { c, cq }: ReturnType<typeof proj>) => {
+      const proj = (h: Tensor) => ({ c: mla ? this.latent(h, l, "kv") : null, cq: mla?.qRank ? this.latent(h, l, "q") : h, kr: rd ? this.ropeKey(h, l, turn!) : null });
+      const head = (i: number, h: Tensor, { c, cq, kr }: ReturnType<typeof proj>) => {
         const at = (x: Tensor) => reshape(turn ? turn(x) : x, [B, T, hs]);
         const q = at(add(lin(mla ? cq : h, `${l}.${i}.q`), w(`${l}.${i}.qb`)));
-        const k = at(mla ? lin(c!, `${l}.${i}.uk`) : add(lin(h, `${l}.${i}.k`), w(`${l}.${i}.kb`)));
+        const k = mla ? reshape(this.mlaKeys(c!, l, i, kr), [B, T, hs]) : at(add(lin(h, `${l}.${i}.k`), w(`${l}.${i}.kb`)));
         const v = reshape(mla ? lin(c!, `${l}.${i}.uv`) : add(lin(h, `${l}.${i}.v`), w(`${l}.${i}.vb`)), [B, T, hs]);
         let a: Tensor;
         if (cache) {

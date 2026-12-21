@@ -105,3 +105,20 @@ test.skipIf(!cudaAvailable())("the held-out loss on the device matches the cpu, 
     setBackend(cpu);
   }
 });
+
+test.skipIf(!cudaAvailable())("latent attention with decoupled RoPE on the device matches the cpu, whole and with a local span", () => {
+  for (const span of [0, 5]) {
+    const m = new GPT({ vocab: 50, ctx: 40, dim: 48, heads: 3, layers: 2, rope: true, span, mla: { kvRank: 8, qRank: 12 } }, 3),
+      B = 2,
+      T = 24;
+    const x = Int32Array.from({ length: B * T }, (_, i) => (i * 7) % 50),
+      y = Int32Array.from({ length: B * T }, (_, i) => (i * 5 + 1) % 50);
+    setBackend(cpu);
+    const want = computeGrads(m, { x, y, B, T });
+    useBackend("cuda");
+    const got = computeGrads(m, { x, y, B, T });
+    setBackend(cpu);
+    expect(Math.abs(got.loss - want.loss)).toBeLessThan(1e-4);
+    want.grads.forEach((v, i) => expect(Math.abs(v - got.grads[i]!)).toBeLessThan(2e-4));
+  }
+});
