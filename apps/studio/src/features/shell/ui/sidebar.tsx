@@ -6,6 +6,7 @@ import { useAuthStatus } from "@/features/auth/io/hooks";
 import { CATEGORIES } from "@/features/shell/domain/theme";
 import { ThemeIcon } from "@/shared/components/theme-icon";
 import { useNotifications } from "@/features/notifications/io/hooks";
+import { NotificationsMenu } from "@/features/notifications/ui/notifications-menu";
 import { useOperations } from "@/features/operations/io/hooks";
 import { useServerState } from "@/features/workspace/io/hooks";
 
@@ -40,16 +41,12 @@ function OperationsLink() {
         <Link to="/settings" title="Your account" className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-accent">
           <User className="size-4 shrink-0 text-muted-foreground" /> <span className="truncate">{user?.name}</span>
         </Link>
-        <Link
-          to="/notifications"
-          title="Notifications"
-          aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-          className="relative shrink-0 rounded-md p-2 hover:bg-accent"
-          activeProps={{ className: "bg-accent" }}
-        >
-          <Bell className={`size-4 ${unread > 0 ? "text-destructive" : "text-muted-foreground"}`} />
-          {unread > 0 && <span className="absolute -top-1.5 -right-1.5 rounded-full bg-destructive px-1.5 text-[10px] text-white">{unread}</span>}
-        </Link>
+        <NotificationsMenu side="top">
+          <button title="Notifications" aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"} className="relative shrink-0 rounded-md p-2 hover:bg-accent">
+            <Bell className={`size-4 ${unread > 0 ? "text-destructive" : "text-muted-foreground"}`} />
+            {unread > 0 && <span className="absolute -top-1.5 -right-1.5 rounded-full bg-destructive px-1.5 text-[10px] text-white">{unread}</span>}
+          </button>
+        </NotificationsMenu>
       </div>
     </div>
   );
@@ -115,10 +112,12 @@ export function IconRail({ onExpand }: { onExpand: () => void }) {
         <Link to="/operations" title="Operations" aria-label="Operations" className={item} activeProps={{ className: "bg-primary/15 text-primary ring-1 ring-primary/60" }}>
           <Activity className={`size-5 ${n > 0 ? "animate-pulse text-primary" : ""}`} />
         </Link>
-        <Link to="/notifications" title="Notifications" aria-label="Notifications" className={item} activeProps={{ className: "bg-primary/15 text-primary ring-1 ring-primary/60" }}>
-          <Bell className={`size-5 ${unread > 0 ? "text-destructive" : ""}`} />
-          {unread > 0 && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive" />}
-        </Link>
+        <NotificationsMenu>
+          <button title="Notifications" aria-label="Notifications" className={item}>
+            <Bell className={`size-5 ${unread > 0 ? "text-destructive" : ""}`} />
+            {unread > 0 && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive" />}
+          </button>
+        </NotificationsMenu>
       </div>
     </nav>
   );

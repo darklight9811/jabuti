@@ -4530,5 +4530,17 @@
  "Upload it to a repository, private unless you say otherwise.": [
   "Envia para um repositório, privado a menos que você diga o contrário.",
   "上传到仓库，除非另行指定否则为私有。"
+ ],
+ "Mark all as read": [
+  "Marcar todas como lidas",
+  "全部标为已读"
+ ],
+ "Mark as read": [
+  "Marcar como lida",
+  "标为已读"
+ ],
+ "Open notifications": [
+  "Abrir notificações",
+  "打开通知"
  ]
 }

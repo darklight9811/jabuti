@@ -21,7 +21,8 @@ export function AppShell() {
   const [menu, setMenu] = useState(false),
     nav = useWidth("jabuti-nav-w", 224, 160, 360),
     folded = useFlag(NAV_FOLDED) === "1",
-    path = useRouterState({ select: (s) => s.location.pathname });
+    path = useRouterState({ select: (s) => s.location.pathname }),
+    bare = path === "/services"; // the launcher has no sidebar of its own
   const fold = (v: boolean) => {
     setFlag(NAV_FOLDED, v ? "1" : "0");
     if (!v && path.startsWith("/chat")) setFlag(CHAT_RAIL, "off"); // one sidebar at a time in the chat
@@ -45,24 +46,28 @@ export function AppShell() {
                 {menu ? <X className="size-5" /> : <Menu className="size-5" />}
               </button>
             </div>
-            {folded && <IconRail onExpand={() => fold(false)} />}
-            <Sidebar open={menu} onNavigate={() => setMenu(false)} width={nav.w} onFold={() => fold(true)} folded={folded} />
-            <Resizer
-              width={folded ? RAIL : nav.w}
-              onChange={(raw) => {
-                // dragging the edge past the sidebar's minimum folds it to the icon column; dragging it back out opens it again
-                if (raw < FOLD_BELOW) return folded || fold(true);
-                if (folded) fold(false);
-                nav.set(raw);
-              }}
-              onReset={() => {
-                if (folded) fold(false);
-                nav.reset();
-              }}
-              label="Resize the sidebar"
-            />
+            {folded && !bare && <IconRail onExpand={() => fold(false)} />}
+            <Sidebar open={menu} onNavigate={() => setMenu(false)} width={nav.w} onFold={() => fold(true)} folded={folded || bare} />
+            {!bare && (
+              <Resizer
+                width={folded ? RAIL : nav.w}
+                onChange={(raw) => {
+                  // dragging the edge past the sidebar's minimum folds it to the icon column; dragging it back out opens it again
+                  if (raw < FOLD_BELOW) return folded || fold(true);
+                  if (folded) fold(false);
+                  nav.set(raw);
+                }}
+                onReset={() => {
+                  if (folded) fold(false);
+                  nav.reset();
+                }}
+                label="Resize the sidebar"
+              />
+            )}
             <main style={themeVars(theme)} className={`${menu ? "hidden md:block" : ""} min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-8 md:py-6`}>
-              <Outlet />
+              <div key={path} className="animate-in duration-300 fade-in-0 slide-in-from-bottom-1 motion-reduce:animate-none">
+                <Outlet />
+              </div>
             </main>
           </div>
         </AuthGate>

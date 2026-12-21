@@ -3,6 +3,7 @@ import { Search } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { CATEGORIES } from "@/features/shell/domain/theme";
+import { Logo } from "@/shared/components/logo";
 import { ThemeIcon } from "@/shared/components/theme-icon";
 import { Input } from "@/shared/ui/input";
 
@@ -15,7 +16,10 @@ export function Services() {
     services: c.services.filter((s) => words.every((w) => `${s.label} ${s.desc} ${c.label}`.toLowerCase().includes(w))),
   })).filter((c) => c.services.length);
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-5xl space-y-6">
+      <Link to="/" title="Home" aria-label="Home" className="mx-auto mb-2 block w-fit">
+        <Logo className="size-16" />
+      </Link>
       <PageHeader crumbs={[{ label: "Services" }]} title="Services" description="Everything the studio does, by area. Pick one to open it." />
       <div className="relative max-w-md">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
