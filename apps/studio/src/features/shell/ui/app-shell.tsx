@@ -1,13 +1,14 @@
 import { registerWebMcp } from "@/features/webmcp/app/register";
 import { queryClient } from "@/shared/lib/query";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Outlet, useNavigate } from "@tanstack/react-router";
+import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Menu, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Resizer, useWidth } from "@/shared/components/resizer";
 import { getServerUrl } from "@/shared/lib/server-url";
 import { Logo } from "@/shared/components/logo";
 import { Sidebar } from "@/features/shell/ui/sidebar";
+import { themeOf, themeVars } from "@/features/shell/domain/theme";
 import { Onboarding } from "@/features/onboarding/ui/onboarding";
 import { AuthGate } from "@/features/auth/ui/gate";
 
@@ -15,7 +16,8 @@ import { AuthGate } from "@/features/auth/ui/gate";
 export function AppShell() {
   const [menu, setMenu] = useState(false),
     nav = useWidth("jabuti-nav-w", 224, 160, 360);
-  const go = useNavigate();
+  const go = useNavigate(),
+    theme = themeOf(useRouterState({ select: (s) => s.location.pathname }));
   useEffect(() => registerWebMcp((to) => void go({ to })), [go]); // the studio's features as WebMCP tools for a browser agent
   return (
     <QueryClientProvider client={queryClient}>
@@ -36,7 +38,7 @@ export function AppShell() {
             </div>
             <Sidebar open={menu} onNavigate={() => setMenu(false)} width={nav.w} />
             <Resizer width={nav.w} onChange={nav.set} onReset={nav.reset} label="Resize the sidebar" />
-            <main className={`${menu ? "hidden md:block" : ""} min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-8 md:py-6`}>
+            <main style={themeVars(theme)} className={`${menu ? "hidden md:block" : ""} min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-8 md:py-6`}>
               <Outlet />
             </main>
           </div>

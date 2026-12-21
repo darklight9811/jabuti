@@ -13,16 +13,26 @@ import { Try } from "@/features/evals/domain/schemas";
 import { useEvals } from "@/features/evals/io/hooks";
 import { Evaluation } from "@/features/evals/ui/evals-page";
 import { usePerf } from "@/features/performance/io/hooks";
+import { themeOf } from "@/features/shell/domain/theme";
+import { ThemeIcon } from "@/shared/components/theme-icon";
 
 const size = (n: number) => (n < 1e6 ? `${Math.max(0, Math.round(n / 1e3))} KB` : n < 1e9 ? `${(n / 1e6).toFixed(1)} MB` : `${(n / 1e9).toFixed(2)} GB`);
 const num = (n: number) => n.toLocaleString();
 
 function Stat({ to, title, value, sub }: { to: string; title: string; value: string; sub?: string }) {
+  const t = themeOf(to),
+    sv = t?.service;
   return (
     <Link to={to}>
-      <Card className="h-full transition-colors hover:bg-accent/40">
+      <Card
+        className="relative h-full overflow-hidden transition-colors hover:bg-accent/40"
+        style={sv ? { borderColor: `${sv.a}55`, background: `linear-gradient(150deg, ${sv.a}24, ${sv.b}0d 55%, transparent)` } : undefined}
+      >
+        {sv && <span className="absolute inset-x-0 top-0 h-1" style={{ background: `linear-gradient(90deg, ${sv.a}, ${sv.b})` }} />}
         <CardHeader className="pb-1">
-          <CardDescription className="text-xs tracking-wide uppercase">{title}</CardDescription>
+          <CardDescription className="flex items-center gap-1.5 text-xs tracking-wide uppercase">
+            {sv && <ThemeIcon name={sv.icon} from={sv.a} to={sv.b} />} {title}
+          </CardDescription>
           <CardTitle className="text-3xl font-bold tabular-nums">{value}</CardTitle>
         </CardHeader>
         {sub && <CardContent className="text-xs text-muted-foreground">{sub}</CardContent>}

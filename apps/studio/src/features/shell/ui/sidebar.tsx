@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { Activity, Bell, MessageSquare, Plus, User } from "lucide-react";
+import { Activity, Bell, House, LayoutGrid, MessageSquare, Plus, Settings, Type, User } from "lucide-react";
 import { mb } from "@/shared/lib/format";
 import { Logo } from "@/shared/components/logo";
 import { useAuthStatus } from "@/features/auth/io/hooks";
-import { NAV_GROUPS } from "@/features/shell/domain/nav";
+import { CATEGORIES } from "@/features/shell/domain/theme";
+import { ThemeIcon } from "@/shared/components/theme-icon";
 import { useNotifications } from "@/features/notifications/io/hooks";
 import { useOperations } from "@/features/operations/io/hooks";
 import { useServerState } from "@/features/workspace/io/hooks";
@@ -54,6 +55,13 @@ function OperationsLink() {
   );
 }
 
+/** A page outside the three areas: plain, in the studio's own colours. */
+const NeutralLink = ({ to, label, icon }: { to: string; label: string; icon: React.ReactNode }) => (
+  <Link to={to} activeOptions={{ exact: true }} className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm text-foreground hover:bg-accent" activeProps={{ className: "bg-accent font-medium" }}>
+    {icon} {label}
+  </Link>
+);
+
 /** The sidebar: chat first, then the pages in the order of the process. Its width is resizable and remembered. */
 export function Sidebar({ open, onNavigate, width }: { open: boolean; onNavigate: () => void; width: number }) {
   return (
@@ -68,34 +76,45 @@ export function Sidebar({ open, onNavigate, width }: { open: boolean; onNavigate
       <div className="mb-2">
         <ChatButton />
       </div>
-      {NAV_GROUPS.map(([group, links]) => (
-        <div key={group}>
-          {group && <h3 className="mx-3 mt-4 mb-1 text-[11px] font-medium tracking-widest text-muted-foreground uppercase">{group}</h3>}
-          {links.map(([to, label]) => {
-            const link = (
-              <Link
-                key={to}
-                to={to}
-                activeOptions={{ exact: to !== "/entries" }}
-                className={`block rounded-md px-3 py-2 text-sm hover:bg-accent ${to === "/entries" ? "flex-1" : ""}`}
-                activeProps={{ className: "bg-accent font-medium" }}
-              >
-                {label}
-              </Link>
-            );
-            return to === "/entries" ? (
-              <div key={to} className="flex items-center rounded-md hover:bg-accent">
-                {link}
-                <Link to="/datasets" title="Import a dataset" className="shrink-0 rounded-md p-2 hover:bg-primary/20">
-                  <Plus className="size-4" />
+      <NeutralLink to="/" label="Home" icon={<House className="size-4 text-muted-foreground" />} />
+      <NeutralLink to="/services" label="Services" icon={<LayoutGrid className="size-4 text-muted-foreground" />} />
+      {CATEGORIES.map((c) => {
+        const from = c.services[0]!.a,
+          to = c.services.at(-1)!.b;
+        return (
+          <div key={c.id}>
+            <h3 className="mx-3 mt-4 mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-widest uppercase" style={{ color: c.color }}>
+              <ThemeIcon name={c.icon} from={from} to={to} className="size-4" /> {c.label}
+            </h3>
+            {c.services.map((s) => {
+              const link = (
+                <Link
+                  key={s.path}
+                  to={s.path}
+                  activeOptions={{ exact: s.path !== "/entries" }}
+                  style={{ "--a": s.a, "--b": s.b } as React.CSSProperties}
+                  className={`svc flex items-center gap-2.5 rounded-md px-3 py-2 text-sm text-foreground ${s.path === "/entries" ? "flex-1" : ""}`}
+                >
+                  <ThemeIcon name={s.icon} from={s.a} to={s.b} /> {s.label}
                 </Link>
-              </div>
-            ) : (
-              link
-            );
-          })}
-        </div>
-      ))}
+              );
+              return s.path === "/entries" ? (
+                <div key={s.path} className="flex items-center rounded-md hover:bg-accent">
+                  {link}
+                  <Link to="/datasets" title="Import a dataset" className="shrink-0 rounded-md p-2 hover:bg-primary/20">
+                    <Plus className="size-4" />
+                  </Link>
+                </div>
+              ) : (
+                link
+              );
+            })}
+          </div>
+        );
+      })}
+      <h3 className="mx-3 mt-4 mb-1 text-[11px] font-medium tracking-widest text-muted-foreground uppercase">Config</h3>
+      <NeutralLink to="/settings" label="Settings" icon={<Settings className="size-4 text-muted-foreground" />} />
+      <NeutralLink to="/tokenizers" label="Tokenizers" icon={<Type className="size-4 text-muted-foreground" />} />
       <OperationsLink />
     </nav>
   );
