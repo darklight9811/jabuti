@@ -106,8 +106,12 @@ if(!still)for(const el of document.querySelectorAll("[data-count]")){
 }
 })();`;
 
+// absolute: previewers do not resolve a relative og:image
+const SITE = "https://jabuti.yamiassu.com.br";
+const preview = (title: string) =>
+  `<meta property="og:type" content="website"><meta property="og:url" content="${SITE}/"><meta property="og:title" content="${title}"><meta property="og:description" content="${t("Train together,")} ${t("learn together.")}"><meta property="og:image" content="${SITE}/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">`;
 const doc = (title: string, css: string, body: string) =>
-  `<!doctype html><html lang="${HTML_LANG[lang]}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>${BASE}${css}</style>${body}</html>`;
+  `<!doctype html><html lang="${HTML_LANG[lang]}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${preview(title)}<style>${BASE}${css}</style>${body}</html>`;
 const header = (to: string, label: string) =>
   `<header class="wrap"><a class="brand" href="${keep("/")}">${LOGO} ${t("jabuti community")}</a><nav aria-label="${t("Language")}">${Object.entries(LANGS)
     .map(([id, name]) => `<a href="?lang=${id}" lang="${id}" style="margin-right:.8rem"${id === lang ? ' aria-current="true"' : ""}>${name}</a>`)

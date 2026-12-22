@@ -195,3 +195,12 @@ test("the download button matches the visitor's system", async () => {
   const html = await (await makeLeaderboard(":memory:")(new Request("http://x/", { headers: { "user-agent": "Windows NT" } }))).text();
   expect(html).toContain('href="https://github.com/darklight9811/jabuti/releases/latest/download/jabuti-windows-x64.exe">Download for Windows</a>');
 });
+
+test("the page offers a preview image, served as a PNG", async () => {
+  const handle = makeLeaderboard(":memory:");
+  const html = await (await handle(new Request("http://x/"))).text();
+  expect(html).toContain('<meta property="og:image" content="https://jabuti.yamiassu.com.br/og.png">');
+  const png = await handle(new Request("http://x/og.png"));
+  expect(png.headers.get("content-type")).toBe("image/png");
+  expect((await png.bytes()).slice(1, 4)).toEqual(new TextEncoder().encode("PNG"));
+});
