@@ -183,3 +183,12 @@ test("GET /datasets lists the most used datasets", async () => {
     { id: "org/wiki", runs: 1 },
   ]);
 });
+
+test("the page offers a preview image, served as a PNG", async () => {
+  const handle = makeLeaderboard(":memory:");
+  const html = await (await handle(new Request("http://x/"))).text();
+  expect(html).toContain('<meta property="og:image" content="https://jabuti.yamiassu.com.br/og.png">');
+  const png = await handle(new Request("http://x/og.png"));
+  expect(png.headers.get("content-type")).toBe("image/png");
+  expect((await png.bytes()).slice(1, 4)).toEqual(new TextEncoder().encode("PNG"));
+});

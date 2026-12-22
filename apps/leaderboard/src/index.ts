@@ -12,6 +12,10 @@ import three from "../node_modules/three/build/three.module.js" with { type: "fi
 // @ts-ignore: a file path, not a module (by folder: the package does not export its core file)
 import threeCore from "../node_modules/three/build/three.core.js" with { type: "file" };
 
+// link previews (LinkedIn and the like) only take a raster image
+// @ts-ignore: a file path, not a module
+import og from "./og.png" with { type: "file" };
+
 const FILES: Record<string, string> = { "GET /scene.js": scene, "GET /three.js": three, "GET /three.core.js": threeCore };
 const gzipped = new Map<string, Uint8Array<ArrayBuffer>>(); // three.js is large as text: compressed once, on first ask
 const script = async (req: Request, path: string) => {
@@ -85,6 +89,7 @@ export const makeLeaderboard = (file: string, perHour = 60) => {
     const url = new URL(req.url),
       route = `${req.method} ${url.pathname}`;
     if (FILES[route]) return script(req, FILES[route]);
+    if (route === "GET /og.png") return new Response(Bun.file(og), { headers: { "content-type": "image/png", "cache-control": "public, max-age=3600" } });
     if (route === "POST /runs") {
       const now = Math.floor(Date.now() / 3_600_000);
       if (now !== hour) {
