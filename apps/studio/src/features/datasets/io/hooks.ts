@@ -20,6 +20,8 @@ import {
   importScrape,
   importText,
   parallelReport,
+  qualityReport,
+  savedQualityQuery,
   REFRESH,
   retryJob,
   hfSearchQuery,
@@ -37,6 +39,8 @@ export const useDescribe = (source: string, tokenizer: string) => {
   t.current = tokenizer;
   return useMutation(describeSource(source, () => t.current)());
 };
+export const useSavedQuality = (source: string) => useQuery(savedQualityQuery(source));
+export const useQuality = (source: string) => useMutation(qualityReport(source)());
 export const useParallelReport = (source: string) => useMutation(parallelReport(source)());
 export const useImportScrape = () => useMutation(importScrape());
 export const useImportText = () => useMutation(importText());
