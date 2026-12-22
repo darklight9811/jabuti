@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { openDb } from "../db/index.ts";
-import { generateText } from "./io/openrouter.ts";
+import { generateText, listModels } from "./io/openrouter.ts";
 
 const ok = (text: string) => new Response(JSON.stringify({ choices: [{ message: { content: ` ${text} ` } }] }));
 
@@ -32,4 +32,17 @@ test("settings live per user and an empty value deletes", () => {
   expect(db.get("a", "u2")).toBe("9");
   db.set("a", "");
   expect(db.get("a")).toBeUndefined();
+});
+
+test("lists the models that write text, by name, without a key", async () => {
+  let sent: unknown;
+  const get = (async (url: string, init: RequestInit) => {
+    sent = [url, init.headers];
+    return Response.json({ data: [{ id: "b/b", name: "B" }, { id: "a/a" }, { id: "c/img", name: "C", architecture: { output_modalities: ["image"] } }] });
+  }) as unknown as typeof fetch;
+  expect(await listModels(get)).toEqual([
+    { id: "a/a", name: "a/a" },
+    { id: "b/b", name: "B" },
+  ]);
+  expect(sent).toEqual(["https://openrouter.ai/api/v1/models", undefined]);
 });

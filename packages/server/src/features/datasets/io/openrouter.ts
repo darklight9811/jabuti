@@ -16,6 +16,17 @@ export interface OpenRouterOpts {
 const URL = process.env.OPENROUTER_URL ?? "https://openrouter.ai/api/v1/chat/completions"; // the env var lets tests point at a local fake
 const SYSTEM = "You write training documents for a language model. Reply with the document text only: no preface, no markdown fences, no commentary about the task.";
 
+/** The models OpenRouter offers that write text, by name. The list is public: no key is sent. */
+export const listModels = async (get: typeof fetch = fetch) => {
+  const res = await get(URL.replace(/chat\/completions$/, "models"), { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`OpenRouter's model list: HTTP ${res.status}`);
+  const { data } = (await res.json()) as { data: { id: string; name?: string; architecture?: { output_modalities?: string[] } }[] };
+  return data
+    .filter((m) => m.architecture?.output_modalities?.includes("text") ?? true)
+    .map((m) => ({ id: m.id, name: m.name ?? m.id }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+};
+
 /** Ask an OpenRouter model for `count` documents (one request each, 4 at a time). Failed requests are reported, not fatal. */
 export const generateText = async (o: OpenRouterOpts) => {
   if (!o.apiKey) throw new Error("no OpenRouter API key: add one in Settings");
