@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { prebuiltName } from "../packages/server/src/features/native/lib.ts";
 
 const tag = process.env.JABUTI_RELEASE,
-  base = "https://github.com/darklight9811/jabuti/releases";
+  base = "https://github.com/yamiassu/jabuti/releases";
 const url = `${base}/${tag ? `download/${tag}` : "latest/download"}/${prebuiltName}`;
 const res = await fetch(url);
 if (!res.ok) {

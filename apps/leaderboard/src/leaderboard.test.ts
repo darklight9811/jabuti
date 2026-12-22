@@ -193,7 +193,7 @@ test("the download button matches the visitor's system", async () => {
   expect(buildFor("Mozilla/5.0 (Linux; Android 14)")).toBeUndefined();
   expect(buildFor("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")).toBeUndefined();
   const html = await (await makeLeaderboard(":memory:")(new Request("http://x/", { headers: { "user-agent": "Windows NT" } }))).text();
-  expect(html).toContain('href="https://github.com/darklight9811/jabuti/releases/latest/download/jabuti-windows-x64.exe">Download for Windows</a>');
+  expect(html).toContain('href="https://github.com/yamiassu/jabuti/releases/latest/download/jabuti-windows-x64.exe">Download for Windows</a>');
 });
 
 test("the page offers a preview image, served as a PNG", async () => {

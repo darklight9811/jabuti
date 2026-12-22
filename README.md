@@ -10,8 +10,8 @@ No machine-learning knowledge required, and training can be shared between machi
 
 Pure TypeScript, no ML dependencies. Optional Rust and NVIDIA GPU backends make it fast.
 
-[![ci](https://github.com/darklight9811/jabuti/actions/workflows/ci.yml/badge.svg)](https://github.com/darklight9811/jabuti/actions/workflows/ci.yml)
-[![native](https://github.com/darklight9811/jabuti/actions/workflows/native.yml/badge.svg)](https://github.com/darklight9811/jabuti/actions/workflows/native.yml)
+[![ci](https://github.com/yamiassu/jabuti/actions/workflows/ci.yml/badge.svg)](https://github.com/yamiassu/jabuti/actions/workflows/ci.yml)
+[![native](https://github.com/yamiassu/jabuti/actions/workflows/native.yml/badge.svg)](https://github.com/yamiassu/jabuti/actions/workflows/native.yml)
 ![runtime](https://img.shields.io/badge/runtime-Bun-f9f1e1?logo=bun&logoColor=black)
 ![language](https://img.shields.io/badge/TypeScript-Rust-3178c6?logo=typescript&logoColor=white)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -57,14 +57,14 @@ Run everything from the repo root (`data/`, `docs/` and `bench/` paths are relat
 
 ## 🚀 Quick start
 
-**Without installing anything:** download the file for your system from the [latest release](https://github.com/darklight9811/jabuti/releases/latest) and run it, then open http://localhost:3001. It keeps your data in a `data/` folder beside where you run it. On macOS and Linux, allow it to run first (`chmod +x jabuti-*`; macOS also asks you to approve it in Privacy & Security). The Rust kernels are not inside: point `JABUTI_NATIVE` at the library from the same release to use them.
+**Without installing anything:** download the file for your system from the [latest release](https://github.com/yamiassu/jabuti/releases/latest) and run it, then open http://localhost:3001. It keeps your data in a `data/` folder beside where you run it. On macOS and Linux, allow it to run first (`chmod +x jabuti-*`; macOS also asks you to approve it in Privacy & Security). The Rust kernels are not inside: point `JABUTI_NATIVE` at the library from the same release to use them.
 
 **From source:**
 
 You need [Git](https://git-scm.com) and [Bun](https://bun.sh). Rust and an NVIDIA GPU are optional.
 
 ```sh
-git clone https://github.com/darklight9811/jabuti.git
+git clone https://github.com/yamiassu/jabuti.git
 cd jabuti
 bun install
 bun run test
@@ -123,7 +123,7 @@ Sharing is off unless the owner ticks the box at sign-up or turns it on in Setti
 
 Run it again after pulling changes to `native/`. To test the crate itself: `cargo test --release --manifest-path native/Cargo.toml`.
 
-**Or download it** without a Rust toolchain: `bun run fetch:native` saves the library for your OS and CPU into `native/bin/`. It comes from the latest [GitHub release](https://github.com/darklight9811/jabuti/releases), so it can be older than `native/` on `main`; `JABUTI_RELEASE=<tag>` picks another one.
+**Or download it** without a Rust toolchain: `bun run fetch:native` saves the library for your OS and CPU into `native/bin/`. It comes from the latest [GitHub release](https://github.com/yamiassu/jabuti/releases), so it can be older than `native/` on `main`; `JABUTI_RELEASE=<tag>` picks another one.
 
 The library is looked up in this order: `JABUTI_NATIVE` (a path to the file), then your local build in `native/target/release/`, then `native/bin/`. `JABUTI_THREADS` sets the thread count (default: all logical cores).
 
