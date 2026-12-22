@@ -11,6 +11,8 @@ import {
   fromText,
   entryTotals,
   pageEntries,
+  runCode,
+  MAX_RUNS,
   loadWorkspace,
   saveDataset,
   readEntry,
@@ -301,6 +303,34 @@ export const routes =
           reruns.delete(j.id);
         }
         return json({ ok: true });
+      }
+      case "POST /api/datasets/synthetic/preview": {
+        const out: string[] = [];
+        for await (const s of runCode(String(body.code ?? ""), 3)) out.push(s.slice(0, 2000));
+        return json({ rows: out });
+      }
+      case "POST /api/datasets/synthetic": {
+        // add a synthetic source, or (`replace`) change the code and runs of one. The first run is tried now, so a mistake shows here and not when training starts
+        const name = String(body.name ?? "").trim(),
+          code = String(body.code ?? ""),
+          count = Number(body.count);
+        if (!(Number.isInteger(count) && count >= 1 && count <= MAX_RUNS)) throw new Error(`runs: a whole number from 1 to ${MAX_RUNS}`);
+        folderSource(name); // the same rules for names
+        for await (const s of runCode(code, 1)) if (!s) throw new Error("the code returned nothing: return a string from it");
+        const w = await loadWorkspace(workspacePath),
+          prev = w.sources.find((x) => x.id === name);
+        if (body.replace ? prev?.kind !== "synthetic" : prev) throw new Error(body.replace ? "not a synthetic dataset" : `a dataset named "${name}" already exists: pick another name`);
+        const source = {
+          ...prev,
+          id: name,
+          kind: "synthetic" as const,
+          modality: "text" as const,
+          code,
+          count,
+          ...(prev ? {} : { license: String(body.license ?? "").trim() || undefined, origin: "javascript" }),
+        };
+        await saveWorkspace(workspacePath, { ...w, sources: prev ? w.sources.map((x) => (x.id === name ? source : x)) : [...w.sources, source] });
+        return json({ id: name });
       }
       case "POST /api/datasets/scrape":
       case "POST /api/datasets/text":

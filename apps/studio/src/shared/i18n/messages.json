@@ -4818,5 +4818,37 @@
  "Public address": [
   "Endereço público",
   "公网地址"
+ ],
+ "Code that writes the samples, with faker": [
+  "Código que escreve as amostras, com faker",
+  "用代码和 faker 生成样本"
+ ],
+ "Your code runs once per sample, each time the dataset is read, in a sandbox with no files or network. The seed is fixed, so it gives the same data every time.": [
+  "Seu código roda uma vez por amostra, a cada leitura do conjunto, num sandbox sem arquivos nem rede. A semente é fixa, então os dados saem sempre iguais.",
+  "每次读取数据集时，你的代码在沙箱中为每个样本运行一次，无法访问文件或网络。随机种子固定，因此每次生成的数据相同。"
+ ],
+ "Runs (1 to 100000)": [
+  "Execuções (1 a 100000)",
+  "运行次数（1 到 100000）"
+ ],
+ "Try 3 runs": [
+  "Testar 3 execuções",
+  "试运行 3 次"
+ ],
+ "Added. The code runs each time it is read.": [
+  "Adicionado. O código roda a cada leitura.",
+  "已添加。每次读取时运行代码。"
+ ],
+ "Save code": [
+  "Salvar código",
+  "保存代码"
+ ],
+ "Saved.": [
+  "Salvo.",
+  "已保存。"
+ ],
+ "Synthetic dataset": [
+  "Conjunto sintético",
+  "合成数据集"
  ]
 }

@@ -15,6 +15,8 @@ import {
   importGit,
   switchToStream,
   importOpenRouter,
+  previewSynthetic,
+  saveSynthetic,
   importScrape,
   importText,
   parallelReport,
@@ -40,6 +42,8 @@ export const useImportScrape = () => useMutation(importScrape());
 export const useImportText = () => useMutation(importText());
 export const useImportGit = () => useMutation(importGit());
 export const useImportOpenRouter = () => useMutation(importOpenRouter());
+export const usePreviewSynthetic = () => useMutation(previewSynthetic());
+export const useSaveSynthetic = () => useMutation(saveSynthetic());
 export const useHfSearch = (term: string) => useQuery(hfSearchQuery(term));
 export const useHfCard = (dataset: string) => useQuery(hfCardQuery(dataset));
 export const useHfSample = (source: string, enabled: boolean) => useQuery(hfSampleQuery(source, enabled));

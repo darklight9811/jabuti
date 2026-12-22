@@ -9,7 +9,8 @@ import { Select } from "@/shared/ui/select";
 import { Err } from "@/shared/components/bits";
 import { palette } from "@/shared/components/charts";
 import { useFields } from "@/shared/lib/form";
-import { useDescribe, useParallelReport } from "@/features/datasets/io/hooks";
+import { SyntheticFields } from "@/features/datasets/ui/synthetic-fields";
+import { useDescribe, useParallelReport, useSaveSynthetic } from "@/features/datasets/io/hooks";
 import { setLicense, setDedup, setNearDedup, removeSource } from "@/features/datasets/app/sources";
 import { Source, Tokenizer } from "@/features/workspace/domain/schemas";
 import { useServerState, useSources } from "@/features/workspace/io/hooks";
@@ -29,9 +30,11 @@ function SourceForm({ s, toks, onRemoved }: { s: Source; toks: string[]; onRemov
         <Field label="Kind">
           <Input value={`${s.modality} ${s.kind}`} readOnly disabled />
         </Field>
-        <Field label={s.kind === "inline" ? "Text" : s.kind === "huggingface" ? "Dataset" : s.kind === "git" ? "Repository" : "Path"} className="sm:col-span-2">
-          <Input value={s.path ?? s.url ?? s.text?.slice(0, 200) ?? (s.dataset ? `${s.dataset} (${s.config}/${s.split})` : "")} readOnly disabled />
-        </Field>
+        {s.kind !== "synthetic" && (
+          <Field label={s.kind === "inline" ? "Text" : s.kind === "huggingface" ? "Dataset" : s.kind === "git" ? "Repository" : "Path"} className="sm:col-span-2">
+            <Input value={s.path ?? s.url ?? s.text?.slice(0, 200) ?? (s.dataset ? `${s.dataset} (${s.config}/${s.split})` : "")} readOnly disabled />
+          </Field>
+        )}
         <Field label="Licence" hint={s.license ? undefined : "Missing: the release gate will block training on this."}>
           <Input key={s.license ?? ""} placeholder="e.g. CC-BY-4.0" defaultValue={s.license ?? ""} onBlur={(e) => setLicense(s.id, e.target.value)} />
         </Field>
@@ -43,6 +46,7 @@ function SourceForm({ s, toks, onRemoved }: { s: Source; toks: string[]; onRemov
           </Select>
         </Field>
       </div>
+      {s.kind === "synthetic" && <SyntheticCode s={s} />}
       <label className="flex items-start gap-3 text-sm">
         <Input type="checkbox" className="mt-0.5" checked={!!s.dedup} onChange={(e) => setDedup(s.id, e.target.checked)} />
         <span>
@@ -99,6 +103,24 @@ function SourceForm({ s, toks, onRemoved }: { s: Source; toks: string[]; onRemov
         </div>
       )}
     </form>
+  );
+}
+
+/** A synthetic dataset's code, editable. */
+function SyntheticCode({ s }: { s: Source }) {
+  const f = useFields({ code: s.code ?? "", count: String(s.count ?? 1) }),
+    save = useSaveSynthetic();
+  return (
+    <div className="grid gap-3">
+      <SyntheticFields code={f.v.code} count={f.v.count} onCode={(code) => f.set({ ...f.v, code })} onCount={(count) => f.set({ ...f.v, count })} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" disabled={save.isPending} onClick={() => save.mutate({ name: s.id, code: f.v.code, count: f.num("count"), replace: true })}>
+          Save code
+        </Button>
+        {save.data && <span className="text-sm text-primary">Saved.</span>}
+        <Err m={save} />
+      </div>
+    </div>
   );
 }
 

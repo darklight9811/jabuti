@@ -22,6 +22,8 @@ export type SourceConfig = (
   | { kind: "huggingface"; modality: "text"; dataset: string; config: string; split: string; column: string }
   /** A repository cloned each time it is read (training, tokenizing) and never stored. */
   | { kind: "git"; modality: "text"; url: string }
+  /** JavaScript run `count` times in a sandbox each time the source is read; every run returns one sample. */
+  | { kind: "synthetic"; modality: "text"; code: string; count: number }
   /** Folder of *.jsonl with {pt, en, id?, license?, origin?} pairs; alignment-filtered, emitted as tagged PT<->EN training text carrying the pair id. */
   | { kind: "parallel"; modality: "text"; path: string; direction?: "both" | "pt-en" | "en-pt" }
   /** A folder addressed by content hash; fetched from `peers` on whichever machine reads it. */

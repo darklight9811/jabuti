@@ -1,6 +1,7 @@
 export * from "./domain/source.ts";
 export { checkMixtures, isRef, resolveMixture } from "./domain/mixture.ts";
 export { openSource } from "./io/sources.ts";
+export { MAX_RUNS, runCode } from "./io/synthetic.ts";
 export { cleanCopy } from "./io/clean.ts";
 export { makeBatcher, tokenizeSource, type BatcherOpts } from "./app/batcher.ts";
 export { describeSource } from "./helpers/stats.ts";

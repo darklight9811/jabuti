@@ -6,6 +6,7 @@ import { scanRedact, sha256 } from "../../governance/index.ts";
 import { nearSeen } from "../helpers/near.ts";
 import { fromGit } from "../app/generate.ts";
 import { hfRows } from "./huggingface.ts";
+import { runCode } from "./synthetic.ts";
 import type { DataSource, Sample, SourceConfig } from "../domain/source.ts";
 
 /** Deletion list and PII policy, applied on the way out of every source. Hashes are of the original bytes. */
@@ -81,6 +82,14 @@ export const openSource = (c: SourceConfig): DataSource => (
       if (c.kind === "inline") {
         const g = clean({ id: c.id, modality: "text", raw: c.text });
         if (g) yield g;
+        return;
+      }
+      if (c.kind === "synthetic") {
+        let i = 0;
+        for await (const raw of runCode(c.code, c.count)) {
+          const g = raw ? clean({ id: `${c.id}:${i++}`, modality: "text", raw }) : null;
+          if (g) yield g;
+        }
         return;
       }
       if (c.kind === "git") {
