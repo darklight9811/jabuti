@@ -4,6 +4,7 @@ import { Check, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
+import { ModelSelect } from "@/features/openrouter/ui/model-select";
 import { Err } from "@/shared/components/bits";
 import { Any } from "@/shared/lib/query";
 import { Field } from "@/shared/components/field";
@@ -29,8 +30,8 @@ export function OpenRouter() {
         <Field label="API key" hint={cfg.data?.keySet ? `A key ending in ${cfg.data.keyHint} is saved. Type a new one to replace it.` : "Create one at openrouter.ai/keys."}>
           <Input type="password" autoComplete="off" placeholder={cfg.data?.keySet ? "••••••••••••" : "sk-or-…"} value={key} onChange={(e) => setKey(e.target.value)} />
         </Field>
-        <Field label="Default model" hint="Any model id from openrouter.ai/models. You can pick another one per import.">
-          <Input placeholder="e.g. anthropic/claude-sonnet-4.5" value={shown} onChange={(e) => setModel(e.target.value)} />
+        <Field label="Default model" hint="The models OpenRouter offers now. You can pick another one per import.">
+          <ModelSelect label="Default model" none="No default model" value={shown} onChange={setModel} />
         </Field>
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={save.isPending || (!key && shown === (cfg.data?.model ?? ""))}>

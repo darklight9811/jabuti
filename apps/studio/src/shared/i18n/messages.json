@@ -4954,5 +4954,25 @@
  "Failed": [
   "Falhou",
   "失败"
+ ],
+ "The models OpenRouter offers now. You can pick another one per import.": [
+  "Os modelos que o OpenRouter oferece agora. Você pode escolher outro em cada importação.",
+  "OpenRouter 目前提供的模型。每次导入时可另选。"
+ ],
+ "Loading models...": [
+  "Carregando modelos...",
+  "正在加载模型…"
+ ],
+ "No default model": [
+  "Sem modelo padrão",
+  "无默认模型"
+ ],
+ "Default ({0})": [
+  "Padrão ({0})",
+  "默认（{0}）"
+ ],
+ "Pick a model": [
+  "Escolha um modelo",
+  "选择模型"
  ]
 }

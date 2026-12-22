@@ -17,6 +17,7 @@ import { HfJobs } from "@/features/datasets/ui/hf-jobs";
 import { HuggingFace } from "@/features/datasets/ui/hugging-face";
 import { Field } from "@/features/datasets/ui/import-panel";
 import { SyntheticFields, SYNTHETIC_EXAMPLE } from "@/features/datasets/ui/synthetic-fields";
+import { ModelSelect } from "@/features/openrouter/ui/model-select";
 import { useOpenRouterConfig } from "@/features/openrouter/io/hooks";
 
 const SOURCES = [
@@ -228,8 +229,8 @@ export function ImportPage() {
                     <Field label="Documents (1 to 200)">
                       <Input type="number" min={1} max={200} {...f.bind("count")} />
                     </Field>
-                    <Field label={`Model${cfg.data?.model ? ` (default ${cfg.data.model})` : ""}`}>
-                      <Input placeholder={cfg.data?.model || "provider/model"} {...f.bind("model")} />
+                    <Field label="Model">
+                      <ModelSelect label="Model" none={cfg.data?.model ? `Default (${cfg.data.model})` : "Pick a model"} value={f.v.model} onChange={(model) => f.set({ ...f.v, model })} />
                     </Field>
                     <Field label="Temperature">
                       <Input type="number" min={0} max={2} step={0.1} {...f.bind("temp")} />

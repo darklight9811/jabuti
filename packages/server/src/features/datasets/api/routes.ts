@@ -24,7 +24,7 @@ import type { SourceConfig } from "../domain/source.ts";
 import { PRESETS } from "../../bilingual/index.ts";
 import { generate } from "../../inference/index.ts";
 import { hfCard, hfInfo, hfSample, openParquet, runImport, searchHf, type HfJob, columnReader, popularHf } from "../io/huggingface.ts";
-import { generateText } from "../io/openrouter.ts";
+import { generateText, listModels } from "../io/openrouter.ts";
 import { getWeights, loadGPT2 } from "../../model/index.ts";
 import { ensureTokenizers, get, list, register } from "../../tokenizers/index.ts";
 import { saveCheckpoint } from "../../training/index.ts";
@@ -173,6 +173,8 @@ export const routes =
         const { apiKey, model } = openrouter();
         return json({ keySet: !!apiKey, keyHint: apiKey ? apiKey.slice(-4) : "", model });
       }
+      case "GET /api/settings/openrouter/models":
+        return json({ models: await listModels() });
       case "PUT /api/settings/openrouter": {
         if (typeof body.apiKey === "string") kv().set("openrouter.key", body.apiKey.trim()); // "" removes it; omit to keep the stored key
         if (typeof body.model === "string") kv().set("openrouter.model", body.model.trim());
