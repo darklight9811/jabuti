@@ -11,6 +11,8 @@ export const Source = type({
   "license?": "string",
   "origin?": "string",
   "dataset?": "string",
+  "code?": "string",
+  "count?": "number",
   "config?": "string",
   "split?": "string",
   "column?": "string",

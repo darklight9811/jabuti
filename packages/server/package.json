@@ -3,14 +3,18 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "bun check --no-script"
+    "typecheck": "bun check --no-script",
+    "postinstall": "bun build src/features/datasets/io/faker-entry.ts --format=iife --target=browser --minify --outfile=src/features/datasets/io/faker.bundle.txt"
   },
   "devDependencies": {
     "@types/bun": "latest",
     "typescript": "latest"
   },
   "dependencies": {
+    "@faker-js/faker": "^10.6.0",
+    "@jitl/quickjs-singlefile-mjs-release-sync": "^0.32.0",
     "hyparquet": "^1.35.2",
-    "hyparquet-compressors": "^1.1.5"
+    "hyparquet-compressors": "^1.1.5",
+    "quickjs-emscripten-core": "^0.32.0"
   }
 }

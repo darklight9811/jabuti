@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { PageHeader } from "@/features/shell/ui/page-header";
 import { type } from "arktype";
-import { Check, FolderOpen, GitBranch, Globe, Loader2, Search, Sparkles, Type } from "lucide-react";
+import { Braces, Check, FolderOpen, GitBranch, Globe, Loader2, Search, Sparkles, Type } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -11,11 +11,12 @@ import { Textarea } from "@/shared/ui/textarea";
 import { useFields } from "@/shared/lib/form";
 import { registerFolder } from "@/features/datasets/app/sources";
 import { MODALITIES, HfHit } from "@/features/datasets/domain/schemas";
-import { useImportScrape, useImportText, useImportGit, useImportOpenRouter } from "@/features/datasets/io/hooks";
+import { useImportScrape, useImportText, useImportGit, useImportOpenRouter, useSaveSynthetic } from "@/features/datasets/io/hooks";
 import { HfImport } from "@/features/datasets/ui/hf-import";
 import { HfJobs } from "@/features/datasets/ui/hf-jobs";
 import { HuggingFace } from "@/features/datasets/ui/hugging-face";
 import { Field } from "@/features/datasets/ui/import-panel";
+import { SyntheticFields, SYNTHETIC_EXAMPLE } from "@/features/datasets/ui/synthetic-fields";
 import { useOpenRouterConfig } from "@/features/openrouter/io/hooks";
 
 const SOURCES = [
@@ -43,6 +44,13 @@ const SOURCES = [
     note: "A model writes one document per request from your instruction, each one different from the others. This uses your OpenRouter credit.",
   },
   {
+    id: "synthetic",
+    icon: Braces,
+    title: "Synthetic dataset",
+    hint: "Code that writes the samples, with faker",
+    note: "Your code runs once per sample, each time the dataset is read, in a sandbox with no files or network. The seed is fixed, so it gives the same data every time.",
+  },
+  {
     id: "folder",
     icon: FolderOpen,
     title: "Existing folder",
@@ -52,7 +60,7 @@ const SOURCES = [
 ] as const;
 type SourceId = (typeof SOURCES)[number]["id"];
 
-const EMPTY = { name: "", lic: "", urls: "", limit: "10", text: "", repo: "", stream: true, ask: "", count: "10", model: "", temp: "1", path: "", mod: "text" };
+const EMPTY = { name: "", lic: "", urls: "", limit: "10", text: "", repo: "", stream: true, ask: "", count: "10", model: "", temp: "1", path: "", mod: "text", code: SYNTHETIC_EXAMPLE, runs: "1000" };
 
 /** A new dataset in three steps: where the text comes from, what to take, and what to call it. */
 export function ImportPage() {
@@ -66,14 +74,15 @@ export function ImportPage() {
     scrape = useImportScrape(),
     text = useImportText(),
     git = useImportGit(),
-    ai = useImportOpenRouter();
-  const run = source === "scrape" ? scrape : source === "text" ? text : source === "git" ? git : source === "ai" ? ai : null,
+    ai = useImportOpenRouter(),
+    synthetic = useSaveSynthetic();
+  const run = source === "scrape" ? scrape : source === "text" ? text : source === "git" ? git : source === "ai" ? ai : source === "synthetic" ? synthetic : null,
     cur = SOURCES.find((s) => s.id === source),
     steps = ["Source", source === "hf" ? "Dataset" : "Content", "Details"];
-  const reset = () => [scrape, text, git, ai].forEach((m) => m.reset());
+  const reset = () => [scrape, text, git, ai, synthetic].forEach((m) => m.reset());
   const start = (id: SourceId) => {
     if (id !== source) {
-      f.set({ ...EMPTY, lic: id === "ai" ? "synthetic" : "" });
+      f.set({ ...EMPTY, lic: id === "ai" || id === "synthetic" ? "synthetic" : "" });
       setPick(null);
     }
     reset();
@@ -90,9 +99,11 @@ export function ImportPage() {
           ? !!f.v.repo.trim()
           : source === "ai"
             ? !!f.v.ask.trim() && !!cfg.data?.keySet && !!(f.v.model.trim() || cfg.data.model)
-            : source === "folder"
-              ? !!f.v.path.trim()
-              : !!pick;
+            : source === "synthetic"
+              ? !!f.v.code.trim() && f.num("runs") >= 1
+              : source === "folder"
+                ? !!f.v.path.trim()
+                : !!pick;
   const create = () => {
     const name = f.v.name.trim(),
       license = f.v.lic;
@@ -100,6 +111,7 @@ export function ImportPage() {
     else if (source === "text") text.mutate({ name, text: f.v.text, license });
     else if (source === "git") git.mutate({ name, url: f.v.repo, license, stream: f.v.stream });
     else if (source === "ai") ai.mutate({ name, instruction: f.v.ask, count: Math.min(200, Math.max(1, f.num("count") || 10)), model: f.v.model, temperature: f.num("temp"), license });
+    else if (source === "synthetic") synthetic.mutate({ name, code: f.v.code, count: f.num("runs"), license });
     else if (source === "folder") setFolder(registerFolder({ name, path: f.v.path, lic: license, mod: f.v.mod }));
   };
   const done = !!run?.data || !!folder;
@@ -225,6 +237,7 @@ export function ImportPage() {
                   </div>
                 </>
               )}
+              {step === 1 && source === "synthetic" && <SyntheticFields code={f.v.code} count={f.v.runs} onCode={(code) => f.set({ ...f.v, code })} onCount={(runs) => f.set({ ...f.v, runs })} />}
               {step === 1 && source === "folder" && (
                 <div className="grid gap-4 sm:grid-cols-[1fr_12rem]">
                   <Field label="Folder path">
@@ -273,14 +286,16 @@ export function ImportPage() {
                 ) : (
                   <Button type="submit" disabled={!f.v.name.trim() || run?.isPending}>
                     {run?.isPending && <Loader2 className="animate-spin" />}
-                    {source === "folder" ? "Register" : source === "ai" ? "Generate" : source === "git" && f.v.stream ? "Add" : "Import"}
+                    {source === "folder" ? "Register" : source === "ai" ? "Generate" : source === "synthetic" || (source === "git" && f.v.stream) ? "Add" : "Import"}
                   </Button>
                 )}
                 {run?.error && <span className="text-sm text-destructive">{run.error.message}</span>}
               </div>
               {step === 2 &&
                 run?.data &&
-                ("stream" in run.data ? (
+                (source === "synthetic" ? (
+                  <p className="text-sm text-primary">Added. The code runs each time it is read.</p>
+                ) : "stream" in run.data ? (
                   <p className="text-sm text-primary">Added. It is fetched each time it is read.</p>
                 ) : (
                   <p className="text-sm text-primary">

@@ -15,7 +15,7 @@ export const localize = async (job: JobConfig, from: string): Promise<JobConfig>
     [...new Set(entries.map((e) => e.source))].map(async (id) => {
       const c = job.sources.find((x) => x.id === id);
       if (!c) throw new Error(`cannot join: unknown source ${id}`);
-      if (c.kind === "inline" || c.kind === "huggingface" || c.kind === "git") return c; // every machine fetches a streamed or git dataset itself
+      if (c.kind === "inline" || c.kind === "huggingface" || c.kind === "git" || c.kind === "synthetic") return c; // every machine fetches a streamed or git dataset itself, and runs synthetic code (sandboxed)
       if (c.kind === "ref") return { ...c, ref: need(c.ref, `source ${id}`), peers: [from, ...c.peers] };
       return { ...c, path: await refDir(need(share.sources[id], `source ${id}`), [from]) };
     }),

@@ -38,6 +38,9 @@ export const parallelReport = (source: string) => act(Parallel, "GET", () => `pa
 export const importScrape = act(Started, "POST", "datasets/scrape", [["hf-jobs"]]);
 export const importText = act(Started, "POST", "datasets/text", [["hf-jobs"]]);
 export const importGit = act(Started, "POST", "datasets/git", [["hf-jobs"], ...REFRESH]);
+export const previewSynthetic = act(type({ rows: "string[]" }), "POST", "datasets/synthetic/preview");
+/** Adds a synthetic dataset; with `replace`, changes the code of one. */
+export const saveSynthetic = act(type({ id: "string" }), "POST", "datasets/synthetic", [...REFRESH]);
 export const importOpenRouter = act(Started, "POST", "datasets/openrouter", [["hf-jobs"]]);
 /** With nothing to search for: what jabuti users train on most, else the Hub's most downloaded. */
 export const hfSearchQuery = (term: string) =>
