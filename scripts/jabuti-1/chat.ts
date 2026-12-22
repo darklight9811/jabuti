@@ -85,7 +85,7 @@ const withNoise = (r: Rng, c: Corpus, row: Row, snippet: string) => {
   );
   const mine = { row, snippet },
     rest = others.map((x) => ({ row: x, snippet: snippetOf(x) })),
-    hits = r.chance(0.5) ? [mine, ...rest] : r.shuffle([mine, ...rest]);
+    hits = r.chance(0.85) ? [mine, ...rest] : r.shuffle([mine, ...rest]);
   return { text: hits.map((h, i) => hit(i + 1, h.row, h.snippet)).join("\n"), at: hits.findIndex((h) => h.row === row) };
 };
 

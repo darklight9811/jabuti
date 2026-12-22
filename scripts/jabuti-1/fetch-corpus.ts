@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const out = process.argv[2] ?? "corpus";
+const from = Number(process.argv[3] ?? 0), to = Number(process.argv[4] ?? 1500); // row window, so a bigger corpus is a second fetch
 mkdirSync(out, { recursive: true });
 const SOURCES = [
   { id: "wiki-pt", lang: "pt", dataset: "wikimedia/wikipedia", config: "20231101.pt", license: "CC-BY-SA-3.0" },
@@ -14,7 +15,7 @@ const SOURCES = [
 for (const s of SOURCES) {
   if (existsSync(join(out, `${s.id}.json`)) && !process.argv.includes("--again")) continue;
   const rows: { title?: string; text: string }[] = [];
-  for (let offset = 0; offset < 1500; offset += 100) {
+  for (let offset = from; offset < to; offset += 100) {
     const url = `https://datasets-server.huggingface.co/rows?dataset=${encodeURIComponent(s.dataset)}&config=${s.config}&split=train&offset=${offset + (s.id === "wiki-es" ? 5000 : 0)}&length=100`;
     let r = await fetch(url, { signal: AbortSignal.timeout(30_000) });
     for (let t = 0; r.status === 429 && t < 8; t++) {
