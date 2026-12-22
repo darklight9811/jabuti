@@ -110,8 +110,8 @@ export const makeLeaderboard = (file: string, perHour = 60) => {
         .all()
         .map((r) => ({ ...(JSON.parse(r.data) as RunStats), day: r.day }));
       const lang = langOf(url.searchParams, req.headers.get("accept-language"));
-      return new Response(url.pathname === "/" ? home(runs, lang, url.searchParams) : dataPage(runs, url.searchParams, lang), {
-        headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": CSP, vary: "accept-language" },
+      return new Response(url.pathname === "/" ? home(runs, lang, url.searchParams, req.headers.get("user-agent") ?? "") : dataPage(runs, url.searchParams, lang), {
+        headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": CSP, vary: "accept-language, user-agent" },
       });
     }
     return Response.json({ error: "not found" }, { status: 404 });

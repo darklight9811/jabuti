@@ -83,7 +83,7 @@ background:linear-gradient(180deg,color-mix(in srgb,var(--tone) 45%,#081c2c),#08
 .empty{text-align:center;border:1px dashed var(--line);border-radius:1.2rem;padding:2.5rem 1.5rem}
 .js .reveal{opacity:0;transform:perspective(900px) translateY(40px) rotateX(12deg);transition:opacity .7s,transform .7s}.js .reveal.in{opacity:1;transform:none}
 .ways{display:grid;gap:1.2rem;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr))}.ways>div{min-width:0;padding:1.4rem;border:1px solid var(--line);border-radius:1.2rem;background:var(--card)}
-.ways h3{margin:0 0 .6rem}pre{overflow-x:auto;background:#02060f;border:1px solid var(--line);border-radius:.6rem;padding:.8rem 1rem}
+.ways h3{margin:0 0 .6rem}summary{cursor:pointer}pre{overflow-x:auto;font-size:.85rem;background:#02060f;border:1px solid var(--line);border-radius:.6rem;padding:.8rem 1rem}
 @media (max-width:760px){.box{font-size:1.8rem}}
 @media (prefers-reduced-motion:reduce){.floor{animation:none}.js .reveal{opacity:1;transform:none;transition:none}}`;
 
@@ -113,8 +113,31 @@ const header = (to: string, label: string) =>
     .map(([id, name]) => `<a href="?lang=${id}" lang="${id}" style="margin-right:.8rem"${id === lang ? ' aria-current="true"' : ""}>${name}</a>`)
     .join("")}<a class="btn" href="${keep(to)}">${label}</a></nav></header>`;
 
+const RELEASE = "https://github.com/darklight9811/jabuti/releases/latest";
+const BUILDS = {
+  "windows-x64.exe": "Windows",
+  "darwin-arm64": "macOS (Apple Silicon)",
+  "darwin-x64": "macOS (Intel)",
+  "linux-x64": "Linux (x64)",
+  "linux-arm64": "Linux (ARM64)",
+};
+type Build = keyof typeof BUILDS;
+/** The release file for the visitor's system, or none (phones, unknown). A Mac does not say its chip, so it gets Apple Silicon and Intel stays in the list. */
+export const buildFor = (ua: string): Build | undefined => {
+  if (/Android|iPhone|iPad/.test(ua)) return;
+  if (ua.includes("Windows")) return "windows-x64.exe";
+  if (ua.includes("Mac OS X")) return "darwin-arm64";
+  if (ua.includes("Linux")) return /aarch64|arm64/.test(ua) ? "linux-arm64" : "linux-x64";
+};
+const asset = (b: Build) => `${RELEASE}/download/jabuti-${b}`;
+const download = (ua: string) => {
+  const mine = buildFor(ua);
+  const others = (Object.keys(BUILDS) as Build[]).filter((b) => b !== mine);
+  return `<p><a class="btn hot" href="${mine ? asset(mine) : RELEASE}">${mine ? t("Download for {0}", BUILDS[mine]) : t("Download")}</a></p><details><summary>${t("Other systems")}</summary><ul>${others.map((b) => `<li><a href="${asset(b)}">${BUILDS[b]}</a></li>`).join("")}</ul></details>`;
+};
+
 /** The landing page. Losses only compare within one tokenizer and starting point, so the advice comes from the most used tokenizer, from scratch. */
-export const home = (all: Run[], l: Lang = "en", q = new URLSearchParams()) => {
+export const home = (all: Run[], l: Lang = "en", q = new URLSearchParams(), ua = "") => {
   use(l, q);
   const tokenizer = popular(all.filter((r) => !tuned(r))),
     ranked = all.filter((r) => r.tokenizer === tokenizer && !tuned(r)).sort((a, b) => a.finalLoss - b.finalLoss);
@@ -169,10 +192,11 @@ ${
 }
 <section class="reveal"><h2>${t("Lend a hand")}</h2><p class="sub">${t("Tick “Share my training runs” when you create your jabuti account, or turn it on in Settings, then finish a run. You can also lend your machine to a friend's run with their join key.")}</p><a class="btn hot" href="#install">${t("Get jabuti")}</a></section>
 <section id="install" class="reveal"><h2>${t("Use it yourself")}</h2><p class="sub">${t("Train your own model on your own machine. Free and open source.")}</p><div class="ways">
-<div><h3>${t("Download and run")}</h3><ol><li>${t("Get the file for your system from the")} <a href="https://github.com/darklight9811/jabuti/releases/latest">${t("latest release")}</a> ${t("(Windows, macOS or Linux).")}</li><li>${t("Run it. On macOS and Linux, first allow it with")} <code>chmod +x jabuti-*</code></li><li>${t("Open")} <code>http://localhost:3001</code> ${t("and create your account.")}</li></ol></div>
+<div><h3>${t("Download and run")}</h3>${download(ua)}<ol><li>${t("Run it. On macOS and Linux, first allow it with")} <code>chmod +x jabuti-*</code></li><li>${t("Open")} <code>http://localhost:3001</code> ${t("and create your account.")}</li></ol></div>
 <div><h3>${t("Or from source")}</h3><p>${t("With Git and Bun 1.5:")} <a href="https://git-scm.com">Git</a> · <a href="https://bun.sh">Bun</a></p><pre>git clone https://github.com/darklight9811/jabuti.git
 cd jabuti
 bun install
+bun run build:native # ${t("optional, needs Rust")}
 bun run serve    # ${t("first terminal")}
 bun run studio   # ${t("second terminal")}</pre></div></div></section></main>
 <footer class="wrap">${t("Only model shape, settings, losses, duration and public dataset names are collected.")}</footer>
