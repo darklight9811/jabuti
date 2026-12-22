@@ -1,3 +1,4 @@
+import { buildFor } from "./pages.ts";
 import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -182,6 +183,17 @@ test("GET /datasets lists the most used datasets", async () => {
     { id: "roneneldan/TinyStories", runs: 2 },
     { id: "org/wiki", runs: 1 },
   ]);
+});
+
+test("the download button matches the visitor's system", async () => {
+  expect(buildFor("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("windows-x64.exe");
+  expect(buildFor("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toBe("darwin-arm64");
+  expect(buildFor("Mozilla/5.0 (X11; Linux x86_64)")).toBe("linux-x64");
+  expect(buildFor("Mozilla/5.0 (X11; Linux aarch64)")).toBe("linux-arm64");
+  expect(buildFor("Mozilla/5.0 (Linux; Android 14)")).toBeUndefined();
+  expect(buildFor("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")).toBeUndefined();
+  const html = await (await makeLeaderboard(":memory:")(new Request("http://x/", { headers: { "user-agent": "Windows NT" } }))).text();
+  expect(html).toContain('href="https://github.com/darklight9811/jabuti/releases/latest/download/jabuti-windows-x64.exe">Download for Windows</a>');
 });
 
 test("the page offers a preview image, served as a PNG", async () => {
