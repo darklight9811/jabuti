@@ -2,7 +2,7 @@ import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { type } from "arktype";
 import { api } from "@/shared/lib/api";
 import { Ok, act } from "@/shared/lib/query";
-import { Describe, DatasetRows, EntryCreated, EntryRows, EntryText, HfCard, HfInfo, HfJobList, HfSample, HfList, HfStarted, Parallel, Started } from "../domain/schemas";
+import { Describe, DatasetRows, EntryCreated, EntryRows, EntryText, HfCard, HfInfo, HfJobList, HfSample, HfList, HfStarted, Parallel, Quality, SavedQuality, Started } from "../domain/schemas";
 
 export const REFRESH = [["state"], ["state", "sources"], ["datasets"], ["models"]];
 const enc = encodeURIComponent;
@@ -33,6 +33,9 @@ export const hfJobsQuery = () =>
 export const createEntry = (source: string) => act(EntryCreated, "POST", "entries", [["entries", source], ["datasets"]]);
 export const deleteEntry = (source: string) => act(Ok, "DELETE", (b: { name: string }) => `entries?source=${enc(source)}&name=${enc(b.name)}`, [["entries", source], ["datasets"]]);
 export const describeSource = (source: string, tokenizer: () => string) => act(Describe, "GET", () => `describe?source=${enc(source)}&tokenizer=${enc(tokenizer())}`);
+export const qualityReport = (source: string) => act(Quality, "GET", () => `datasets/report?source=${enc(source)}`, [["datasets"], ["quality", source]]);
+export const savedQualityQuery = (source: string) =>
+  queryOptions({ queryKey: ["quality", source], queryFn: () => api(SavedQuality, "GET", `datasets/report/saved?source=${enc(source)}`), refetchOnMount: "always" });
 export const parallelReport = (source: string) => act(Parallel, "GET", () => `parallel?source=${enc(source)}`);
 
 export const importScrape = act(Started, "POST", "datasets/scrape", [["hf-jobs"]]);

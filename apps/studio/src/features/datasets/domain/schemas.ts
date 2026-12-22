@@ -10,6 +10,7 @@ export const DatasetRow = type({
   dedup: "boolean",
   entries: "number | null",
   bytes: "number | null",
+  "score?": "number | null",
 });
 export const DatasetRows = DatasetRow.array();
 export const EntryRows = type({ items: type({ name: "string", bytes: "number", preview: "string" }).array(), total: "number", bytes: "number" });
@@ -20,6 +21,16 @@ export const Started = type({ id: "string" });
 export type Started = typeof Started.infer;
 
 export const Describe = type({ samples: "number", tokens: "number", distinct: "number", vocab: "number", preview: "string", top: type({ id: "number", n: "number" }).array() });
+export const Quality = type({
+  score: "number",
+  samples: "number",
+  chars: "number",
+  median: "number",
+  truncated: "boolean",
+  languages: "Record<string, number>",
+  checks: type({ id: "string", label: "string", hint: "string", value: "number", limit: "number", bad: "boolean", "example?": "string" }).array(),
+});
+export const SavedQuality = type({ report: Quality.or("null") });
 export const Parallel = type({ total: "number", kept: "number", reasons: "Record<string, number>", dropped: type({ id: "string", reason: "string" }).array() });
 
 export const HfList = type({ id: "string", license: "string", downloads: "number", likes: "number", gated: "boolean", languages: "string[]", url: "string", "runs?": "number" }).array();

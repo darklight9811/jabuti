@@ -4850,5 +4850,109 @@
  "Synthetic dataset": [
   "Conjunto sintético",
   "合成数据集"
+ ],
+ "Check quality": [
+  "Avaliar qualidade",
+  "检查质量"
+ ],
+ "Checking...": [
+  "Avaliando...",
+  "检查中…"
+ ],
+ "Repeated samples": [
+  "Amostras repetidas",
+  "重复样本"
+ ],
+ "The same text more than once. The model memorizes it instead of learning from it.": [
+  "O mesmo texto mais de uma vez. O modelo decora em vez de aprender.",
+  "同一文本出现多次，模型会死记而不是学习。"
+ ],
+ "Near-identical samples": [
+  "Amostras quase idênticas",
+  "近似重复样本"
+ ],
+ "Texts at least 80% alike, such as one template with a few words changed.": [
+  "Textos pelo menos 80% iguais, como um modelo com poucas palavras trocadas.",
+  "相似度至少 80% 的文本，例如只改了几个词的模板。"
+ ],
+ "Very short samples": [
+  "Amostras muito curtas",
+  "过短样本"
+ ],
+ "Under 20 characters: usually headers, menu items or extraction leftovers.": [
+  "Menos de 20 caracteres: em geral títulos, itens de menu ou restos de extração.",
+  "少于 20 个字符：通常是标题、菜单项或提取残留。"
+ ],
+ "Mostly symbols or numbers": [
+  "Quase só símbolos ou números",
+  "多为符号或数字"
+ ],
+ "Tables, logs or markup rather than prose.": [
+  "Tabelas, logs ou marcação em vez de texto corrido.",
+  "是表格、日志或标记而非正文。"
+ ],
+ "Broken characters": [
+  "Caracteres quebrados",
+  "乱码"
+ ],
+ "Text read with the wrong encoding. Fix it at the source.": [
+  "Texto lido com a codificação errada. Corrija na origem.",
+  "文本编码读取错误，请在来源处修复。"
+ ],
+ "Leftover HTML": [
+  "Restos de HTML",
+  "残留 HTML"
+ ],
+ "Tags or entities that were not stripped from a web page.": [
+  "Tags ou entidades que não foram removidas de uma página.",
+  "网页中未去除的标签或实体。"
+ ],
+ "Personal data": [
+  "Dados pessoais",
+  "个人数据"
+ ],
+ "E-mails, phone numbers, CPF or CNPJ. The model can repeat them.": [
+  "E-mails, telefones, CPF ou CNPJ. O modelo pode repeti-los.",
+  "邮箱、电话、CPF 或 CNPJ，模型可能复述它们。"
+ ],
+ "Repetitive wording": [
+  "Texto repetitivo",
+  "措辞重复"
+ ],
+ "How much the text compresses. Ordinary prose stays well under 80%; more means the same phrases over and over.": [
+  "Quanto o texto comprime. Texto comum fica bem abaixo de 80%; acima disso são as mesmas frases repetidas.",
+  "文本可压缩的比例。普通文章远低于 80%，更高说明短语反复出现。"
+ ],
+ "Problem": [
+  "Problema",
+  "有问题"
+ ],
+ "No problem": [
+  "Sem problema",
+  "正常"
+ ],
+ "{0} samples checked": [
+  "{0} amostras avaliadas",
+  "已检查 {0} 个样本"
+ ],
+ "the first ones only": [
+  "só as primeiras",
+  "仅前面的部分"
+ ],
+ "median {0} characters": [
+  "mediana de {0} caracteres",
+  "中位长度 {0} 个字符"
+ ],
+ "Quality": [
+  "Qualidade",
+  "质量"
+ ],
+ "Quality score, out of 100": [
+  "Nota de qualidade, de 0 a 100",
+  "质量评分（满分 100）"
+ ],
+ "Failed": [
+  "Falhou",
+  "失败"
  ]
 }

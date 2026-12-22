@@ -6,6 +6,7 @@ import {
   checkRepo,
   deleteEntry,
   describeSource,
+  qualityReport,
   folderSource,
   fromGit,
   fromText,
@@ -19,6 +20,7 @@ import {
   saveWorkspace,
   scrape,
 } from "../index.ts";
+import type { SourceConfig } from "../domain/source.ts";
 import { PRESETS } from "../../bilingual/index.ts";
 import { generate } from "../../inference/index.ts";
 import { hfCard, hfInfo, hfSample, openParquet, runImport, searchHf, type HfJob, columnReader, popularHf } from "../io/huggingface.ts";
@@ -89,6 +91,13 @@ export const routes =
   async (key: string, q: URLSearchParams, body: any): Promise<Response | undefined> => {
     const { workspacePath, baseDir, runsDir, hfJobs, kv, openrouter, names, adapterNames } = c;
     const [method, path] = key.split(" ");
+    /** What a saved quality report is good for: the source's settings and, for a folder, its files. */
+    const stamp = (x: SourceConfig, es: { count: number; bytes: number } | null) => JSON.stringify([x, es?.count, es?.bytes]);
+    const totals = async (x: SourceConfig) => (x.kind === "folder" ? await entryTotals(x.path).catch(() => null) : null); // sizes only: no file is opened
+    const savedReport = (x: SourceConfig, es: { count: number; bytes: number } | null) => {
+      const saved = JSON.parse(kv().get(`quality.${x.id}`) ?? "null");
+      return saved?.stamp === stamp(x, es) ? saved.report : null;
+    };
     /** Save generated files as a folder dataset, add it to the workspace and record the outcome on the job. */
     const register = async (j: HfJob, name: string, files: Awaited<ReturnType<typeof scrape>>["files"], failed: { url: string; why: string }[], meta: { license?: string; origin?: string }) => {
       if (!files.length && j.cancel) return; // cancelled before anything was collected: nothing to save
@@ -143,8 +152,18 @@ export const routes =
         return json(
           await Promise.all(
             w.sources.map(async (x) => {
-              const es = x.kind === "folder" ? await entryTotals(x.path).catch(() => null) : null; // sizes only: no file is opened for the overview
-              return { id: x.id, kind: x.kind, modality: x.modality, license: x.license ?? null, origin: x.origin ?? null, dedup: !!x.dedup, entries: es?.count ?? null, bytes: es?.bytes ?? null };
+              const es = await totals(x);
+              return {
+                id: x.id,
+                kind: x.kind,
+                modality: x.modality,
+                license: x.license ?? null,
+                origin: x.origin ?? null,
+                dedup: !!x.dedup,
+                entries: es?.count ?? null,
+                bytes: es?.bytes ?? null,
+                score: savedReport(x, es)?.score ?? null,
+              };
             }),
           ),
         );
@@ -405,6 +424,18 @@ export const routes =
         if (bad) return json({ error: bad }, 400);
         await saveWorkspace(workspacePath, body);
         return json({ ok: true });
+      }
+      case "GET /api/datasets/report": {
+        const cfg = (await loadWorkspace(workspacePath)).sources.find((s) => s.id === q.get("source"));
+        if (!cfg) return json({ error: "unknown source" }, 404);
+        const es = await totals(cfg), // before reading: files changed during the check make the report stale
+          report = await qualityReport(cfg);
+        kv().set(`quality.${cfg.id}`, JSON.stringify({ stamp: stamp(cfg, es), report }));
+        return json(report);
+      }
+      case "GET /api/datasets/report/saved": {
+        const cfg = (await loadWorkspace(workspacePath)).sources.find((s) => s.id === q.get("source"));
+        return json({ report: cfg ? savedReport(cfg, await totals(cfg)) : null });
       }
       case "GET /api/describe": {
         const cfg = (await loadWorkspace(workspacePath)).sources.find((s) => s.id === q.get("source"));
