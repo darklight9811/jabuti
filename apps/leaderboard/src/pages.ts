@@ -117,7 +117,7 @@ const header = (to: string, label: string) =>
     .map(([id, name]) => `<a href="?lang=${id}" lang="${id}" style="margin-right:.8rem"${id === lang ? ' aria-current="true"' : ""}>${name}</a>`)
     .join("")}<a class="btn" href="${keep(to)}">${label}</a></nav></header>`;
 
-const RELEASE = "https://github.com/darklight9811/jabuti/releases/latest";
+const RELEASE = "https://github.com/yamiassu/jabuti/releases/latest";
 const BUILDS = {
   "windows-x64.exe": "Windows",
   "darwin-arm64": "macOS (Apple Silicon)",
@@ -197,7 +197,7 @@ ${
 <section class="reveal"><h2>${t("Lend a hand")}</h2><p class="sub">${t("Tick “Share my training runs” when you create your jabuti account, or turn it on in Settings, then finish a run. You can also lend your machine to a friend's run with their join key.")}</p><a class="btn hot" href="#install">${t("Get jabuti")}</a></section>
 <section id="install" class="reveal"><h2>${t("Use it yourself")}</h2><p class="sub">${t("Train your own model on your own machine. Free and open source.")}</p><div class="ways">
 <div><h3>${t("Download and run")}</h3>${download(ua)}<ol><li>${t("Run it. On macOS and Linux, first allow it with")} <code>chmod +x jabuti-*</code></li><li>${t("Open")} <code>http://localhost:3001</code> ${t("and create your account.")}</li></ol></div>
-<div><h3>${t("Or from source")}</h3><p>${t("With Git and Bun 1.5:")} <a href="https://git-scm.com">Git</a> · <a href="https://bun.sh">Bun</a></p><pre>git clone https://github.com/darklight9811/jabuti.git
+<div><h3>${t("Or from source")}</h3><p>${t("With Git and Bun 1.5:")} <a href="https://git-scm.com">Git</a> · <a href="https://bun.sh">Bun</a></p><pre>git clone https://github.com/yamiassu/jabuti.git
 cd jabuti
 bun install
 bun run build:native # ${t("optional, needs Rust")}

@@ -5,7 +5,7 @@ Thanks for helping! This guide gets you from clone to merged change.
 ## Setup
 
 ```sh
-git clone https://github.com/darklight9811/jabuti.git && cd jabuti
+git clone https://github.com/yamiassu/jabuti.git && cd jabuti
 bun install
 bun run check && bun run test
 ```
