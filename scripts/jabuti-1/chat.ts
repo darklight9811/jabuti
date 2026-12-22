@@ -73,7 +73,11 @@ const Q = {
 };
 const NOT_FOUND = {
   pt: (t: string) => [`A busca não trouxe nada sobre ${t}, então não posso confirmar.`, `Não encontrei nada confiável sobre ${t}. Prefiro não chutar.`, `Não sei: a busca não falou de ${t}.`],
-  en: (t: string) => [`The search brought nothing about ${t}, so I cannot confirm it.`, `I found nothing reliable about ${t}. I prefer not to guess.`, `I do not know: the search did not mention ${t}.`],
+  en: (t: string) => [
+    `The search brought nothing about ${t}, so I cannot confirm it.`,
+    `I found nothing reliable about ${t}. I prefer not to guess.`,
+    `I do not know: the search did not mention ${t}.`,
+  ],
 };
 
 type Core = Omit<Conv, "prior" | "system" | "summary" | "tools">;
@@ -99,7 +103,12 @@ const capitalTurn = (r: Rng, lang: Lang, held: boolean): Core => {
   const [pt, en, cap] = r.pick(CAPITALS.filter((_, i) => (i % 5 === 4) === held)),
     t = lang === "pt" ? pt : en,
     sn = lang === "pt" ? `A capital de ${pt} é ${cap}.` : `The capital of ${en} is ${cap}.`;
-  return { kind: "capital", user: phrasing(r, Q.capital[lang](t), held), steps: [{ call: call(`capital ${t}`), result: `1. ${t} - Wikipédia\n${sn}\nhttps://pt.wikipedia.org/wiki/${pt.replace(/ /g, "_")}` }], answer: said(r, lang, sn) };
+  return {
+    kind: "capital",
+    user: phrasing(r, Q.capital[lang](t), held),
+    steps: [{ call: call(`capital ${t}`), result: `1. ${t} - Wikipédia\n${sn}\nhttps://pt.wikipedia.org/wiki/${pt.replace(/ /g, "_")}` }],
+    answer: said(r, lang, sn),
+  };
 };
 const unknownTurn = (r: Rng, lang: Lang, held: boolean, c: Corpus): Core => {
   const t = invented(r),
@@ -144,9 +153,21 @@ const smalls = (r: Rng, lang: Lang): Small[] => {
       ];
 };
 const REC = {
-  name: { pt: ["Qual é o meu nome?", "Você lembra como eu me chamo?", "Como é meu nome mesmo?", "Qual era o meu nome?"], en: ["What is my name?", "Do you remember what I am called?", "What was my name again?", "Tell me my name."], say: { pt: (v: string) => `Seu nome é ${v}, você me disse.`, en: (v: string) => `Your name is ${v}, you told me.` } },
-  color: { pt: ["Qual é a minha cor favorita?", "Qual cor eu disse que gosto?", "Lembra da minha cor preferida?", "Qual era a minha cor favorita?"], en: ["What is my favourite colour?", "Which colour did I say I like?", "Remember my favourite colour?", "What was my favourite colour?"], say: { pt: (v: string) => `Você disse que sua cor favorita é ${v}.`, en: (v: string) => `You said your favourite colour is ${v}.` } },
-  pet: { pt: ["Que bicho eu tenho?", "Qual animal eu tenho em casa?", "Lembra do meu bichinho?", "Qual era o meu animal de estimação?"], en: ["What pet do I have?", "Which animal do I have at home?", "Remember my pet?", "What was my pet?"], say: { pt: (v: string) => `Você me disse que tem um ${v}.`, en: (v: string) => `You told me you have a ${v}.` } },
+  name: {
+    pt: ["Qual é o meu nome?", "Você lembra como eu me chamo?", "Como é meu nome mesmo?", "Qual era o meu nome?"],
+    en: ["What is my name?", "Do you remember what I am called?", "What was my name again?", "Tell me my name."],
+    say: { pt: (v: string) => `Seu nome é ${v}, você me disse.`, en: (v: string) => `Your name is ${v}, you told me.` },
+  },
+  color: {
+    pt: ["Qual é a minha cor favorita?", "Qual cor eu disse que gosto?", "Lembra da minha cor preferida?", "Qual era a minha cor favorita?"],
+    en: ["What is my favourite colour?", "Which colour did I say I like?", "Remember my favourite colour?", "What was my favourite colour?"],
+    say: { pt: (v: string) => `Você disse que sua cor favorita é ${v}.`, en: (v: string) => `You said your favourite colour is ${v}.` },
+  },
+  pet: {
+    pt: ["Que bicho eu tenho?", "Qual animal eu tenho em casa?", "Lembra do meu bichinho?", "Qual era o meu animal de estimação?"],
+    en: ["What pet do I have?", "Which animal do I have at home?", "Remember my pet?", "What was my pet?"],
+    say: { pt: (v: string) => `Você me disse que tem um ${v}.`, en: (v: string) => `You told me you have a ${v}.` },
+  },
 };
 const UNKNOWN_PERSONAL = {
   name: { pt: "Qual é o meu nome?", en: "What is my name?" },
@@ -188,7 +209,12 @@ export const chatConv = (r: Rng, held: boolean, c: Corpus): Conv => {
       k = r.pick(free);
     core = { kind: "unknown-personal", user: UNKNOWN_PERSONAL[k][lang], steps: [], answer: lang === "pt" ? "Não sei: você ainda não me disse isso." : "I do not know: you have not told me that yet." };
   } else if (prior.length) {
-    core = { kind: "recall-first", user: lang === "pt" ? "O que eu perguntei primeiro?" : "What did I ask first?", steps: [], answer: lang === "pt" ? `Você começou com: ${clip(prior[0]!.u, 120)}` : `You started with: ${clip(prior[0]!.u, 120)}` };
+    core = {
+      kind: "recall-first",
+      user: lang === "pt" ? "O que eu perguntei primeiro?" : "What did I ask first?",
+      steps: [],
+      answer: lang === "pt" ? `Você começou com: ${clip(prior[0]!.u, 120)}` : `You started with: ${clip(prior[0]!.u, 120)}`,
+    };
   } else core = factTurn(r, lang, held, c);
 
   const tools = shown(r, [SEARCH], held);

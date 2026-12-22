@@ -12,7 +12,16 @@ import { evalLoss } from "../../packages/server/src/features/training/app/step.t
 import { loadBPE } from "../../packages/server/src/features/tokenizers/index.ts";
 import { useBackend } from "../../packages/server/src/features/tensor/index.ts";
 
-const { values: a } = parseArgs({ options: { ckpt: { type: "string" }, tokenizer: { type: "string" }, eval: { type: "string" }, out: { type: "string" }, backend: { type: "string", default: "native" }, limit: { type: "string", default: "0" } } });
+const { values: a } = parseArgs({
+  options: {
+    ckpt: { type: "string" },
+    tokenizer: { type: "string" },
+    eval: { type: "string" },
+    out: { type: "string" },
+    backend: { type: "string", default: "native" },
+    limit: { type: "string", default: "0" },
+  },
+});
 useBackend(a.backend!);
 const ck: any = await loadCheckpoint(a.ckpt!);
 const model = ck.model,
@@ -22,7 +31,10 @@ const ctx: number = model.cfg.ctx;
 type Seg = { prompt: string; expect: string; kind: "call" | "answer" };
 type Item = { kind: string; segments: Seg[] };
 const load = (f: string, limit: number): Item[] => {
-  const xs = readFileSync(join(a.eval!, f), "utf8").trim().split("\n").map((l) => JSON.parse(l) as Item);
+  const xs = readFileSync(join(a.eval!, f), "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l) as Item);
   return limit ? xs.slice(0, limit) : xs;
 };
 
@@ -35,10 +47,10 @@ const run = (prompt: string, kind: Seg["kind"]) => {
   for (const id of sample(model, Int32Array.from(prompts), { n: max, temperature: 0 })) {
     out.push(id);
     if (out.length % 3) continue;
-    const s = bpe.decode(out) as string;
+    const s = bpe.decode(Int32Array.from(out)) as string;
     if (kind === "call" ? s.includes("</tool>") : /\n\n###|<tool>/.test(s)) break;
   }
-  const s = bpe.decode(out) as string;
+  const s = bpe.decode(Int32Array.from(out)) as string;
   return kind === "call" ? s.slice(0, s.indexOf("</tool>") + 7 || undefined) : s.split(/\n\n###|<tool>/)[0]!.trim();
 };
 
@@ -113,10 +125,13 @@ score("tools", load("tools.jsonl", limit));
 score("reading", load("reading.jsonl", limit));
 
 // prose loss on held-out rows
-const rows = readFileSync(join(a.eval!, "prose.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { text: string; lang: string });
+const rows = readFileSync(join(a.eval!, "prose.jsonl"), "utf8")
+  .trim()
+  .split("\n")
+  .map((l) => JSON.parse(l) as { text: string; lang: string });
 const prose: Record<string, number[]> = {};
 for (const r of limit ? rows.slice(0, limit) : rows) {
-  const ids = bpe.encode(r.text.slice(0, 300) as string) as number[];
+  const ids = Array.from(bpe.encode(r.text.slice(0, 300)));
   if (ids.length < 12) continue;
   const T = Math.min(ids.length - 1, 128);
   const b = { x: Int32Array.from(ids.slice(0, T)), y: Int32Array.from(ids.slice(1, T + 1)), B: 1, T };
@@ -127,7 +142,17 @@ const loss = Object.fromEntries(Object.entries(prose).map(([k, v]) => [k, +(v.re
 const table = Object.fromEntries(
   Object.entries(stats)
     .sort(([x], [y]) => x.localeCompare(y))
-    .map(([g, s]) => [g, { n: s.n, ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== "n").map(([k, v]) => [k, +(v / s.n).toFixed(3)])) }]),
+    .map(([g, s]) => [
+      g,
+      {
+        n: s.n,
+        ...Object.fromEntries(
+          Object.entries(s)
+            .filter(([k]) => k !== "n")
+            .map(([k, v]) => [k, +(v / s.n).toFixed(3)]),
+        ),
+      },
+    ]),
 );
 const report = { ckpt: a.ckpt, step: ck.step, cfg: model.cfg, proseLoss: loss, scores: table, failures: examples };
 writeFileSync(a.out!, JSON.stringify(report, null, 1));

@@ -46,17 +46,35 @@ console.log(`corpus: ${train.rows.length} training rows, ${held.rows.length} hel
 const rT = new Rng(1 + seed),
   rR = new Rng(2 + seed),
   rC = new Rng(4 + seed);
-const tools = write(join(outDir, "train/jabuti1-tools"), take(nTools, () => render(toolTurn(rT, false, train))));
-const reading = write(join(outDir, "train/jabuti1-reading"), take(nReading, () => render(readingTurn(rR, false, train))));
+const tools = write(
+  join(outDir, "train/jabuti1-tools"),
+  take(nTools, () => render(toolTurn(rT, false, train))),
+);
+const reading = write(
+  join(outDir, "train/jabuti1-reading"),
+  take(nReading, () => render(readingTurn(rR, false, train))),
+);
 
-const chat = write(join(outDir, "train/jabuti1-chat"), take(nChat, () => renderConv(chatConv(rC, false, train)).full));
+const chat = write(
+  join(outDir, "train/jabuti1-chat"),
+  take(nChat, () => renderConv(chatConv(rC, false, train)).full),
+);
 
 // replay: plain text from the same corpora, so the model keeps writing prose while it learns the formats
 const replay: string[] = [];
 for (const f of readdirSync(corpusDir).filter((x) => x.endsWith(".json"))) {
   const j = JSON.parse(readFileSync(join(corpusDir, f), "utf8")) as { rows: { text: string }[] };
   j.rows.forEach((x, i) => {
-    if (i % 5 !== 4) replay.push(`${clip(x.text.split(/\n\s*\n/).slice(0, 3).join("\n\n"), 2500)}\n\n`);
+    if (i % 5 !== 4)
+      replay.push(
+        `${clip(
+          x.text
+            .split(/\n\s*\n/)
+            .slice(0, 3)
+            .join("\n\n"),
+          2500,
+        )}\n\n`,
+      );
   });
 }
 const replayParts = write(join(outDir, "train/jabuti1-replay"), new Rng(3).shuffle(replay));

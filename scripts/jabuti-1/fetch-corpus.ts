@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const out = process.argv[2] ?? "corpus";
-const from = Number(process.argv[3] ?? 0), to = Number(process.argv[4] ?? 1500); // row window, so a bigger corpus is a second fetch
+const from = Number(process.argv[3] ?? 0),
+  to = Number(process.argv[4] ?? 1500); // row window, so a bigger corpus is a second fetch
 mkdirSync(out, { recursive: true });
 const SOURCES = [
   { id: "wiki-pt", lang: "pt", dataset: "wikimedia/wikipedia", config: "20231101.pt", license: "CC-BY-SA-3.0" },
